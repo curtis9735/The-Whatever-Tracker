@@ -134,6 +134,13 @@
       "when": 1796060963853,
       "tag": "0018_plex_via",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796067980277,
+      "tag": "0019_list_default_view",
+      "breakpoints": true
     }
   ]
 }

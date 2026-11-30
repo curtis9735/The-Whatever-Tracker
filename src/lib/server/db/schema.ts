@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { ListView } from '$lib/list-view';
 import type { FieldScope, FieldType, ShareRole, StatusDef } from '$lib/types';
 
 const createdAt = () =>
@@ -53,6 +54,8 @@ export const categories = sqliteTable(
 		showUpNext: integer('show_up_next', { mode: 'boolean' }).notNull().default(true),
 		/** Releases of this list's shows, movies and games appear in the Calendar */
 		showInCalendar: integer('show_in_calendar', { mode: 'boolean' }).notNull().default(true),
+		/** The view this list opens in for its owner: 'grid', 'list' or (concert lists) 'shows' */
+		defaultView: text('default_view').$type<ListView>().notNull().default('grid'),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: createdAt()
 	},
@@ -268,6 +271,8 @@ export const listShares = sqliteTable(
 		showUpNext: integer('show_up_next', { mode: 'boolean' }).notNull().default(true),
 		/** This person's own choice: the list's releases in their Calendar */
 		showInCalendar: integer('show_in_calendar', { mode: 'boolean' }).notNull().default(true),
+		/** This person's own choice: the view the list opens in */
+		defaultView: text('default_view').$type<ListView>().notNull().default('grid'),
 		createdAt: createdAt()
 	},
 	(t) => [primaryKey({ columns: [t.categoryId, t.userId] }), index('list_shares_user_idx').on(t.userId)]

@@ -4,6 +4,7 @@ import { listItems, statusCounts, type ListFilters } from '$lib/server/services/
 import { rawDb } from '$lib/server/db';
 import { parseRatingInput } from '$lib/ratings';
 import { ALBUM_KINDS } from '$lib/kinds';
+import { resolveListView } from '$lib/list-view';
 import type { PageServerLoad } from './$types';
 
 const SORTS = ['recent', 'logged', 'rating', 'title', 'added', 'plays'] as const;
@@ -39,7 +40,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	};
 	// Concert lists have a "Shows" view: one row per concert the viewer logged, not one per artist
 	const concerts = isConcertList(userId, category.id);
-	const view = concerts && sp.get('view') === 'shows' ? 'shows' : sp.get('view') === 'list' ? 'list' : 'grid';
+	const defaultView = resolveListView(null, category.defaultView, concerts);
+	const view = resolveListView(sp.get('view'), category.defaultView, concerts);
 	const shows =
 		view === 'shows'
 			? listShows(userId, category.id, {
@@ -102,6 +104,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		concerts,
 		shows: shows?.rows ?? [],
 		showYears: shows?.years ?? [],
-		view
+		view,
+		/** The person's own default: a view other than this one has to be in the URL */
+		defaultView
 	};
 };

@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { rawDb } from '../db';
 import type { ListAccess, ShareRole } from '$lib/types';
+import { parseListView, type ListView } from '$lib/list-view';
 
 /*
  * Sharing a list with others in the household. The list, its items, fields, tags and photos belong to
@@ -149,12 +150,16 @@ export function leaveList(userId: number, categoryId: number) {
 export function setMyListSettings(
 	userId: number,
 	categoryId: number,
-	settings: { showUpNext?: boolean; showInCalendar?: boolean }
+	settings: { showUpNext?: boolean; showInCalendar?: boolean; defaultView?: ListView }
 ) {
 	const access = listAccess(userId, categoryId);
 	requireAccess(access, 'view', 'Category not found');
 	const sets: string[] = [];
-	const values: number[] = [];
+	const values: (number | string)[] = [];
+	if (settings.defaultView !== undefined && parseListView(settings.defaultView)) {
+		sets.push('default_view = ?');
+		values.push(settings.defaultView);
+	}
 	if (settings.showUpNext !== undefined) {
 		sets.push('show_up_next = ?');
 		values.push(settings.showUpNext ? 1 : 0);

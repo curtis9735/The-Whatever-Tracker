@@ -31,6 +31,11 @@
 		return s ? `?${s}` : page.url.pathname;
 	}
 
+	/** The switcher: the person's own default view needs no param, any other one does */
+	function viewHref(v: 'grid' | 'list' | 'shows') {
+		return withParams({ view: v === data.defaultView ? null : v, page: String(data.page) });
+	}
+
 	/** The Shows view: this page's concerts under a heading per year ("2023 · 5 shows", counted over every page) */
 	const showGroups = $derived(
 		data.showYears
@@ -149,20 +154,20 @@
 	{/if}
 	<div class="ml-auto flex rounded-lg border border-border">
 		<a
-			href={withParams({ view: null, page: String(data.page) })}
+			href={viewHref('grid')}
 			class="btn btn-ghost btn-sm rounded-r-none"
 			class:text-accent={data.view === 'grid'}
 			aria-label="Grid view"><Icon name="grid" size={16} /></a
 		>
 		<a
-			href={withParams({ view: 'list', page: String(data.page) })}
+			href={viewHref('list')}
 			class="btn btn-ghost btn-sm rounded-none"
 			class:text-accent={data.view === 'list'}
 			aria-label="List view"><Icon name="list" size={16} /></a
 		>
 		{#if data.concerts}
 			<a
-				href={withParams({ view: 'shows', page: String(data.page) })}
+				href={viewHref('shows')}
 				class="btn btn-ghost btn-sm rounded-l-none"
 				class:text-accent={data.view === 'shows'}
 				aria-label="Shows view"
@@ -179,7 +184,7 @@
 		data-sveltekit-replacestate
 	>
 		{#if f.status}<input type="hidden" name="status" value={f.status} />{/if}
-		{#if data.view !== 'grid'}<input type="hidden" name="view" value={data.view} />{/if}
+		{#if data.view !== data.defaultView}<input type="hidden" name="view" value={data.view} />{/if}
 		<input type="hidden" name="sort" value={f.sort} />
 		<div>
 			<label class="label" for="flt-q">Title contains</label>

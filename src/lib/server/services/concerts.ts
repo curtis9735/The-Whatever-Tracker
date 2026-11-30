@@ -5,6 +5,7 @@ import { ME, PROGRESS_JOIN, mine, seesList } from './access';
 import { addLog, getItem, type LogInput } from './items';
 import { imageSrc, type ImageRef } from '$lib/images';
 import { SETLIST_SOURCE } from '$lib/kinds';
+import { parseListView, type ListView } from '$lib/list-view';
 import type { SetlistEvent } from '$lib/types';
 
 /** List `c` is a concert list: the Concerts template, or any list of last.fm artists (SQL, needs `categories c`) */
@@ -224,4 +225,15 @@ export function listShows(userId: number, categoryId: number, f: ShowFilters = {
 		};
 	});
 	return { rows, total, years };
+}
+
+/**
+ * A "default view" choice from a form, or undefined to leave the saved one as it is: anything that isn't
+ * a view is ignored, and 'shows' only counts on a concert list.
+ */
+export function cleanDefaultView(userId: number, categoryId: number, raw: unknown): ListView | undefined {
+	const view = parseListView(raw);
+	if (!view) return undefined;
+	if (view === 'shows' && !isConcertList(userId, categoryId)) return undefined;
+	return view;
 }

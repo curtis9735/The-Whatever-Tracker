@@ -8,6 +8,7 @@
 	import { FIELD_TYPES } from '$lib/fields';
 	import { PROVIDER_LABELS, categoryColor } from '$lib/kinds';
 	import { RELEASE_KINDS } from '$lib/calendar';
+	import { usableView, type ListView } from '$lib/list-view';
 	import type { FieldScope, FieldType, StatusGroup } from '$lib/types';
 
 	let { data, form } = $props();
@@ -59,6 +60,8 @@
 	let showUpNext = $state(data.category.showUpNext);
 	// svelte-ignore state_referenced_locally
 	let showInCalendar = $state(data.category.showInCalendar);
+	// svelte-ignore state_referenced_locally
+	let defaultView = $state<ListView>(usableView(data.category.defaultView, data.concerts));
 	// Who the list is shared with: person id → none, view or edit
 	const rolesFrom = (people: typeof data.people) =>
 		Object.fromEntries(people.map((p) => [p.id, p.role as string]));
@@ -74,6 +77,7 @@
 		color = data.category.color;
 		showUpNext = data.category.showUpNext;
 		showInCalendar = data.category.showInCalendar;
+		defaultView = usableView(data.category.defaultView, data.concerts);
 		shareRoles = rolesFrom(data.people);
 	});
 
@@ -402,6 +406,8 @@
 						</span>
 					</span>
 				</label>
+
+				{@render defaultViewControl()}
 			</section>
 
 			<!-- What the list holds decides where new entries are looked up -->
@@ -811,6 +817,37 @@
 {/if}
 
 <!-- A list someone shared with the viewer: who it's from, their own choices, and leaving it -->
+{#snippet defaultViewControl()}
+	{@const views = [
+		{ value: 'grid', label: 'Grid', icon: 'grid' },
+		{ value: 'list', label: 'List', icon: 'list' },
+		...(data.concerts ? [{ value: 'shows', label: 'Shows', icon: 'ticket' }] : [])
+	] as const}
+	<fieldset class="space-y-2 border-t border-border pt-4">
+		<legend class="sr-only">Default view</legend>
+		<div>
+			<p class="text-sm font-medium">Default view</p>
+			<p class="text-xs text-muted">
+				How this list looks when you open it. You can still switch at the top of the list.
+			</p>
+		</div>
+		<div class="inline-flex overflow-hidden rounded-lg border border-border">
+			{#each views as v, i (v.value)}
+				<label
+					class="flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-sm hover:bg-surface-2 has-[:checked]:bg-accent-soft has-[:checked]:text-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-accent {i >
+					0
+						? 'border-l border-border'
+						: ''}"
+				>
+					<input type="radio" name="defaultView" value={v.value} bind:group={defaultView} class="sr-only" />
+					<Icon name={v.icon} size={16} />
+					{v.label}
+				</label>
+			{/each}
+		</div>
+	</fieldset>
+{/snippet}
+
 {#snippet memberSettings()}
 	<div class="mx-auto max-w-3xl space-y-8">
 		<div>
@@ -886,6 +923,7 @@
 					</span>
 				</label>
 			{/if}
+			{@render defaultViewControl()}
 			<div class="flex flex-wrap items-center gap-3">
 				<button class="btn btn-primary" disabled={savingMine}>{savingMine ? 'Saving…' : 'Save'}</button>
 				{#if form?.mineSaved}<p class="text-sm text-emerald-700 dark:text-emerald-400">Saved.</p>{/if}

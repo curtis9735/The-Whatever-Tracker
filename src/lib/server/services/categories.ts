@@ -6,6 +6,7 @@ import { fieldKey, slugify } from '$lib/fields';
 import type { FieldDef, FieldScope, FieldType, ListAccess, StatusDef } from '$lib/types';
 import type { Category, FieldDefinition } from '../db/schema';
 import { requireAccess } from './access';
+import type { ListView } from '$lib/list-view';
 
 interface CategoryRow {
 	id: number;
@@ -95,7 +96,7 @@ export function getFields(categoryId: number) {
 
 /**
  * A list as the viewer sees it. For a list shared with them, `slug` is `slug@owner` (the path to it),
- * `showUpNext`/`showInCalendar` are their own choices, and `userId` is still the owner's.
+ * `showUpNext`/`showInCalendar`/`defaultView` are their own choices, and `userId` is still the owner's.
  */
 export type ViewCategory = Category & {
 	access: ListAccess;
@@ -146,18 +147,27 @@ function viewCategory(userId: number, category: Category, need: ListAccess): Vie
 	if (category.userId === userId) return { ...category, access: 'owner', ownerName: null, sharedWith };
 	const share = sqlite
 		.prepare(
-			`SELECT s.role, s.show_up_next AS upNext, s.show_in_calendar AS inCalendar,
+			`SELECT s.role, s.show_up_next AS upNext, s.show_in_calendar AS inCalendar, s.default_view AS defaultView,
 				u.username, u.display_name AS ownerName
 			 FROM list_shares s JOIN users u ON u.id = ? WHERE s.category_id = ? AND s.user_id = ?`
 		)
 		.get(category.userId, category.id, userId) as
-		{ role: ListAccess; upNext: number; inCalendar: number; username: string; ownerName: string } | undefined;
+		| {
+				role: ListAccess;
+				upNext: number;
+				inCalendar: number;
+				defaultView: ListView;
+				username: string;
+				ownerName: string;
+		  }
+		| undefined;
 	requireAccess(share?.role, need, 'Category not found');
 	return {
 		...category,
 		slug: sharedSlug(category.slug, share!.username),
 		showUpNext: !!share!.upNext,
 		showInCalendar: !!share!.inCalendar,
+		defaultView: share!.defaultView,
 		access: share!.role,
 		ownerName: share!.ownerName,
 		sharedWith
@@ -208,6 +218,8 @@ export interface CategoryInput {
 	showUpNext?: boolean;
 	/** Releases of this list's shows, movies and games appear in the Calendar (on unless turned off) */
 	showInCalendar?: boolean;
+	/** The view the list opens in for its owner (left as it is when absent) */
+	defaultView?: ListView;
 }
 
 export function createCategory(userId: number, input: CategoryInput, templateKey: string | null = null) {
@@ -407,7 +419,8 @@ export function updateCategory(userId: number, id: number, input: CategoryInput)
 			statuses: input.statuses,
 			providerKinds: input.providerKinds,
 			...(input.showUpNext !== undefined ? { showUpNext: input.showUpNext } : {}),
-			...(input.showInCalendar !== undefined ? { showInCalendar: input.showInCalendar } : {})
+			...(input.showInCalendar !== undefined ? { showInCalendar: input.showInCalendar } : {}),
+			...(input.defaultView !== undefined ? { defaultView: input.defaultView } : {})
 		})
 		.where(and(eq(schema.categories.id, id), eq(schema.categories.userId, userId)))
 		.run();

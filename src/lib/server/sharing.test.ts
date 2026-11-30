@@ -20,6 +20,7 @@ const { addFromProvider } = await import('./services/provider-items');
 const { searchLocal } = await import('./search/local');
 const yam = await import('./import/yamtrack');
 const { listContext } = await import('./import/sheet');
+const { cleanDefaultView } = await import('./services/concerts');
 
 const {
 	createCategoryFromTemplate,
@@ -784,6 +785,48 @@ describe('sharing settings', () => {
 		expect(listAccess(h.owner.id, h.whiskey.id)).toBe('owner');
 		expect(listAccess(h.editor.id, h.whiskey.id)).toBeNull();
 		expect(access.householdMembers(h.owner.id).map((p) => p.id)).not.toContain(h.owner.id);
+	});
+
+	it('everyone keeps their own default view, and "shows" only counts on a concert list', () => {
+		const h = household();
+		const concerts = createCategoryFromTemplate(h.owner.id, 'concerts');
+		saveShares(h.owner.id, concerts.id, [{ userId: h.editor.id, role: 'edit' }]);
+		const viewOf = (userId: number, id: number) => getCategoryById(userId, id).category.defaultView;
+
+		// Everyone starts on the grid
+		expect(viewOf(h.owner.id, h.whiskey.id)).toBe('grid');
+		expect(viewOf(h.editor.id, h.whiskey.id)).toBe('grid');
+
+		// The owner's choice is saved with the list, a member's with their share
+		updateCategory(h.owner.id, h.whiskey.id, {
+			name: 'Whiskey',
+			icon: '🥃',
+			color: 'amber',
+			statuses: h.statuses,
+			providerKinds: [],
+			defaultView: 'list'
+		});
+		expect(viewOf(h.owner.id, h.whiskey.id)).toBe('list');
+		expect(viewOf(h.editor.id, h.whiskey.id)).toBe('grid');
+
+		setMyListSettings(h.viewer.id, h.whiskey.id, { defaultView: 'list' });
+		setMyListSettings(h.owner.id, h.whiskey.id, { defaultView: 'grid' });
+		expect(viewOf(h.owner.id, h.whiskey.id)).toBe('grid');
+		expect(viewOf(h.viewer.id, h.whiskey.id)).toBe('list');
+		expect(viewOf(h.editor.id, h.whiskey.id)).toBe('grid');
+
+		// Saving other settings leaves it alone; junk is ignored
+		setMyListSettings(h.viewer.id, h.whiskey.id, { showUpNext: false });
+		setMyListSettings(h.viewer.id, h.whiskey.id, { defaultView: 'bogus' as never });
+		expect(viewOf(h.viewer.id, h.whiskey.id)).toBe('list');
+
+		// "Shows" is for concert lists only
+		expect(cleanDefaultView(h.owner.id, concerts.id, 'shows')).toBe('shows');
+		expect(cleanDefaultView(h.editor.id, concerts.id, 'shows')).toBe('shows');
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'shows')).toBeUndefined();
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'list')).toBe('list');
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, null)).toBeUndefined();
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'nope')).toBeUndefined();
 	});
 
 	it('leaveList and setMyListSettings', async () => {

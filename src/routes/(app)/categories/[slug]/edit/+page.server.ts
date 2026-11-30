@@ -12,6 +12,7 @@ import {
 	type FieldChange
 } from '$lib/server/services/categories';
 import { deleteItem } from '$lib/server/services/items';
+import { cleanDefaultView, isConcertList } from '$lib/server/services/concerts';
 import {
 	householdMembers,
 	leaveList,
@@ -81,6 +82,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		kinds: KINDS.map((k) => ({ ...k, enabled: enabled.has(k.key) })),
 		logSources: LOG_SOURCES.map((s) => ({ ...s, enabled: setlistfmEnabled() })),
 		colors: Object.entries(CATEGORY_COLORS),
+		/** Concert lists also have a Shows view to open in */
+		concerts: isConcertList(userId, cat.category.id),
 		isNew: url.searchParams.get('new') === '1'
 	};
 };
@@ -200,6 +203,7 @@ export const actions: Actions = {
 				statuses,
 				providerKinds,
 				showUpNext: form.get('showUpNext') === 'on',
+				defaultView: cleanDefaultView(userId, category.id, form.get('defaultView')),
 				// Only on the page for lists of shows, movies or games; otherwise left as it is
 				showInCalendar: form.has('calendar_setting') ? form.get('showInCalendar') === 'on' : undefined
 			});
@@ -254,13 +258,14 @@ export const actions: Actions = {
 		return { share: shareLinkView(userId, category.id, url) };
 	},
 
-	/** Someone the list is shared with: their own Up next and Calendar choices for it */
+	/** Someone the list is shared with: their own Up next, Calendar and default view choices for it */
 	mine: async ({ request, locals, params }) => {
 		const userId = locals.user!.id;
 		const { category } = getCategoryBySlug(userId, params.slug);
 		const form = await request.formData();
 		setMyListSettings(userId, category.id, {
 			showUpNext: form.get('showUpNext') === 'on',
+			defaultView: cleanDefaultView(userId, category.id, form.get('defaultView')),
 			// Only on the page for lists of shows, movies or games; otherwise left as it is
 			showInCalendar: form.has('calendar_setting') ? form.get('showInCalendar') === 'on' : undefined
 		});
