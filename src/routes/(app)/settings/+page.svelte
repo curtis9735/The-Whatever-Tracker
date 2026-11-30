@@ -115,7 +115,7 @@
 					name="next"
 					type="password"
 					autocomplete="new-password"
-					minlength="8"
+					minlength="12"
 					required
 				/>
 			</div>
@@ -192,7 +192,7 @@
 				Check in to what you play on Plex automatically: it shows as Watching now, pauses when you pause, and
 				is marked watched when Plex says you've watched it. Plex only sends this with a Plex Pass, and only
 				one person in the household needs to paste an address into Plex (plex.tv → Settings → Webhooks).
-				Everyone else just sets their Plex username below.
+				Everyone else sets their Plex username and picks that person's address below.
 			</p>
 			{#if !plex.tmdbReady}
 				<p class="mt-2 text-sm text-muted">
@@ -225,8 +225,25 @@
 			<button class="btn">Save</button>
 		</form>
 		<p class="-mt-2 text-xs text-muted">
-			Plays by this Plex account become your check-ins, whichever address Plex uses. Leave it blank to take
-			everything that arrives at your own address.
+			Plays by this Plex account become your check-ins. Leave it blank to take everything that arrives at your
+			own address.
+		</p>
+
+		<form method="POST" action="?/plexVia" use:enhance={plexAction} class="flex flex-wrap items-end gap-2">
+			<div class="min-w-0 flex-1">
+				<label class="label" for="plexVia">Plays come in through</label>
+				<select class="input" id="plexVia" name="via">
+					<option value="" selected={plex.viaUserId === null}>My own webhook</option>
+					{#each plex.viaOptions as o (o.id)}
+						<option value={o.id} selected={plex.viaUserId === o.id}>{o.name}'s webhook</option>
+					{/each}
+				</select>
+			</div>
+			<button class="btn">Save</button>
+		</form>
+		<p class="-mt-2 text-xs text-muted">
+			If someone else in the household pasted their address into Plex, pick them here so your plays go to you.
+			Plays are only matched to your Plex username at the address you choose.
 		</p>
 		{#if form?.plexError}<p class="error-box">{form.plexError}</p>{/if}
 		{#if form?.plexSaved}<p class="ok-box">{form.plexSaved}</p>{/if}

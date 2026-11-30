@@ -11,6 +11,7 @@ import {
 	userCount,
 	validateSessionToken
 } from '$lib/server/auth';
+import { isCrossSiteWrite } from '$lib/server/csrf';
 import { startBackupScheduler } from '$lib/server/backup';
 import { startReleaseScheduler } from '$lib/server/services/releases';
 import { startLastfmScheduler } from '$lib/server/services/lastfm-sync';
@@ -37,22 +38,20 @@ export const init: ServerInit = async () => {
 // /api/plex/ is Plex's webhook: the secret in its address is the only thing that lets an event in
 const PUBLIC_PATHS = ['/login', '/setup', '/api/health', '/s', '/api/plex'];
 
-/**
- * SvelteKit's own cross-site form check is switched off (svelte.config.js) because Plex posts its
- * webhook as multipart form data with no Origin header. This is the same check, minus that one address.
- */
-const FORM_TYPES =
-	/^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain|application\/x-sveltekit-formdata)\b/i;
-function crossSiteForm(request: Request, url: URL) {
-	if (dev || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false;
-	if (!FORM_TYPES.test(request.headers.get('content-type') ?? '')) return false;
-	if (url.pathname.startsWith('/api/plex/webhook/')) return false;
-	return request.headers.get('origin') !== url.origin;
-}
-
 export const handle: Handle = async ({ event, resolve }) => {
-	if (crossSiteForm(event.request, event.url)) {
-		const message = `Cross-site ${event.request.method} form submissions are forbidden`;
+	// SvelteKit's own check is switched off (svelte.config.js) so the Plex webhook can post cross-site;
+	// this is the same check for every other write, whatever its content type
+	if (
+		isCrossSiteWrite({
+			method: event.request.method,
+			pathname: event.url.pathname,
+			origin: event.request.headers.get('origin'),
+			secFetchSite: event.request.headers.get('sec-fetch-site'),
+			urlOrigin: event.url.origin,
+			isDev: dev
+		})
+	) {
+		const message = `Cross-site ${event.request.method} requests are forbidden`;
 		return event.request.headers.get('accept') === 'application/json'
 			? json({ message }, { status: 403 })
 			: text(message, { status: 403 });

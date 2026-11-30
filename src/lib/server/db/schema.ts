@@ -537,6 +537,8 @@ export const plexHooks = sqliteTable(
 		/** 32 random bytes, base64url */
 		token: text('token'),
 		plexUsername: text('plex_username'),
+		/** Whose webhook address their plays come in through (null: their own); cleared when that person goes */
+		viaUserId: integer('via_user_id').references(() => users.id, { onDelete: 'set null' }),
 		createdAt: createdAt()
 	},
 	(t) => [uniqueIndex('plex_hooks_token_idx').on(t.token)]

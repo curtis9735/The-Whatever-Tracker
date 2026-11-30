@@ -22,8 +22,10 @@ import { episodeCode, validEpisode } from '$lib/episodes';
  * Automatic "Watching now" check-ins from Plex webhooks (Plex Pass). Each person can have a secret
  * webhook address (/api/plex/webhook/<token>); Plex posts every event of the server it is set up on to
  * it. Only one person in the household needs to paste an address into Plex: an event is routed to the
- * person whose "Plex username" is the event's Plex account, and when nobody has that name and the
- * address's owner hasn't set one, it is theirs. What happens follows Plex: playing checks in, pausing
+ * person whose "Plex username" is the event's Plex account, but only when that person chose to receive
+ * plays through the address's owner ("Plays come in through"); a name only ever claims plays at
+ * addresses its person opted into. When nobody has that name and the address's owner hasn't set one,
+ * the event is the owner's. What happens follows Plex: playing checks in, pausing
  * pauses, stopping cancels, and Plex's "scrobble" (about 90% watched) marks it watched.
  */
 
@@ -53,14 +55,27 @@ export interface PlexView {
 	enabled: boolean;
 	token: string | null;
 	plexUsername: string | null;
+	/** The household member whose webhook address their plays come in through (null: their own) */
+	viaUserId: number | null;
+	/** Members with a webhook turned on, other than this person */
+	viaOptions: { id: number; name: string }[];
 	events: PlexEventView[];
 }
 
 export function plexView(userId: number): PlexView {
 	const sqlite = rawDb();
 	const hook = sqlite
-		.prepare('SELECT token, plex_username AS plexUsername FROM plex_hooks WHERE user_id = ?')
-		.get(userId) as { token: string | null; plexUsername: string | null } | undefined;
+		.prepare(
+			'SELECT token, plex_username AS plexUsername, via_user_id AS viaUserId FROM plex_hooks WHERE user_id = ?'
+		)
+		.get(userId) as
+		{ token: string | null; plexUsername: string | null; viaUserId: number | null } | undefined;
+	const viaOptions = sqlite
+		.prepare(
+			`SELECT u.id, u.display_name AS name FROM plex_hooks h JOIN users u ON u.id = h.user_id
+			 WHERE h.token IS NOT NULL AND h.user_id != ? ORDER BY u.display_name COLLATE NOCASE, u.id`
+		)
+		.all(userId) as { id: number; name: string }[];
 	const events = sqlite
 		.prepare(
 			`SELECT id, at, event, plex_user AS plexUser, title, result FROM plex_events
@@ -71,6 +86,8 @@ export function plexView(userId: number): PlexView {
 		enabled: !!hook?.token,
 		token: hook?.token ?? null,
 		plexUsername: hook?.plexUsername ?? null,
+		viaUserId: hook?.viaUserId ?? null,
+		viaOptions,
 		events
 	};
 }
@@ -108,7 +125,8 @@ export function setPlexUsername(userId: number, raw: string) {
 				)
 				.all() as { userId: number; name: string }[]
 		).some((r) => r.userId !== userId && same(r.name, name));
-		if (taken) throw new PlexUserError('Someone else in the household already uses that Plex username.');
+		if (taken)
+			throw new PlexUserError("That Plex username can't be used. Pick the exact name Plex shows for you.");
 	}
 	sqlite
 		.prepare(
@@ -116,6 +134,23 @@ export function setPlexUsername(userId: number, raw: string) {
 			 ON CONFLICT (user_id) DO UPDATE SET plex_username = excluded.plex_username`
 		)
 		.run(userId, name, Date.now());
+}
+
+/** Chooses whose webhook address their plays come in through (null: their own). They need a webhook on. */
+export function setPlexVia(userId: number, viaUserId: number | null) {
+	const sqlite = rawDb();
+	if (viaUserId !== null) {
+		const ok =
+			viaUserId !== userId &&
+			sqlite.prepare('SELECT 1 FROM plex_hooks WHERE user_id = ? AND token IS NOT NULL').get(viaUserId);
+		if (!ok) throw new PlexUserError("That person doesn't have a Plex webhook turned on.");
+	}
+	sqlite
+		.prepare(
+			`INSERT INTO plex_hooks (user_id, via_user_id, created_at) VALUES (?, ?, ?)
+			 ON CONFLICT (user_id) DO UPDATE SET via_user_id = excluded.via_user_id`
+		)
+		.run(userId, viaUserId, Date.now());
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
@@ -236,16 +271,22 @@ function record(userId: number, d: PlexEventData, result: string, now: number) {
 		.run(userId, userId, KEEP_EVENTS);
 }
 
-/** The person Plex's account is: the one with that Plex username, else the address's owner if they haven't set one */
+/**
+ * The person an event is for, or null (ignore it). The Plex account's person must be the address's owner
+ * or have chosen the owner's address ("Plays come in through"): a webhook owner can't claim someone
+ * else's plays by sending their name. An account nobody has claimed is the owner's, unless they set a
+ * username of their own.
+ */
 function routeTo(ownerId: number, accountTitle: string) {
 	const rows = rawDb()
 		.prepare(
-			'SELECT user_id AS userId, plex_username AS name FROM plex_hooks WHERE plex_username IS NOT NULL'
+			`SELECT user_id AS userId, plex_username AS name, via_user_id AS via FROM plex_hooks
+			 WHERE plex_username IS NOT NULL`
 		)
-		.all() as { userId: number; name: string }[];
+		.all() as { userId: number; name: string; via: number | null }[];
 	if (accountTitle) {
 		const hit = rows.find((r) => same(r.name, accountTitle));
-		if (hit) return hit.userId;
+		if (hit) return hit.userId === ownerId || hit.via === ownerId ? hit.userId : null;
 	}
 	return rows.some((r) => r.userId === ownerId) ? null : ownerId;
 }
@@ -285,7 +326,7 @@ export function receivePlex(token: string, payload: unknown, now = Date.now()): 
 				owner.userId,
 				d,
 				d.accountTitle
-					? `Ignored: Plex user "${d.accountTitle}" isn't linked to anyone`
+					? `Ignored: Plex user "${d.accountTitle}" isn't linked to this webhook`
 					: 'Ignored: no Plex user in the event',
 				now
 			);

@@ -11,6 +11,8 @@ vi.mock('$env/dynamic/private', async () => {
 
 const {
 	FailureCounter,
+	LockoutTracker,
+	validatePassword,
 	hashPassword,
 	isTrustedDevice,
 	rememberDevice,
@@ -55,6 +57,68 @@ describe('redirect after signing in', () => {
 	});
 });
 
+describe('redirect: path tricks that normalise to another site', () => {
+	it('sends them home', () => {
+		for (const evil of [
+			'/.//evil.com',
+			'/..//evil.com',
+			'/%2e//evil.com',
+			'/a/..//evil.com',
+			'/\\evil.com'
+		]) {
+			expect(safeRedirectTarget(evil, ORIGIN), evil).toBe('/');
+		}
+	});
+	it('keeps normal paths', () => {
+		expect(safeRedirectTarget('/c/movies?sort=logged#x', ORIGIN)).toBe('/c/movies?sort=logged#x');
+	});
+});
+
+describe('password rules', () => {
+	it('needs 12 characters', () => {
+		expect(validatePassword('elevenchars')).toMatch(/at least 12/);
+		expect(validatePassword('twelve-chars')).toBeNull();
+	});
+	it('refuses very common passwords, any case', () => {
+		for (const p of ['password1234', 'PassWord1234', 'qwertyuiop12', '123456789012']) {
+			expect(validatePassword(p), p).toMatch(/too common/);
+		}
+	});
+	it('refuses absurdly long ones', () => {
+		expect(validatePassword('x'.repeat(257))).toMatch(/too long/);
+	});
+});
+
+describe('progressive lockout', () => {
+	const MIN = 60_000;
+	it('doubles each time, caps at the maximum and is cleared by clear()', () => {
+		const l = new LockoutTracker(15 * MIN, 24 * 60 * MIN);
+		const t = 1_000_000;
+		expect(l.locked('a', t)).toBe(false);
+		l.strike('a', t);
+		expect(l.locked('a', t + 14 * MIN)).toBe(true);
+		expect(l.locked('a', t + 15 * MIN + 1)).toBe(false);
+		l.strike('a', t);
+		expect(l.locked('a', t + 29 * MIN)).toBe(true);
+		expect(l.locked('a', t + 30 * MIN + 1)).toBe(false);
+		l.strike('a', t);
+		expect(l.locked('a', t + 59 * MIN)).toBe(true);
+		for (let i = 0; i < 20; i++) l.strike('a', t);
+		expect(l.locked('a', t + 24 * 60 * MIN - 1)).toBe(true);
+		expect(l.locked('a', t + 24 * 60 * MIN + 1)).toBe(false);
+		expect(l.struck('a')).toBe(true);
+		l.clear('a');
+		expect(l.struck('a')).toBe(false);
+		expect(l.locked('a', t)).toBe(false);
+	});
+	it('stays bounded when someone sprays usernames', () => {
+		const l = new LockoutTracker(MIN, 10 * MIN, 100);
+		for (let i = 0; i < 1000; i++) l.strike(`user${i}`, 1_000_000 + i);
+		expect(l.size()).toBeLessThanOrEqual(100);
+		expect(l.locked('user999', 1_000_000 + 1000)).toBe(true);
+	});
+});
+
 describe('failure counters', () => {
 	it('allow up to the limit, then block until the window passes', () => {
 		const c = new FailureCounter(3, 1000);
@@ -66,6 +130,13 @@ describe('failure counters', () => {
 		expect(c.allowed('k', t)).toBe(false);
 		expect(c.allowed('other', t)).toBe(true);
 		expect(c.allowed('k', t + 1001)).toBe(true);
+	});
+
+	it('stay bounded under a username spray', () => {
+		const c = new FailureCounter(1, 10 ** 9);
+		for (let i = 0; i < 30_000; i++) c.fail(`u${i}`, 1_000_000);
+		expect(c.allowed('u29999', 1_000_000)).toBe(false);
+		expect(c.allowed('u0', 1_000_000)).toBe(true); // oldest were dropped
 	});
 
 	it('are cleared by a success', () => {

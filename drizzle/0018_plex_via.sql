@@ -1,0 +1,1 @@
+ALTER TABLE `plex_hooks` ADD `via_user_id` integer REFERENCES users(id) ON UPDATE no action ON DELETE set null;

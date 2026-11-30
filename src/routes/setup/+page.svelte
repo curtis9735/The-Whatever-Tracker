@@ -62,7 +62,7 @@
 				name="password"
 				type="password"
 				autocomplete="new-password"
-				minlength="8"
+				minlength="12"
 				required
 			/>
 		</div>
@@ -74,7 +74,7 @@
 				name="confirm"
 				type="password"
 				autocomplete="new-password"
-				minlength="8"
+				minlength="12"
 				required
 			/>
 		</div>

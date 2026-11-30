@@ -1,5 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assertPublicUrl, fetchPublicImage, isPrivateAddress } from './ssrf';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+	assertPublicUrl,
+	createPinnedLookup,
+	fetchPublicImage,
+	isPrivateAddress,
+	UnsafeUrlError
+} from './ssrf';
 
 describe('isPrivateAddress', () => {
 	it.each([
@@ -16,12 +24,25 @@ describe('isPrivateAddress', () => {
 		'fd00::1',
 		'fe80::1',
 		'::ffff:192.168.1.1',
+		'2002:c0a8:0101::1',
+		'2001:0:4136:e378:8000:63bf:3fff:fdd2',
+		'2001::1',
+		'fec0::1',
+		'feb0::1',
+		'::192.168.1.1',
+		'::c0a8:101',
+		'::7f00:1',
 		'not-an-ip'
 	])('blocks %s', (ip) => expect(isPrivateAddress(ip)).toBe(true));
 
-	it.each(['8.8.8.8', '172.32.0.1', '151.101.1.69', '2606:4700::6810:85e5'])('allows %s', (ip) =>
-		expect(isPrivateAddress(ip)).toBe(false)
-	);
+	it.each([
+		'8.8.8.8',
+		'172.32.0.1',
+		'151.101.1.69',
+		'2606:4700::6810:85e5',
+		'2001:db8::1',
+		'2001:4860:4860::8888'
+	])('allows %s', (ip) => expect(isPrivateAddress(ip)).toBe(false));
 });
 
 describe('assertPublicUrl', () => {
@@ -53,52 +74,114 @@ describe('assertPublicUrl', () => {
 	});
 });
 
+describe('createPinnedLookup', () => {
+	const seq = (...answers: string[][]) => {
+		let i = 0;
+		return (async () =>
+			answers[Math.min(i++, answers.length - 1)].map((address) => ({
+				address,
+				family: address.includes(':') ? 6 : 4
+			}))) as never;
+	};
+	const run = (l: ReturnType<typeof createPinnedLookup>, opts: object = {}) =>
+		new Promise<{ err: Error | null; res: unknown }>((resolve) =>
+			l('x.example', opts, (err, a, f) => resolve({ err, res: f ? [a, f] : a }))
+		);
+
+	it('rejects a host that answers public first and private at connect time (rebinding)', async () => {
+		const lookup = seq(['93.184.216.34'], ['127.0.0.1']);
+		await expect(assertPublicUrl('http://x.example/a.png', lookup)).resolves.toBeInstanceOf(URL);
+		const { err } = await run(createPinnedLookup(lookup));
+		expect(err).toBeInstanceOf(UnsafeUrlError);
+		expect(err?.message).toMatch(/private/);
+	});
+
+	it('rejects when any returned address is private', async () => {
+		const { err } = await run(createPinnedLookup(seq(['93.184.216.34', '192.168.1.5']), isPrivateAddress), {
+			all: true
+		});
+		expect(err).toBeInstanceOf(UnsafeUrlError);
+	});
+
+	it('returns the checked addresses in both lookup styles', async () => {
+		const l = createPinnedLookup(seq(['93.184.216.34']));
+		expect((await run(l, { all: true })).res).toEqual([{ address: '93.184.216.34', family: 4 }]);
+		expect((await run(l)).res).toEqual(['93.184.216.34', 4]);
+	});
+});
+
 describe('fetchPublicImage', () => {
-	afterEach(() => vi.unstubAllGlobals());
-	const PUBLIC = 'http://93.184.216.34/photo.jpg';
-	const opts = { userAgent: 'test', maxBytes: 1000 };
+	let server: http.Server;
+	let port = 0;
+	const handlers: Record<string, (res: http.ServerResponse) => void> = {};
+
+	beforeAll(async () => {
+		server = http.createServer((req, res) => {
+			(handlers[req.url ?? '/'] ?? ((r) => r.writeHead(404).end()))(res);
+		});
+		await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+		port = (server.address() as AddressInfo).port;
+	});
+	afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+	// img.test "resolves" to the local server, which this test-only check lets through; 10.0.0.5 stays blocked
+	const lookup = (async (host: string) => [
+		{ address: host === 'evil.test' ? '10.0.0.5' : '127.0.0.1', family: 4 }
+	]) as never;
+	const isPrivate = (a: string) => a !== '127.0.0.1';
+	const opts = { userAgent: 'test', maxBytes: 1000, lookup, isPrivate };
+	const base = () => `http://img.test:${port}`;
 
 	it('re-checks every redirect hop', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(
-				async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/admin.png' } })
-			)
-		);
-		await expect(fetchPublicImage(PUBLIC, opts)).rejects.toThrow(/private/);
+		handlers['/redir'] = (r) => r.writeHead(302, { location: 'http://10.0.0.5/admin.png' }).end();
+		await expect(fetchPublicImage(`${base()}/redir`, opts)).rejects.toThrow(/private/);
+		handlers['/redir2'] = (r) => r.writeHead(302, { location: `http://evil.test:${port}/a.png` }).end();
+		await expect(fetchPublicImage(`${base()}/redir2`, opts)).rejects.toThrow(/private/);
+	});
+
+	it('follows a redirect to a public host', async () => {
+		handlers['/r'] = (r) => r.writeHead(302, { location: '/img' }).end();
+		handlers['/img'] = (r) => r.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from([9]));
+		expect([...(await fetchPublicImage(`${base()}/r`, opts))]).toEqual([9]);
+	});
+
+	it('gives up after too many redirects', async () => {
+		handlers['/loop'] = (r) => r.writeHead(302, { location: '/loop' }).end();
+		await expect(fetchPublicImage(`${base()}/loop`, opts)).rejects.toThrow(/too many/);
+	});
+
+	it('refuses a host that resolves to a private address at connect time', async () => {
+		await expect(
+			fetchPublicImage(`http://evil.test:${port}/a.png`, { userAgent: 'test', lookup, isPrivate })
+		).rejects.toThrow(/private/);
+		let n = 0;
+		const rebinding = (async () => [
+			{ address: n++ === 0 ? '93.184.216.34' : '127.0.0.1', family: 4 }
+		]) as never;
+		await expect(
+			fetchPublicImage(`http://rebind.test:${port}/a.png`, { userAgent: 'test', lookup: rebinding })
+		).rejects.toThrow(/private/);
 	});
 
 	it('enforces the declared size cap', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(
-				async () => new Response('x', { headers: { 'content-type': 'image/jpeg', 'content-length': '5000' } })
-			)
-		);
-		await expect(fetchPublicImage(PUBLIC, opts)).rejects.toThrow(/larger/);
+		handlers['/big'] = (r) =>
+			r.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': '5000' }).end('x');
+		await expect(fetchPublicImage(`${base()}/big`, opts)).rejects.toThrow(/larger/);
 	});
 
 	it('enforces the size cap while streaming', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new Uint8Array(4000), { headers: { 'content-type': 'image/jpeg' } }))
-		);
-		await expect(fetchPublicImage(PUBLIC, opts)).rejects.toThrow(/larger/);
+		handlers['/stream'] = (r) => r.writeHead(200, { 'content-type': 'image/jpeg' }).end(Buffer.alloc(4000));
+		await expect(fetchPublicImage(`${base()}/stream`, opts)).rejects.toThrow(/larger/);
 	});
 
-	it('refuses non-image responses', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response('<html>', { headers: { 'content-type': 'text/html' } }))
-		);
-		await expect(fetchPublicImage(PUBLIC, opts)).rejects.toThrow(/image/);
+	it('refuses non-image responses and HTTP errors', async () => {
+		handlers['/html'] = (r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<html>');
+		await expect(fetchPublicImage(`${base()}/html`, opts)).rejects.toThrow(/image/);
+		await expect(fetchPublicImage(`${base()}/missing`, opts)).rejects.toThrow(/HTTP 404/);
 	});
 
 	it('returns the bytes of a small image', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }))
-		);
-		expect([...(await fetchPublicImage(PUBLIC, opts))]).toEqual([1, 2, 3]);
+		handlers['/ok'] = (r) => r.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from([1, 2, 3]));
+		expect([...(await fetchPublicImage(`${base()}/ok`, opts))]).toEqual([1, 2, 3]);
 	});
 });

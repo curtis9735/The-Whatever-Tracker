@@ -5,6 +5,8 @@ import { asc, count, eq } from 'drizzle-orm';
 import { db, rawDb, schema } from '$lib/server/db';
 import {
 	hashPassword,
+	accountFailures,
+	accountLockouts,
 	invalidateUserSessions,
 	normalizeUsername,
 	validatePassword,
@@ -101,12 +103,19 @@ export const actions: Actions = {
 		const password = String(form.get('password') ?? '');
 		const err = validatePassword(password);
 		if (err) return fail(400, { message: err });
+		const target = db().select().from(schema.users).where(eq(schema.users.id, id)).get();
+		if (!target) return fail(404, { message: 'No such user' });
 		db()
 			.update(schema.users)
 			.set({ passwordHash: await hashPassword(password) })
 			.where(eq(schema.users.id, id))
 			.run();
+		// A reset also lifts any sign-in lockout on that account
+		accountFailures.clear(target.username);
+		accountLockouts.clear(target.username);
+		// Everyone else's sessions end; when resetting your own password, keep only this one
 		if (id !== locals.user!.id) invalidateUserSessions(id);
+		else invalidateUserSessions(id, locals.sessionId ?? undefined);
 		return { reset: id };
 	},
 

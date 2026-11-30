@@ -20,7 +20,14 @@ import {
 	type CredentialKey
 } from '$lib/server/settings';
 import { getLastfmAccount, kickLastfm, resetLastfmAuthErrors } from '$lib/server/services/lastfm-sync';
-import { disablePlex, enablePlex, plexView, PlexUserError, setPlexUsername } from '$lib/server/services/plex';
+import {
+	disablePlex,
+	enablePlex,
+	plexView,
+	PlexUserError,
+	setPlexUsername,
+	setPlexVia
+} from '$lib/server/services/plex';
 import { listBackups } from '$lib/server/backup';
 import { APP_VERSION, cfg } from '$lib/server/config';
 import type { Actions, PageServerLoad } from './$types';
@@ -64,6 +71,18 @@ export const actions: Actions = {
 			throw e;
 		}
 		return { plexSaved: name.trim() ? 'Saved.' : 'Plex username removed.' };
+	},
+
+	plexVia: async ({ request, locals }) => {
+		const raw = String((await request.formData()).get('via') ?? '');
+		const via = /^d+$/.test(raw) ? Number(raw) : null;
+		try {
+			setPlexVia(locals.user!.id, via);
+		} catch (e) {
+			if (e instanceof PlexUserError) return fail(400, { plexError: e.message });
+			throw e;
+		}
+		return { plexSaved: via === null ? 'Your plays come in through your own webhook.' : 'Saved.' };
 	},
 
 	plexOn: async ({ locals }) => {

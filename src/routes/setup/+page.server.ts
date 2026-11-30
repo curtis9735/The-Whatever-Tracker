@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db, schema } from '$lib/server/db';
+import { db, rawDb, schema } from '$lib/server/db';
 import {
 	addressFailures,
 	checkSetupCode,
@@ -49,12 +49,20 @@ export const actions: Actions = {
 			(password !== confirm ? 'The passwords do not match.' : null);
 		if (err) return fail(400, { ...keep, message: err });
 
-		const user = db()
-			.insert(schema.users)
-			.values({ username, displayName, passwordHash: await hashPassword(password), isAdmin: true })
-			.returning()
-			.get();
-		clearSetupCode();
+		const passwordHash = await hashPassword(password);
+		// Check, insert and clear the code in one synchronous transaction, so two simultaneous
+		// setups can't both slip past the "no accounts yet" check and make two admins
+		const user = rawDb().transaction(() => {
+			if (userCount() > 0) return null;
+			const created = db()
+				.insert(schema.users)
+				.values({ username, displayName, passwordHash, isAdmin: true })
+				.returning()
+				.get();
+			clearSetupCode();
+			return created;
+		})();
+		if (!user) redirect(303, '/login');
 		const token = generateSessionToken();
 		const session = createSession(token, user.id);
 		setSessionCookie(cookies, token, session.expiresAt, url.protocol === 'https:');

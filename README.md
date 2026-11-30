@@ -128,12 +128,20 @@ check and, if you turn them on, the read-only share links under `/s/` (see below
 
 To keep it that way:
 
-- **Use a long, unique password** for every account (a passphrase is easiest).
+- **Use a long, unique password** for every account (a passphrase is easiest). New and changed
+  passwords need at least 12 characters, and a short list of very common ones is refused. Repeated wrong
+  guesses at an account lock it for longer each time (15 minutes, then 30, then an hour, and so on up to a
+  day); an admin resetting the password lifts the lock.
 - **With DSM's built-in reverse proxy, set `HOST_IP=127.0.0.1`** in the stack's environment variables. Port
-  8765 then only answers on the NAS itself, so every visitor goes through the proxy's HTTPS. Leave it unset if
-  your proxy runs on another machine or in another container.
+  8765 then only answers on the NAS itself, so every visitor goes through the proxy's HTTPS. Leave it unset only
+  if your proxy runs on another machine or in another container. This matters beyond HTTPS: the per-address
+  sign-in limit trusts the `X-Forwarded-For` header, which anyone who can reach port 8765 directly could fake.
 - **Don't forward port 8765 on your router.** Only the proxy's HTTPS port (443) should be open to the
   internet.
+- **Keep the container hardening.** `docker-compose.yml` runs the app with no extra privileges
+  (`no-new-privileges`, all capabilities dropped) and a read-only filesystem; it only writes to `/data` and a
+  temporary `/tmp`. If you copy the stack into Portainer by hand, keep the `security_opt`, `cap_drop`,
+  `read_only`, `tmpfs` and `TMPDIR` lines from that file.
 - **Keep the image updated** (see _Updating_ above).
 - **Want no public exposure at all?** Skip the port forwarding and reach the tracker over a VPN instead, such
   as Tailscale or DSM's VPN Server.
@@ -369,9 +377,11 @@ list has **TV shows** ticked.
     anyone who has it can send check-ins. **Make a new address** replaces it (the old one stops working), and
     **Turn off** switches it off.
   - **Who an event belongs to:** set **Your Plex username** (as Plex shows it, case doesn't matter) in each
-    person's settings. Plays by that Plex account become that person's check-ins, whichever address Plex uses,
-    so a partner on a Plex home or managed user only sets their username. If nobody has the event's Plex name and
-    the address's owner has set no username, it is the owner's; otherwise it is ignored.
+    person's settings. Only one person needs to paste an address into Plex: everyone else sets their username
+    and picks that person under **Plays come in through** (the default is "My own webhook"). A play only goes to
+    someone who chose the address it arrived at, so nobody can send plays into another member's account. If
+    nobody has the event's Plex name and the address's owner has set no username, it is the owner's; otherwise it
+    is ignored and shows as "Ignored" under Recent from Plex.
   - **What happens:** it follows Plex. Play checks in (a movie, or the season and episode Plex is playing) and
     runs for the time left, from where Plex is. Pause and resume do the same here. Plex's "watched" (about 90%)
     marks it watched, as **Mark watched now** does. Stopping before then cancels the check-in, and playing again

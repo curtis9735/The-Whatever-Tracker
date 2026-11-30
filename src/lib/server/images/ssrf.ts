@@ -1,5 +1,30 @@
-import dns from 'node:dns/promises';
+import dns from 'node:dns';
+import dnsPromises from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
+import type { IncomingMessage } from 'node:http';
+
+/** Eight 16-bit groups of an IPv6 address (embedded IPv4 tails included), or null if it can't be read */
+function ipv6Groups(ip: string): number[] | null {
+	let s = ip.split('%')[0].toLowerCase();
+	const tail = s.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+	if (tail) {
+		const [a, b, c, d] = tail[2].split('.').map(Number);
+		if ([a, b, c, d].some((n) => n > 255)) return null;
+		s = `${tail[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+	const halves = s.split('::');
+	if (halves.length > 2) return null;
+	const head = halves[0] ? halves[0].split(':') : [];
+	const rest = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+	const fill = halves.length === 2 ? 8 - head.length - rest.length : 0;
+	if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+	const groups = [...head, ...Array<string>(fill).fill('0'), ...rest].map((g) => parseInt(g, 16));
+	return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff)
+		? groups
+		: null;
+}
 
 /** True for addresses a server-side fetch must never reach (LAN, loopback, link-local, metadata...). */
 export function isPrivateAddress(address: string): boolean {
@@ -24,16 +49,17 @@ export function isPrivateAddress(address: string): boolean {
 		);
 	}
 	if (net.isIPv6(ip)) {
-		const lower = ip.toLowerCase();
+		const g = ipv6Groups(ip);
+		if (!g) return true;
 		return (
-			lower === '::' ||
-			lower === '::1' ||
-			lower.startsWith('fc') ||
-			lower.startsWith('fd') || // unique local
-			/^fe[89ab]/.test(lower) || // link-local
-			lower.startsWith('ff') || // multicast
-			lower.startsWith('::ffff:') || // other mapped forms
-			lower.startsWith('64:ff9b:') // NAT64
+			g.slice(0, 5).every((x) => x === 0) || // ::, ::1, IPv4-compatible ::a.b.c.d, mapped ::ffff:x
+			(g[0] & 0xfe00) === 0xfc00 || // fc00::/7 unique local
+			(g[0] & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+			(g[0] & 0xffc0) === 0xfec0 || // fec0::/10 site-local
+			(g[0] & 0xff00) === 0xff00 || // multicast
+			g[0] === 0x2002 || // 6to4 (embeds an IPv4 address)
+			(g[0] === 0x2001 && g[1] === 0) || // Teredo
+			(g[0] === 0x64 && g[1] === 0xff9b) // NAT64
 		);
 	}
 	return true; // not an IP at all: refuse
@@ -41,8 +67,16 @@ export function isPrivateAddress(address: string): boolean {
 
 export class UnsafeUrlError extends Error {}
 
+const PRIVATE_MESSAGE = 'Links to private network addresses cannot be copied.';
+
+type Lookup = typeof dnsPromises.lookup;
+
 /** Throws unless the URL is http(s) and every address its host resolves to is public. */
-export async function assertPublicUrl(raw: string, lookup = dns.lookup): Promise<URL> {
+export async function assertPublicUrl(
+	raw: string,
+	lookup: Lookup = dnsPromises.lookup,
+	isPrivate: (address: string) => boolean = isPrivateAddress
+): Promise<URL> {
 	let url: URL;
 	try {
 		url = new URL(raw);
@@ -56,12 +90,11 @@ export async function assertPublicUrl(raw: string, lookup = dns.lookup): Promise
 
 	const host = url.hostname.replace(/^\[|\]$/g, '');
 	if (net.isIP(host)) {
-		if (isPrivateAddress(host))
-			throw new UnsafeUrlError('Links to private network addresses cannot be copied.');
+		if (isPrivate(host)) throw new UnsafeUrlError(PRIVATE_MESSAGE);
 		return url;
 	}
 	if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
-		throw new UnsafeUrlError('Links to private network addresses cannot be copied.');
+		throw new UnsafeUrlError(PRIVATE_MESSAGE);
 	}
 	let addrs: { address: string }[];
 	try {
@@ -69,61 +102,128 @@ export async function assertPublicUrl(raw: string, lookup = dns.lookup): Promise
 	} catch {
 		throw new UnsafeUrlError(`Could not resolve ${host}.`);
 	}
-	if (!addrs.length || addrs.some((a) => isPrivateAddress(a.address))) {
-		throw new UnsafeUrlError('Links to private network addresses cannot be copied.');
+	if (!addrs.length || addrs.some((a) => isPrivate(a.address))) {
+		throw new UnsafeUrlError(PRIVATE_MESSAGE);
 	}
 	return url;
 }
 
-export const MAX_REMOTE_IMAGE_BYTES = 20 * 1024 * 1024;
+type LookupCallback = (
+	err: NodeJS.ErrnoException | null,
+	address?: string | dns.LookupAddress[],
+	family?: number
+) => void;
 
 /**
- * Downloads an image from a public URL: manual redirects (each hop re-checked),
- * a size cap and a timeout.
+ * A `lookup` for http(s).request that resolves the host itself, refuses if ANY returned address is
+ * private, and hands the socket the checked addresses. The check therefore happens at connect time, on
+ * the very answer the connection uses, so a host that answers differently the second time (DNS
+ * rebinding) can't slip a private address past an earlier check.
  */
-export async function fetchPublicImage(
-	raw: string,
-	opts: { userAgent: string; maxBytes?: number; timeoutMs?: number; maxRedirects?: number }
-): Promise<Buffer> {
+export function createPinnedLookup(
+	lookup: Lookup = dnsPromises.lookup,
+	isPrivate: (address: string) => boolean = isPrivateAddress
+) {
+	return (hostname: string, options: dns.LookupOptions | number | undefined, callback: LookupCallback) => {
+		const opts: dns.LookupOptions = typeof options === 'object' && options ? options : {};
+		void (async () => {
+			let addrs: dns.LookupAddress[];
+			try {
+				addrs = (await lookup(hostname, { ...opts, all: true })) as dns.LookupAddress[];
+			} catch (e) {
+				return callback(e as NodeJS.ErrnoException);
+			}
+			if (!addrs.length || addrs.some((a) => isPrivate(a.address))) {
+				return callback(new UnsafeUrlError(PRIVATE_MESSAGE) as NodeJS.ErrnoException);
+			}
+			if (opts.all) callback(null, addrs);
+			else callback(null, addrs[0].address, addrs[0].family);
+		})();
+	};
+}
+
+export const MAX_REMOTE_IMAGE_BYTES = 20 * 1024 * 1024;
+
+export interface FetchImageOptions {
+	userAgent: string;
+	maxBytes?: number;
+	timeoutMs?: number;
+	maxRedirects?: number;
+	/** Test hooks: a stand-in resolver and address check (production uses DNS and isPrivateAddress) */
+	lookup?: Lookup;
+	isPrivate?: (address: string) => boolean;
+}
+
+function requestOnce(
+	url: URL,
+	opts: { userAgent: string; signal: AbortSignal; lookup: ReturnType<typeof createPinnedLookup> }
+): Promise<IncomingMessage> {
+	return new Promise((resolve, reject) => {
+		const mod = url.protocol === 'https:' ? https : http;
+		const host = url.hostname.replace(/^\[|\]$/g, '');
+		const req = mod.request(
+			{
+				protocol: url.protocol,
+				hostname: host,
+				port: url.port || undefined,
+				path: `${url.pathname}${url.search}`,
+				method: 'GET',
+				agent: false,
+				signal: opts.signal,
+				lookup: opts.lookup as never,
+				// Certificates are checked against the name in the link
+				...(url.protocol === 'https:' && !net.isIP(host) ? { servername: host } : {}),
+				headers: { 'User-Agent': opts.userAgent, Accept: 'image/*', 'Accept-Encoding': 'identity' }
+			},
+			resolve
+		);
+		req.on('error', reject);
+		req.end();
+	});
+}
+
+/**
+ * Downloads an image from a public URL: manual redirects (each hop re-checked), connections pinned to
+ * addresses checked at connect time, a size cap and a timeout.
+ */
+export async function fetchPublicImage(raw: string, opts: FetchImageOptions): Promise<Buffer> {
 	const maxBytes = opts.maxBytes ?? MAX_REMOTE_IMAGE_BYTES;
 	const signal = AbortSignal.timeout(opts.timeoutMs ?? 10_000);
+	const pinned = createPinnedLookup(opts.lookup, opts.isPrivate);
 	let current = raw;
 	for (let hop = 0; hop <= (opts.maxRedirects ?? 3); hop++) {
-		const url = await assertPublicUrl(current);
-		const res = await fetch(url, {
-			redirect: 'manual',
-			signal,
-			headers: { 'User-Agent': opts.userAgent, Accept: 'image/*' }
-		});
-		if (res.status >= 300 && res.status < 400) {
-			const loc = res.headers.get('location');
-			if (!loc) throw new UnsafeUrlError('The link redirected without a destination.');
-			current = new URL(loc, url).toString();
-			continue;
-		}
-		if (!res.ok) throw new UnsafeUrlError(`The image link returned HTTP ${res.status}.`);
-		const type = res.headers.get('content-type') || '';
-		if (type && !type.startsWith('image/') && !type.startsWith('application/octet-stream')) {
-			throw new UnsafeUrlError('That link does not point to an image.');
-		}
-		const declared = Number(res.headers.get('content-length') || 0);
-		if (declared > maxBytes) throw new UnsafeUrlError('That image is larger than 20 MB.');
-
-		const chunks: Uint8Array[] = [];
-		let total = 0;
-		const reader = res.body?.getReader();
-		if (!reader) throw new UnsafeUrlError('The image link returned no data.');
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			total += value.byteLength;
-			if (total > maxBytes) {
-				await reader.cancel();
-				throw new UnsafeUrlError('That image is larger than 20 MB.');
+		const url = await assertPublicUrl(current, opts.lookup, opts.isPrivate);
+		const res = await requestOnce(url, { userAgent: opts.userAgent, signal, lookup: pinned });
+		try {
+			const status = res.statusCode ?? 0;
+			if (status >= 300 && status < 400) {
+				res.resume();
+				const loc = res.headers.location;
+				if (!loc) throw new UnsafeUrlError('The link redirected without a destination.');
+				current = new URL(loc, url).toString();
+				continue;
 			}
-			chunks.push(value);
+			if (status < 200 || status >= 300) {
+				throw new UnsafeUrlError(`The image link returned HTTP ${status}.`);
+			}
+			const type = res.headers['content-type'] || '';
+			if (type && !type.startsWith('image/') && !type.startsWith('application/octet-stream')) {
+				throw new UnsafeUrlError('That link does not point to an image.');
+			}
+			const declared = Number(res.headers['content-length'] || 0);
+			if (declared > maxBytes) throw new UnsafeUrlError('That image is larger than 20 MB.');
+
+			const chunks: Buffer[] = [];
+			let total = 0;
+			for await (const chunk of res as AsyncIterable<Buffer>) {
+				total += chunk.byteLength;
+				if (total > maxBytes) throw new UnsafeUrlError('That image is larger than 20 MB.');
+				chunks.push(chunk);
+			}
+			return Buffer.concat(chunks);
+		} finally {
+			res.destroy();
 		}
-		return Buffer.concat(chunks);
 	}
 	throw new UnsafeUrlError('The image link redirected too many times.');
 }

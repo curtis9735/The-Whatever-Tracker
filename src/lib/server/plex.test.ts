@@ -256,9 +256,10 @@ describe('webhook addresses and routing', () => {
 		).toBeNull();
 	});
 
-	it('sends an event to the person whose Plex username it is (any case), whoever owns the address', async () => {
+	it('sends an event to the person whose Plex username it is (any case) when they chose that address', async () => {
 		const owner = account();
 		const partner = account({ webhook: false, plexUsername: 'Partner' });
+		plexService.setPlexVia(partner.user.id, owner.user.id);
 		const m = partner.movie(5200);
 		owner.movie(5200);
 		await send(owner.token, movieEvent('media.play', 5200, { user: 'pARTNER' }));
@@ -272,6 +273,37 @@ describe('webhook addresses and routing', () => {
 		expect(plexService.plexView(owner.user.id).events).toHaveLength(0);
 	});
 
+	it('ignores a forged Plex username for a member who did not choose the address', async () => {
+		const attacker = account();
+		const victim = account({ plexUsername: 'Victim' });
+		const m = victim.movie(5250);
+		await send(attacker.token, movieEvent('media.play', 5250, { user: 'victim' }));
+		expect(live(victim.user.id)).toBeNull();
+		expect(rowOf(victim.user.id)).toBeUndefined();
+		expect(lastResult(attacker.user.id)).toBe('Ignored: Plex user "victim" isn\'t linked to this webhook');
+		expect(plexService.plexView(victim.user.id).events).toHaveLength(0);
+		// Their own address still works, and so does choosing the attacker's once they opt in
+		await send(victim.token, movieEvent('media.play', 5250, { user: 'Victim' }));
+		expect(live(victim.user.id)).toMatchObject({ itemId: m.id });
+		watching.cancelWatching(victim.user.id, live(victim.user.id)!.id);
+		plexService.setPlexVia(victim.user.id, attacker.user.id);
+		await send(attacker.token, movieEvent('media.play', 5250, { user: 'victim' }));
+		expect(live(victim.user.id)).toMatchObject({ itemId: m.id });
+	});
+
+	it('only lets people pick a webhook that is on, and forgets it when they go back to their own', () => {
+		const a = account();
+		const b = account();
+		const off = account({ webhook: false });
+		expect(() => plexService.setPlexVia(b.user.id, off.user.id)).toThrow(/webhook/);
+		expect(() => plexService.setPlexVia(b.user.id, b.user.id)).toThrow(/webhook/);
+		plexService.setPlexVia(b.user.id, a.user.id);
+		expect(plexService.plexView(b.user.id).viaUserId).toBe(a.user.id);
+		expect(plexService.plexView(b.user.id).viaOptions.map((o) => o.id)).toContain(a.user.id);
+		plexService.setPlexVia(b.user.id, null);
+		expect(plexService.plexView(b.user.id).viaUserId).toBeNull();
+	});
+
 	it('gives an unmatched Plex user to the address owner only when they have set no username', async () => {
 		const owner = account();
 		const m = owner.movie(5300);
@@ -282,7 +314,7 @@ describe('webhook addresses and routing', () => {
 		plexService.setPlexUsername(owner.user.id, 'the-owner');
 		await send(owner.token, movieEvent('media.play', 5300, { user: 'someone-else' }));
 		expect(live(owner.user.id)).toBeNull();
-		expect(lastResult(owner.user.id)).toBe('Ignored: Plex user "someone-else" isn\'t linked to anyone');
+		expect(lastResult(owner.user.id)).toBe('Ignored: Plex user "someone-else" isn\'t linked to this webhook');
 		// The owner's own Plex account still works
 		await send(owner.token, movieEvent('media.play', 5300, { user: 'The-Owner' }));
 		expect(live(owner.user.id)).toMatchObject({ itemId: m.id });
@@ -291,7 +323,7 @@ describe('webhook addresses and routing', () => {
 	it('refuses a Plex username someone else has, and keeps it while the webhook is off', () => {
 		const a = account({ plexUsername: 'Taken' });
 		const b = account();
-		expect(() => plexService.setPlexUsername(b.user.id, 'taken')).toThrow(/already uses/);
+		expect(() => plexService.setPlexUsername(b.user.id, 'taken')).toThrow(/can't be used/);
 		plexService.disablePlex(a.user.id);
 		expect(plexService.plexView(a.user.id)).toMatchObject({ enabled: false, plexUsername: 'Taken' });
 		plexService.setPlexUsername(a.user.id, '');

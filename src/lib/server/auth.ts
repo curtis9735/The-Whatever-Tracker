@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hash, verify } from '@node-rs/argon2';
 import type { Cookies } from '@sveltejs/kit';
-import { count, eq } from 'drizzle-orm';
+import { and, count, eq, ne } from 'drizzle-orm';
 import { cfg } from './config';
 import { db, schema } from './db';
 
@@ -82,8 +82,16 @@ export function invalidateSession(sessionId: string) {
 	db().delete(schema.sessions).where(eq(schema.sessions.id, sessionId)).run();
 }
 
-export function invalidateUserSessions(userId: number) {
-	db().delete(schema.sessions).where(eq(schema.sessions.userId, userId)).run();
+/** Ends all of a user's sessions, except `keepSessionId` when given. */
+export function invalidateUserSessions(userId: number, keepSessionId?: string) {
+	db()
+		.delete(schema.sessions)
+		.where(
+			keepSessionId
+				? and(eq(schema.sessions.userId, userId), ne(schema.sessions.id, keepSessionId))
+				: eq(schema.sessions.userId, userId)
+		)
+		.run();
 }
 
 export function setSessionCookie(cookies: Cookies, token: string, expiresAt: Date, secure: boolean) {
@@ -115,9 +123,121 @@ export function validateUsername(u: string) {
 	return null;
 }
 
+export const MIN_PASSWORD_LENGTH = 12;
+
+/** Passwords of 12+ characters that show up on every leaked-password list. */
+const COMMON_PASSWORDS = new Set([
+	'password1234',
+	'password12345',
+	'password123456',
+	'passwordpassword',
+	'password1234567',
+	'123456789012',
+	'1234567890123',
+	'12345678901234',
+	'111111111111',
+	'000000000000',
+	'123123123123',
+	'123412341234',
+	'112233445566',
+	'123456123456',
+	'123456654321',
+	'987654321098',
+	'098765432109',
+	'abcdefghijkl',
+	'abcdefgh1234',
+	'abcd12345678',
+	'qwertyuiop12',
+	'qwertyuiop123',
+	'qwertyuiopasdf',
+	'qwertyqwerty',
+	'qwerty123456',
+	'qwerty1234567',
+	'qwertyuiop1234',
+	'asdfghjkl123',
+	'asdfghjklzxc',
+	'asdfasdfasdf',
+	'zxcvbnm12345',
+	'zxcvbnmasdfg',
+	'1q2w3e4r5t6y',
+	'1q2w3e4r5t6y7u',
+	'1qaz2wsx3edc',
+	'1qazxsw23edc',
+	'q1w2e3r4t5y6',
+	'q1w2e3r4t5y6u7',
+	'qazwsxedcrfv',
+	'qweasdzxc123',
+	'iloveyou1234',
+	'iloveyou12345',
+	'iloveyou123456',
+	'iloveyouiloveyou',
+	'letmein12345',
+	'letmein123456',
+	'letmeinletmein',
+	'welcome12345',
+	'welcome123456',
+	'welcome1234567',
+	'welcomewelcome',
+	'administrator',
+	'administrator1',
+	'admin1234567',
+	'admin12345678',
+	'adminadmin123',
+	'changeme1234',
+	'changeme12345',
+	'changemechangeme',
+	'trustno1trustno1',
+	'monkey123456',
+	'dragon123456',
+	'football1234',
+	'baseball1234',
+	'basketball123',
+	'superman1234',
+	'batman123456',
+	'princess1234',
+	'sunshine1234',
+	'master123456',
+	'shadow123456',
+	'michael12345',
+	'jennifer1234',
+	'charlie12345',
+	'starwars1234',
+	'passw0rd1234',
+	'p@ssw0rd1234',
+	'p@ssword1234',
+	'pa$$word1234',
+	'password!234',
+	'password@123',
+	'password#123',
+	'password123!',
+	'mypassword123',
+	'mypassword1234',
+	'thisismypassword',
+	'1234567890qw',
+	'1234567890-=',
+	'123456789abc',
+	'abc123456789',
+	'0123456789ab',
+	'01234567890123',
+	'aaaaaaaaaaaa',
+	'zzzzzzzzzzzz',
+	'secretsecret1',
+	'secret123456',
+	'test12345678',
+	'testtesttest1',
+	'default12345',
+	'loveyou123456',
+	'freedom12345',
+	'computer1234',
+	'whatevertracker',
+	'thewhatevertracker'
+]);
+
 export function validatePassword(p: string) {
-	if (p.length < 8) return 'Passwords need at least 8 characters.';
+	if (p.length < MIN_PASSWORD_LENGTH) return `Passwords need at least ${MIN_PASSWORD_LENGTH} characters.`;
 	if (p.length > 256) return 'That password is too long.';
+	if (COMMON_PASSWORDS.has(p.toLowerCase()))
+		return 'That password is far too common. Pick something less guessable.';
 	return null;
 }
 
@@ -196,6 +316,12 @@ export class FailureCounter {
 		else entry.count++;
 		if (this.entries.size > 5000) {
 			for (const [k, v] of this.entries) if (v.resetAt < now) this.entries.delete(k);
+			// Still too many live entries (someone is spraying usernames): drop the oldest
+			while (this.entries.size > 10_000) {
+				const oldest = this.entries.keys().next().value;
+				if (oldest === undefined) break;
+				this.entries.delete(oldest);
+			}
 		}
 	}
 
@@ -203,6 +329,63 @@ export class FailureCounter {
 		this.entries.delete(key);
 	}
 }
+
+/**
+ * Progressive lockout per account, on top of the 15-minute window above. Once the account limit is
+ * hit, each further failure (including attempts made while locked out) doubles the lockout, up to a
+ * day. A successful sign-in or an admin password reset clears it. In memory, like the other throttles.
+ */
+export class LockoutTracker {
+	private entries = new Map<string, { strikes: number; until: number; touched: number }>();
+	constructor(
+		private baseMs = WINDOW,
+		private maxMs = 24 * 60 * 60 * 1000,
+		private maxEntries = 5000
+	) {}
+
+	locked(key: string, now = Date.now()) {
+		const e = this.entries.get(key);
+		return !!e && e.until > now;
+	}
+
+	/** This account has been locked out before (and not cleared by a success or reset since). */
+	struck(key: string) {
+		return this.entries.has(key);
+	}
+
+	/** Record a failure made at the account's limit; each one doubles the lockout. */
+	strike(key: string, now = Date.now()) {
+		const e = this.entries.get(key) ?? { strikes: 0, until: 0, touched: now };
+		e.strikes = Math.min(e.strikes + 1, 30);
+		e.until = now + Math.min(this.baseMs * 2 ** (e.strikes - 1), this.maxMs);
+		e.touched = now;
+		this.entries.delete(key);
+		this.entries.set(key, e);
+		this.prune(now);
+	}
+
+	clear(key: string) {
+		this.entries.delete(key);
+	}
+
+	size() {
+		return this.entries.size;
+	}
+
+	/** Drop long-expired entries, then hard-cap the map (least recently struck go first). */
+	private prune(now: number) {
+		if (this.entries.size <= this.maxEntries) return;
+		for (const [k, v] of this.entries)
+			if (v.until < now && now - v.touched > this.maxMs) this.entries.delete(k);
+		while (this.entries.size > this.maxEntries) {
+			const oldest = this.entries.keys().next().value;
+			if (oldest === undefined) break;
+			this.entries.delete(oldest);
+		}
+	}
+}
+
+export const accountLockouts = new LockoutTracker();
 
 /** Failed sign-ins (and setup-code guesses) per client address */
 export const addressFailures = new FailureCounter(20);
@@ -274,11 +457,13 @@ export function rememberDevice(cookies: Cookies, username: string, secure: boole
  * and the like resolve to another site, so anything not on this origin goes home instead.
  */
 export function safeRedirectTarget(next: string | null, origin: string) {
-	if (!next) return '/';
+	if (!next || next.includes('\\')) return '/';
 	try {
 		const target = new URL(next, origin);
 		if (target.origin !== origin) return '/';
-		return `${target.pathname}${target.search}${target.hash}` || '/';
+		const path = `${target.pathname}${target.search}${target.hash}`;
+		// "/.//evil.com" normalises to "//evil.com", which a browser reads as another site
+		return path.startsWith('/') && !path.startsWith('//') ? path : '/';
 	} catch {
 		return '/';
 	}

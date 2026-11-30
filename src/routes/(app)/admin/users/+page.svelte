@@ -40,7 +40,7 @@
 								type="password"
 								name="password"
 								placeholder="New password"
-								minlength="8"
+								minlength="12"
 								autocomplete="new-password"
 								required
 								aria-label="New password for {u.username}"
@@ -100,7 +100,7 @@
 					id="nu-password"
 					name="password"
 					type="password"
-					minlength="8"
+					minlength="12"
 					autocomplete="new-password"
 					required
 				/>

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import {
 	accountFailures,
+	accountLockouts,
 	addressFailures,
 	clientAddress,
 	createSession,
@@ -30,8 +31,11 @@ export const actions: Actions = {
 		const address = clientAddress(getClientAddress);
 		const trusted = isTrustedDevice(cookies, username);
 
-		if (!addressFailures.allowed(address) || (!trusted && !accountFailures.allowed(username))) {
-			return fail(429, { username, message: 'Too many attempts. Wait 15 minutes and try again.' });
+		if (
+			!addressFailures.allowed(address) ||
+			(!trusted && (accountLockouts.locked(username) || !accountFailures.allowed(username)))
+		) {
+			return fail(429, { username, message: 'Too many attempts. Wait a while and try again.' });
 		}
 		const user = db().select().from(schema.users).where(eq(schema.users.username, username)).get();
 		// Always runs a full password check, so a wrong username answers as slowly as a wrong password
@@ -39,9 +43,13 @@ export const actions: Actions = {
 		if (!user || !ok) {
 			addressFailures.fail(address);
 			accountFailures.fail(username);
+			// At the limit (or already locked out once): lock the account, doubling each time
+			if (!accountFailures.allowed(username) || accountLockouts.struck(username))
+				accountLockouts.strike(username);
 			return fail(400, { username, message: 'Wrong username or password.' });
 		}
 		accountFailures.clear(username);
+		accountLockouts.clear(username);
 		const secure = url.protocol === 'https:';
 		const token = generateSessionToken();
 		const session = createSession(token, user.id);
