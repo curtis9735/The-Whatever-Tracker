@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
+	import InstallApp from '$lib/components/InstallApp.svelte';
 	import IntegrationRow from '$lib/components/IntegrationRow.svelte';
 
 	let { data, form } = $props();
@@ -150,6 +151,8 @@
 			</p>
 		{/if}
 	</section>
+
+	<InstallApp />
 
 	<section class="card p-4 sm:p-5">
 		<h2 class="mb-1 font-semibold">Your data</h2>
