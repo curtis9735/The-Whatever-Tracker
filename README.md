@@ -361,6 +361,28 @@ list has **TV shows** ticked.
     last played each (plays that aren't on the tracklist come under **Also played**). Each imported day opens to
     show that day's tracks. Only your own plays are shown, even on a shared list. After an upgrade, the first sync
     re-reads your history once to fill in track names (**Filling in track names…** on **Settings → last.fm**).
+- **Plex auto check-in:** movies and episodes you play on Plex check in to **Watching now** by themselves. This
+  needs a **Plex Pass** (Plex only sends webhooks with one) and a TMDB key.
+  - **Setting up:** open **Settings → Your Plex**, press **Turn on my webhook**, and copy the address. In Plex,
+    go to **plex.tv → Account → Webhooks** (or **Settings → Webhooks**), add it, and save. Only one person in the
+    household needs to do this. Make sure it is the address from your own account's settings: it is a secret, so
+    anyone who has it can send check-ins. **Make a new address** replaces it (the old one stops working), and
+    **Turn off** switches it off.
+  - **Who an event belongs to:** set **Your Plex username** (as Plex shows it, case doesn't matter) in each
+    person's settings. Plays by that Plex account become that person's check-ins, whichever address Plex uses,
+    so a partner on a Plex home or managed user only sets their username. If nobody has the event's Plex name and
+    the address's owner has set no username, it is the owner's; otherwise it is ignored.
+  - **What happens:** it follows Plex. Play checks in (a movie, or the season and episode Plex is playing) and
+    runs for the time left, from where Plex is. Pause and resume do the same here. Plex's "watched" (about 90%)
+    marks it watched, as **Mark watched now** does. Stopping before then cancels the check-in, and playing again
+    later starts a new one at the right time. If another check-in is running, one from Plex is cancelled, and
+    one you made by hand is marked watched.
+  - **Titles you don't have:** a movie or show that isn't in any of your lists is added to your Movies / TV list
+    (the one with the most items, or a new one from the template), with its cover and details from TMDB, as if
+    you had added it from search. Titles are matched by their TMDB, IMDb or TVDB id, or by name.
+  - **Troubleshooting:** **Recent from Plex** lists the last ten events and what was done with each, for example
+    "Ignored: Plex user "x" isn't linked to anyone". Nothing there means Plex isn't reaching the address (the
+    tracker must be reachable from the Plex server, and the address uses the web address you opened the page at).
 - **Spreadsheet import:** to bring in a table you already keep (a whiskey spreadsheet, say), open the list and
   tap the upload icon beside the settings gear (or **Me → Your data**, then pick the list). Select the cells in
   your spreadsheet **including the header row**, copy, and paste them in, or choose a CSV file. Only include the

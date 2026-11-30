@@ -6,6 +6,9 @@ const config = {
 	preprocess: vitePreprocess(),
 	kit: {
 		adapter: adapter({ precompress: true }),
+		// Plex posts its webhook as a cross-site form, so this check is done by hand in hooks.server.ts (it
+		// covers everything except /api/plex/webhook/)
+		csrf: { trustedOrigins: ['*'] },
 		csp: {
 			mode: 'auto',
 			directives: {

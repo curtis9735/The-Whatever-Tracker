@@ -20,11 +20,12 @@ import {
 	type CredentialKey
 } from '$lib/server/settings';
 import { getLastfmAccount, kickLastfm, resetLastfmAuthErrors } from '$lib/server/services/lastfm-sync';
+import { disablePlex, enablePlex, plexView, PlexUserError, setPlexUsername } from '$lib/server/services/plex';
 import { listBackups } from '$lib/server/backup';
 import { APP_VERSION, cfg } from '$lib/server/config';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	const isAdmin = locals.user!.isAdmin;
 	return {
 		integrations: integrationsView(isAdmin),
@@ -32,7 +33,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 		backups: isAdmin ? listBackups().map((b) => ({ ...b, modified: b.modified.toISOString() })) : [],
 		dataDir: isAdmin ? cfg().dataDir : null,
 		// The "Your last.fm" card: the person's own connection only
-		lastfm: { ready: !!providerKeys().lastfmKey, account: getLastfmAccount(locals.user!.id) }
+		lastfm: { ready: !!providerKeys().lastfmKey, account: getLastfmAccount(locals.user!.id) },
+		// The "Your Plex" card: the person's own webhook address, Plex username and recent events
+		plex: (() => {
+			const { token, ...v } = plexView(locals.user!.id);
+			return {
+				...v,
+				tmdbReady: !!providerKeys().tmdbKey,
+				webhookUrl: token ? `${url.origin}/api/plex/webhook/${token}` : null
+			};
+		})()
 	};
 };
 
@@ -45,6 +55,32 @@ function adminIntegration(locals: App.Locals, id: string) {
 }
 
 export const actions: Actions = {
+	plexUsername: async ({ request, locals }) => {
+		const name = String((await request.formData()).get('plexUsername') ?? '');
+		try {
+			setPlexUsername(locals.user!.id, name);
+		} catch (e) {
+			if (e instanceof PlexUserError) return fail(400, { plexError: e.message });
+			throw e;
+		}
+		return { plexSaved: name.trim() ? 'Saved.' : 'Plex username removed.' };
+	},
+
+	plexOn: async ({ locals }) => {
+		enablePlex(locals.user!.id);
+		return { plexSaved: 'Webhook on. Paste the address into Plex.' };
+	},
+
+	plexRegenerate: async ({ locals }) => {
+		enablePlex(locals.user!.id, true);
+		return { plexSaved: 'New address made. The old one no longer works, so paste this one into Plex.' };
+	},
+
+	plexOff: async ({ locals }) => {
+		disablePlex(locals.user!.id);
+		return { plexSaved: 'Webhook off.' };
+	},
+
 	profile: async ({ request, locals }) => {
 		const displayName = String((await request.formData()).get('displayName') ?? '')
 			.trim()

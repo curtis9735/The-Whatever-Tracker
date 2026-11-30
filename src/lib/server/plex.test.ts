@@ -1,0 +1,597 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$env/dynamic/private', async () => {
+	const fs = await import('node:fs');
+	const os = await import('node:os');
+	const path = await import('node:path');
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-plex-'));
+	return { env: { DATA_DIR: dir, MIGRATIONS_DIR: path.resolve('drizzle'), TMDB_API_KEY: 'test-key' } };
+});
+
+const { env } = await import('$env/dynamic/private');
+const { db, rawDb, schema } = await import('./db');
+const { createCategoryFromTemplate } = await import('./services/categories');
+const { createItem, getItem } = await import('./services/items');
+const watching = await import('./services/watching');
+const plexService = await import('./services/plex');
+const { POST } = await import('../../routes/api/plex/webhook/[token]/+server');
+
+const MIN = 60_000;
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+const EVENING = new Date(2026, 9, 16, 20, 0).getTime();
+
+let calls: string[] = [];
+
+beforeEach(() => {
+	calls = [];
+	env.TMDB_API_KEY = 'test-key';
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (input: string | URL) => {
+			const url = new URL(String(input));
+			const path = url.pathname.replace('/3', '');
+			calls.push(path + url.search.replace(/[?&]api_key=[^&]*/, ''));
+			const find = path.match(/^\/find\/(.+)$/);
+			if (find) {
+				const source = url.searchParams.get('external_source');
+				if (find[1] === 'tt0133093') return json({ movie_results: [{ id: 603 }] });
+				if (source === 'tvdb_id' && find[1] === '169')
+					return json({ tv_episode_results: [{ show_id: 4000, season_number: 2 }] });
+				return json({ movie_results: [], tv_results: [], tv_episode_results: [] });
+			}
+			if (path === '/search/tv') {
+				const q = url.searchParams.get('query');
+				return json({ results: q === 'Fallback Show' ? [{ id: 4010 }] : [] });
+			}
+			if (path === '/search/movie') {
+				const q = url.searchParams.get('query');
+				return json({ results: q === 'Searched Movie' ? [{ id: 8100 }] : [] });
+			}
+			const movie = path.match(/^\/movie\/(\d+)$/);
+			if (movie) {
+				return json({
+					id: Number(movie[1]),
+					title: `Movie ${movie[1]}`,
+					runtime: 100,
+					release_date: '1999-03-31'
+				});
+			}
+			const tv = path.match(/^\/tv\/(\d+)(?:\/season\/(\d+))?$/);
+			if (tv && tv[2] === undefined) {
+				return json({
+					id: Number(tv[1]),
+					name: `Show ${tv[1]}`,
+					status: 'Ended',
+					first_air_date: '2010-01-01',
+					last_episode_to_air: { season_number: 2, episode_number: 3, air_date: '2011-01-01', runtime: 40 },
+					seasons: [{ season_number: 2, episode_count: 3, air_date: '2011-01-01' }]
+				});
+			}
+			if (tv) {
+				return json({
+					season_number: Number(tv[2]),
+					episodes: [1, 2, 3].map((n) => ({
+						episode_number: n,
+						air_date: '2011-01-01',
+						name: `Episode ${n}`,
+						runtime: 40
+					}))
+				});
+			}
+			return new Response('{}', { status: 404 });
+		})
+	);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+let n = 0;
+function person() {
+	return db()
+		.insert(schema.users)
+		.values({ username: `p${++n}`, displayName: `Person ${n}`, passwordHash: 'x' })
+		.returning()
+		.get();
+}
+
+/** A person with a Movies and a TV Shows list; `movie(id)` and `show(id)` put TMDB titles on them */
+function account(opts: { webhook?: boolean; plexUsername?: string } = {}) {
+	const user = person();
+	const movies = createCategoryFromTemplate(user.id, 'movies');
+	const tv = createCategoryFromTemplate(user.id, 'tv-shows');
+	if (opts.plexUsername) plexService.setPlexUsername(user.id, opts.plexUsername);
+	const token = opts.webhook === false ? null : plexService.enablePlex(user.id);
+	return {
+		user,
+		movies,
+		tv,
+		token: token!,
+		movie: (tmdb: number) =>
+			createItem(user.id, {
+				categoryId: movies.id,
+				title: `Movie ${tmdb}`,
+				status: 'planning',
+				provider: 'tmdb',
+				providerKind: 'movie',
+				providerId: String(tmdb)
+			}),
+		show: (tmdb: number) =>
+			createItem(user.id, {
+				categoryId: tv.id,
+				title: `Show ${tmdb}`,
+				status: 'planning',
+				provider: 'tmdb',
+				providerKind: 'tv',
+				providerId: String(tmdb)
+			})
+	};
+}
+
+let rating = 0;
+interface Opts {
+	user?: string;
+	offset?: number;
+	duration?: number;
+	/** Plex's rating key (a fresh one per test so nothing is remembered from an earlier test) */
+	key?: string;
+	guids?: string[];
+	title?: string;
+	year?: number;
+}
+const movieEvent = (event: string, tmdb: number | null, o: Opts = {}) => ({
+	event,
+	user: true,
+	owner: true,
+	Account: { id: 1, title: o.user ?? 'daniel' },
+	Server: { title: 'Home', uuid: 'srv-1' },
+	Player: { title: 'TV', uuid: 'p-1', local: true },
+	Metadata: {
+		type: 'movie',
+		title: o.title ?? `Movie ${tmdb}`,
+		year: o.year ?? 1999,
+		ratingKey: o.key ?? `m${tmdb}`,
+		...(o.offset !== undefined ? { viewOffset: o.offset } : {}),
+		...(o.duration !== undefined ? { duration: o.duration } : {}),
+		Guid: [...(tmdb ? [`tmdb://${tmdb}`] : []), ...(o.guids ?? [])].map((id) => ({ id }))
+	}
+});
+const episodeEvent = (event: string, season: number, episode: number, o: Opts = {}) => ({
+	event,
+	user: true,
+	owner: true,
+	Account: { id: 1, title: o.user ?? 'daniel' },
+	Server: { title: 'Home', uuid: 'srv-1' },
+	Player: { title: 'TV', uuid: 'p-1', local: true },
+	Metadata: {
+		type: 'episode',
+		title: `Episode ${episode}`,
+		ratingKey: `e${++rating}`,
+		grandparentTitle: o.title ?? 'Some Show',
+		grandparentRatingKey: o.key ?? 'show-1',
+		grandparentGuid: 'plex://show/abc',
+		parentIndex: season,
+		index: episode,
+		...(o.offset !== undefined ? { viewOffset: o.offset } : {}),
+		...(o.duration !== undefined ? { duration: o.duration } : {}),
+		Guid: (o.guids ?? []).map((id) => ({ id }))
+	}
+});
+
+/** Sends an event to a webhook address and waits until it has been handled */
+async function send(token: string, payload: unknown, now = EVENING) {
+	const r = plexService.receivePlex(token, payload, now);
+	if (r.found) await r.done;
+	return r;
+}
+
+const live = (userId: number) => watching.currentWatching(userId, EVENING).live;
+const rowOf = (userId: number) =>
+	rawDb().prepare('SELECT * FROM checkins WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(userId) as
+		Record<string, unknown> | undefined;
+const logsOf = (userId: number, itemId: number) =>
+	rawDb().prepare('SELECT id FROM item_logs WHERE item_id = ? AND user_id = ?').all(itemId, userId);
+const lastResult = (userId: number) => plexService.plexView(userId).events[0]?.result;
+
+describe('webhook addresses and routing', () => {
+	it('answers 404 for an address that is unknown, malformed or switched off', async () => {
+		const a = account();
+		const body = JSON.stringify(movieEvent('media.play', 603));
+		const post = (token: string) =>
+			POST({
+				params: { token },
+				request: new Request(`http://localhost/api/plex/webhook/${token}`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body
+				})
+			} as never);
+		expect((await post(a.token)).status).toBe(200);
+		expect((await post('x'.repeat(43))).status).toBe(404);
+		expect((await post('short')).status).toBe(404);
+		expect(plexService.receivePlex('x'.repeat(43), {}).found).toBe(false);
+		plexService.disablePlex(a.user.id);
+		expect((await post(a.token)).status).toBe(404);
+		// A new address replaces the old one
+		const first = plexService.enablePlex(a.user.id);
+		const second = plexService.enablePlex(a.user.id, true);
+		expect(second).not.toBe(first);
+		expect(plexService.receivePlex(first, {}).found).toBe(false);
+		expect(plexService.receivePlex(second, {}).found).toBe(true);
+	});
+
+	it('reads multipart form data (ignoring the poster), JSON and junk, always answering 200', async () => {
+		const a = account();
+		const m = a.movie(5100);
+		const fd = new FormData();
+		fd.set('payload', JSON.stringify(movieEvent('media.play', 5100, { duration: 100 * MIN })));
+		fd.set('thumb', new Blob([new Uint8Array(2000).fill(255)], { type: 'image/jpeg' }), 'thumb.jpg');
+		const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+			POST({
+				params: { token: a.token },
+				request: new Request(`http://localhost/api/plex/webhook/${a.token}`, {
+					method: 'POST',
+					headers,
+					body
+				})
+			} as never);
+		const res = await post(fd);
+		expect(res.status).toBe(200);
+		await vi.waitFor(() => expect(live(a.user.id)).toMatchObject({ itemId: m.id }));
+		expect(rowOf(a.user.id)).toMatchObject({ source: 'plex' });
+
+		expect((await post('not json at all', { 'content-type': 'text/plain' })).status).toBe(200);
+		expect((await post('{"event":', { 'content-type': 'application/json' })).status).toBe(200);
+		expect((await post(new FormData())).status).toBe(200);
+		expect((await post('[1,2,3]', { 'content-type': 'application/json' })).status).toBe(200);
+		const big = await post(new Uint8Array(6 * 1024 * 1024), { 'content-type': 'multipart/form-data' });
+		expect(big.status).toBe(413);
+
+		const raw = new Response(fd);
+		const parsed = await plexService.parsePlexBody(
+			raw.headers.get('content-type'),
+			new Uint8Array(await raw.arrayBuffer())
+		);
+		expect(parsed).toMatchObject({ event: 'media.play' });
+		expect(
+			await plexService.parsePlexBody('multipart/form-data; boundary=x', new Uint8Array([1, 2]))
+		).toBeNull();
+	});
+
+	it('sends an event to the person whose Plex username it is (any case), whoever owns the address', async () => {
+		const owner = account();
+		const partner = account({ webhook: false, plexUsername: 'Partner' });
+		const m = partner.movie(5200);
+		owner.movie(5200);
+		await send(owner.token, movieEvent('media.play', 5200, { user: 'pARTNER' }));
+		expect(live(partner.user.id)).toMatchObject({ itemId: m.id });
+		expect(live(owner.user.id)).toBeNull();
+		expect(plexService.plexView(partner.user.id).events[0]).toMatchObject({
+			event: 'play',
+			plexUser: 'pARTNER',
+			result: 'Checked in'
+		});
+		expect(plexService.plexView(owner.user.id).events).toHaveLength(0);
+	});
+
+	it('gives an unmatched Plex user to the address owner only when they have set no username', async () => {
+		const owner = account();
+		const m = owner.movie(5300);
+		await send(owner.token, movieEvent('media.play', 5300, { user: 'someone-else' }));
+		expect(live(owner.user.id)).toMatchObject({ itemId: m.id });
+		watching.cancelWatching(owner.user.id, live(owner.user.id)!.id);
+
+		plexService.setPlexUsername(owner.user.id, 'the-owner');
+		await send(owner.token, movieEvent('media.play', 5300, { user: 'someone-else' }));
+		expect(live(owner.user.id)).toBeNull();
+		expect(lastResult(owner.user.id)).toBe('Ignored: Plex user "someone-else" isn\'t linked to anyone');
+		// The owner's own Plex account still works
+		await send(owner.token, movieEvent('media.play', 5300, { user: 'The-Owner' }));
+		expect(live(owner.user.id)).toMatchObject({ itemId: m.id });
+	});
+
+	it('refuses a Plex username someone else has, and keeps it while the webhook is off', () => {
+		const a = account({ plexUsername: 'Taken' });
+		const b = account();
+		expect(() => plexService.setPlexUsername(b.user.id, 'taken')).toThrow(/already uses/);
+		plexService.disablePlex(a.user.id);
+		expect(plexService.plexView(a.user.id)).toMatchObject({ enabled: false, plexUsername: 'Taken' });
+		plexService.setPlexUsername(a.user.id, '');
+		expect(plexService.plexView(a.user.id).plexUsername).toBeNull();
+	});
+
+	it('does not record events it never acts on', async () => {
+		const a = account();
+		await send(a.token, { event: 'library.new', Account: { title: 'daniel' } });
+		await send(a.token, { event: 'media.rate', Account: { title: 'daniel' } });
+		expect(plexService.plexView(a.user.id).events).toHaveLength(0);
+		const music = movieEvent('media.play', null);
+		music.Metadata.type = 'track';
+		await send(a.token, music);
+		expect(lastResult(a.user.id)).toBe('Ignored: not a movie or episode');
+	});
+});
+
+describe('a movie already in a list', () => {
+	it('checks in on play, pauses, resumes and is marked watched on scrobble', async () => {
+		const a = account();
+		const m = a.movie(5400);
+		await send(a.token, movieEvent('media.play', 5400, { offset: 30 * MIN, duration: 120 * MIN }), EVENING);
+		expect(live(a.user.id)).toMatchObject({
+			itemId: m.id,
+			kind: 'movie',
+			durationMs: 120 * MIN,
+			endsAt: EVENING + 90 * MIN,
+			runtimeKnown: true
+		});
+		expect(rowOf(a.user.id)).toMatchObject({ source: 'plex' });
+		expect(getItem(a.user.id, m.id).status).toBe('watching');
+
+		await send(a.token, movieEvent('media.pause', 5400, { offset: 40 * MIN }), EVENING + 10 * MIN);
+		expect(live(a.user.id)?.pausedAt).toBe(EVENING + 10 * MIN);
+		expect(lastResult(a.user.id)).toBe('Paused');
+
+		await send(
+			a.token,
+			movieEvent('media.resume', 5400, { offset: 40 * MIN, duration: 120 * MIN }),
+			EVENING + 20 * MIN
+		);
+		expect(live(a.user.id)).toMatchObject({ pausedAt: null, endsAt: EVENING + 20 * MIN + 80 * MIN });
+		expect(lastResult(a.user.id)).toBe('Resumed');
+
+		await send(a.token, movieEvent('media.scrobble', 5400), EVENING + 90 * MIN);
+		expect(live(a.user.id)).toBeNull();
+		expect(rowOf(a.user.id)).toMatchObject({ outcome: 'early', source: 'plex' });
+		expect(getItem(a.user.id, m.id).status).toBe('completed');
+		expect(logsOf(a.user.id, m.id)).toHaveLength(1);
+		expect(lastResult(a.user.id)).toBe('Marked watched');
+
+		// Plex's later stop, or a second scrobble, change nothing
+		await send(a.token, movieEvent('media.stop', 5400), EVENING + 100 * MIN);
+		await send(a.token, movieEvent('media.scrobble', 5400), EVENING + 101 * MIN);
+		expect(logsOf(a.user.id, m.id)).toHaveLength(1);
+		expect(lastResult(a.user.id)).toBe('Already marked watched');
+	});
+
+	it('marks it watched on a scrobble even when the play event was missed', async () => {
+		const a = account();
+		const m = a.movie(5410);
+		await send(a.token, movieEvent('media.scrobble', 5410), EVENING);
+		expect(getItem(a.user.id, m.id).status).toBe('completed');
+		expect(logsOf(a.user.id, m.id)).toHaveLength(1);
+		expect(live(a.user.id)).toBeNull();
+	});
+
+	it('cancels the check-in on stop, putting the status back', async () => {
+		const a = account();
+		const m = a.movie(5420);
+		await send(a.token, movieEvent('media.play', 5420), EVENING);
+		await send(a.token, movieEvent('media.stop', 5420, { offset: 5 * MIN }), EVENING + 5 * MIN);
+		expect(live(a.user.id)).toBeNull();
+		expect(rowOf(a.user.id)).toMatchObject({ outcome: 'cancelled' });
+		expect(getItem(a.user.id, m.id).status).toBe('planning');
+		expect(logsOf(a.user.id, m.id)).toHaveLength(0);
+
+		// Playing again later starts a new check-in at the right remaining time
+		await send(
+			a.token,
+			movieEvent('media.play', 5420, { offset: 60 * MIN, duration: 100 * MIN }),
+			EVENING + 60 * MIN
+		);
+		expect(live(a.user.id)).toMatchObject({ endsAt: EVENING + 100 * MIN });
+	});
+
+	it('leaves a check-in made by hand alone on pause and stop, but resumes it on play', async () => {
+		const a = account();
+		const m = a.movie(5430);
+		await watching.startWatching(a.user.id, m.id, null, {}, EVENING);
+		await send(a.token, movieEvent('media.pause', 5430), EVENING + MIN);
+		await send(a.token, movieEvent('media.stop', 5430), EVENING + 2 * MIN);
+		expect(live(a.user.id)).toMatchObject({ itemId: m.id, pausedAt: null });
+		expect(lastResult(a.user.id)).toBe('Ignored: no check-in from Plex for this');
+		await send(a.token, movieEvent('media.play', 5430), EVENING + 3 * MIN);
+		expect(lastResult(a.user.id)).toBe('Already checked in');
+		expect(rowOf(a.user.id)).toMatchObject({ source: null });
+	});
+
+	it('cancels a running Plex check-in when Plex plays something else, and finishes one made by hand', async () => {
+		const a = account();
+		const first = a.movie(5440);
+		const second = a.movie(5441);
+		const third = a.movie(5442);
+		await send(a.token, movieEvent('media.play', 5440), EVENING);
+		await send(a.token, movieEvent('media.play', 5441), EVENING + MIN);
+		expect(live(a.user.id)).toMatchObject({ itemId: second.id });
+		const rows = rawDb()
+			.prepare('SELECT item_id, outcome FROM checkins WHERE user_id = ? ORDER BY id')
+			.all(a.user.id);
+		expect(rows).toEqual([
+			{ item_id: first.id, outcome: 'cancelled' },
+			{ item_id: second.id, outcome: null }
+		]);
+		expect(logsOf(a.user.id, first.id)).toHaveLength(0);
+		expect(getItem(a.user.id, first.id).status).toBe('planning');
+
+		watching.cancelWatching(a.user.id, live(a.user.id)!.id, EVENING + 2 * MIN);
+		await watching.startWatching(a.user.id, second.id, null, {}, EVENING + 3 * MIN);
+		await send(a.token, movieEvent('media.play', 5442), EVENING + 4 * MIN);
+		expect(live(a.user.id)).toMatchObject({ itemId: third.id });
+		expect(getItem(a.user.id, second.id).status).toBe('completed');
+		expect(logsOf(a.user.id, second.id)).toHaveLength(1);
+	});
+
+	it('handles a play and a pause that arrive together in order', async () => {
+		const a = account();
+		a.movie(5450);
+		const p1 = plexService.receivePlex(a.token, movieEvent('media.play', 5450), EVENING);
+		const p2 = plexService.receivePlex(a.token, movieEvent('media.pause', 5450), EVENING + 1000);
+		await Promise.all([p1, p2].map((r) => (r.found ? r.done : null)));
+		expect(live(a.user.id)?.pausedAt).toBe(EVENING + 1000);
+	});
+
+	it('finds the movie by IMDb id or by name when Plex has no TMDB id, remembering the answer', async () => {
+		const a = account();
+		const byImdb = a.movie(603);
+		await send(
+			a.token,
+			movieEvent('media.play', null, { guids: ['imdb://tt0133093'], key: 'imdb-key' }),
+			EVENING
+		);
+		expect(live(a.user.id)).toMatchObject({ itemId: byImdb.id });
+		const before = calls.filter((c) => c.startsWith('/find')).length;
+		await send(
+			a.token,
+			movieEvent('media.pause', null, { guids: ['imdb://tt0133093'], key: 'imdb-key' }),
+			EVENING + MIN
+		);
+		await send(
+			a.token,
+			movieEvent('media.resume', null, { guids: ['imdb://tt0133093'], key: 'imdb-key' }),
+			EVENING + 2 * MIN
+		);
+		expect(calls.filter((c) => c.startsWith('/find')).length).toBe(before);
+		expect(live(a.user.id)).toMatchObject({ itemId: byImdb.id, pausedAt: null });
+		watching.cancelWatching(a.user.id, live(a.user.id)!.id);
+
+		const byName = a.movie(8100);
+		await send(
+			a.token,
+			movieEvent('media.play', null, { title: 'Searched Movie', key: 'name-key' }),
+			EVENING + 3 * MIN
+		);
+		expect(live(a.user.id)).toMatchObject({ itemId: byName.id });
+		await send(
+			a.token,
+			movieEvent('media.play', null, { title: 'Nobody Knows', key: 'unknown-key' }),
+			EVENING + 4 * MIN
+		);
+		expect(lastResult(a.user.id)).toBe('Ignored: "Nobody Knows" wasn\'t found on TMDB');
+	});
+});
+
+describe('episodes', () => {
+	it('checks in to the episode Plex plays, finding the show from the episode id', async () => {
+		const a = account();
+		const show = a.show(4000);
+		await send(
+			a.token,
+			episodeEvent('media.play', 2, 2, {
+				guids: ['tvdb://169'],
+				key: 'show-A',
+				duration: 30 * MIN,
+				offset: 10 * MIN
+			}),
+			EVENING
+		);
+		expect(live(a.user.id)).toMatchObject({
+			itemId: show.id,
+			kind: 'episode',
+			season: 2,
+			episode: 2,
+			episodeTitle: 'Episode 2',
+			durationMs: 30 * MIN,
+			endsAt: EVENING + 20 * MIN
+		});
+		expect(rowOf(a.user.id)).toMatchObject({ source: 'plex' });
+
+		await send(
+			a.token,
+			episodeEvent('media.scrobble', 2, 2, { guids: ['tvdb://169'], key: 'show-A' }),
+			EVENING + 25 * MIN
+		);
+		const plays = rawDb()
+			.prepare('SELECT season, episode FROM episode_watches WHERE item_id = ? AND user_id = ?')
+			.all(show.id, a.user.id);
+		expect(plays).toEqual([{ season: 2, episode: 2 }]);
+
+		// The next episode starts a new check-in
+		await send(
+			a.token,
+			episodeEvent('media.play', 2, 3, { guids: ['tvdb://170'], key: 'show-A' }),
+			EVENING + 30 * MIN
+		);
+		expect(live(a.user.id)).toMatchObject({ season: 2, episode: 3 });
+	});
+
+	it('falls back to searching TMDB by the show name', async () => {
+		const a = account();
+		const show = a.show(4010);
+		await send(a.token, episodeEvent('media.play', 2, 1, { title: 'Fallback Show', key: 'show-B' }), EVENING);
+		expect(live(a.user.id)).toMatchObject({ itemId: show.id, season: 2, episode: 1 });
+	});
+
+	it('does not resume a different episode of the same show', async () => {
+		const a = account();
+		const ev = (e: string, ep: number) =>
+			episodeEvent(e, 2, ep, { title: 'Fallback Show', key: 'show-C', guids: [] });
+		// 'Fallback Show' resolves to TMDB 4010
+		a.show(4010);
+		await send(a.token, ev('media.play', 1), EVENING);
+		await send(a.token, ev('media.pause', 1), EVENING + MIN);
+		await send(a.token, ev('media.play', 2), EVENING + 2 * MIN);
+		expect(live(a.user.id)).toMatchObject({ season: 2, episode: 2, pausedAt: null });
+		expect(rowOf(a.user.id)).toMatchObject({ outcome: null, episode: 2 });
+	});
+});
+
+describe('titles that are not in a list yet', () => {
+	it('adds a movie to the list with the most movies, then checks in', async () => {
+		const a = account();
+		createCategoryFromTemplate(a.user.id, 'movies'); // a second, empty one
+		a.movie(5500);
+		a.movie(5501);
+		await send(a.token, movieEvent('media.play', 5700), EVENING);
+		const item = rawDb()
+			.prepare(
+				"SELECT id, category_id AS categoryId, title FROM items WHERE user_id = ? AND provider_id = '5700'"
+			)
+			.get(a.user.id) as { id: number; categoryId: number; title: string };
+		expect(item).toMatchObject({ categoryId: a.movies.id, title: 'Movie 5700' });
+		expect(live(a.user.id)).toMatchObject({ itemId: item.id, title: 'Movie 5700' });
+		expect(lastResult(a.user.id)).toBe('Added to Movies and checked in');
+	});
+
+	it('adds a show and makes a TV list from the template when there is none', async () => {
+		const user = person();
+		const token = plexService.enablePlex(user.id);
+		await send(token, episodeEvent('media.play', 2, 1, { title: 'Fallback Show', key: 'show-D' }), EVENING);
+		const list = rawDb().prepare('SELECT id, name FROM categories WHERE user_id = ?').get(user.id) as {
+			id: number;
+			name: string;
+		};
+		expect(list.name).toBe('TV Shows');
+		expect(live(user.id)).toMatchObject({ title: 'Show 4010', season: 2, episode: 1 });
+		expect(plexService.plexView(user.id).events[0].result).toBe('Added to TV Shows and checked in');
+	});
+
+	it('marks a title watched on scrobble even when it was never in a list', async () => {
+		const a = account();
+		await send(a.token, movieEvent('media.scrobble', 5800), EVENING);
+		const item = rawDb()
+			.prepare("SELECT id FROM items WHERE user_id = ? AND provider_id = '5800'")
+			.get(a.user.id) as { id: number };
+		expect(getItem(a.user.id, item.id).status).toBe('completed');
+		expect(logsOf(a.user.id, item.id)).toHaveLength(1);
+	});
+
+	it('records that TMDB is not set up instead of failing', async () => {
+		const a = account();
+		a.movie(5900);
+		env.TMDB_API_KEY = '';
+		await send(a.token, movieEvent('media.play', 5900, { key: 'no-tmdb-key' }), EVENING);
+		expect(lastResult(a.user.id)).toBe("Ignored: TMDB isn't set up");
+		expect(live(a.user.id)).toBeNull();
+	});
+});
+
+describe('recent events', () => {
+	it('keeps the last ten, newest first', async () => {
+		const a = account();
+		a.movie(6000);
+		for (let i = 0; i < 12; i++) {
+			await send(a.token, movieEvent(i % 2 ? 'media.pause' : 'media.play', 6000), EVENING + i * 1000);
+		}
+		const events = plexService.plexView(a.user.id).events;
+		expect(events).toHaveLength(10);
+		expect(events[0].at).toBe(EVENING + 11 * 1000);
+		expect(events[9].at).toBe(EVENING + 2 * 1000);
+	});
+});

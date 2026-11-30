@@ -297,6 +297,62 @@ export async function tmdbMovieRuntime(id: string, signal?: AbortSignal): Promis
 	return typeof json.runtime === 'number' && json.runtime > 0 ? json.runtime : null;
 }
 
+// --- Finding a title from what Plex knows (its external ids, or the name) ------------------------
+
+/** Plex's ids for a title: a TMDB, IMDb or TVDB id */
+export type ExternalSource = 'imdb_id' | 'tvdb_id';
+
+export interface TmdbFound {
+	movies: number[];
+	shows: number[];
+	/** The show an episode belongs to */
+	episodeShows: number[];
+}
+
+/** TMDB's /find: what an IMDb or TVDB id points at. Saved for a month (an empty answer for a day). */
+export async function tmdbFind(source: ExternalSource, externalId: string, signal?: AbortSignal) {
+	if (!/^[\w-]{1,40}$/.test(externalId)) throw new Error('Bad external id');
+	return cached<TmdbFound>(
+		`tmdb:find:${source}:${externalId}`,
+		(v) => (v.movies.length || v.shows.length || v.episodeShows.length ? 30 * DAY : DAY),
+		async () => {
+			const j = (await tmdbGet(
+				`/find/${encodeURIComponent(externalId)}`,
+				{ external_source: source },
+				signal
+			)) as {
+				movie_results?: { id: number }[];
+				tv_results?: { id: number }[];
+				tv_episode_results?: { show_id?: number }[];
+			};
+			return {
+				movies: (j.movie_results ?? []).map((r) => r.id),
+				shows: (j.tv_results ?? []).map((r) => r.id),
+				episodeShows: (j.tv_episode_results ?? []).flatMap((r) => (r.show_id ? [r.show_id] : []))
+			};
+		}
+	);
+}
+
+/** The best TMDB match for a movie or show by name (and a movie's year), or null */
+export async function tmdbSearchTitle(
+	kind: 'movie' | 'tv',
+	title: string,
+	year: number | null,
+	signal?: AbortSignal
+): Promise<number | null> {
+	const q = title.trim();
+	if (!q) return null;
+	const params: Record<string, string> = { query: q, include_adult: 'false', page: '1' };
+	if (kind === 'movie' && year) params.year = String(year);
+	const json = (await cached(
+		`tmdb:title:${kind}:${q.toLowerCase()}:${kind === 'movie' ? (year ?? '') : ''}`,
+		DAY,
+		() => tmdbGet(`/search/${kind}`, params, signal)
+	)) as { results?: { id: number }[] };
+	return json.results?.[0]?.id ?? null;
+}
+
 export const tmdb: Provider = {
 	id: 'tmdb',
 	label: 'TMDB',

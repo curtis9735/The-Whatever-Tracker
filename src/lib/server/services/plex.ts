@@ -1,0 +1,505 @@
+import crypto from 'node:crypto';
+import { rawDb } from '../db';
+import { keys } from '../settings';
+import { tmdbFind, tmdbSearchTitle } from '../providers/tmdb';
+import { cached } from '../providers/util';
+import { createCategoryFromTemplate, listCategories } from './categories';
+import { addFromProvider, findExisting } from './provider-items';
+import {
+	cancelWatching,
+	finishWatching,
+	liveInfo,
+	pauseWatching,
+	recentlyWatched,
+	resumeWatching,
+	retimeWatching,
+	startWatching,
+	type LiveInfo
+} from './watching';
+import { episodeCode, validEpisode } from '$lib/episodes';
+
+/*
+ * Automatic "Watching now" check-ins from Plex webhooks (Plex Pass). Each person can have a secret
+ * webhook address (/api/plex/webhook/<token>); Plex posts every event of the server it is set up on to
+ * it. Only one person in the household needs to paste an address into Plex: an event is routed to the
+ * person whose "Plex username" is the event's Plex account, and when nobody has that name and the
+ * address's owner hasn't set one, it is theirs. What happens follows Plex: playing checks in, pausing
+ * pauses, stopping cancels, and Plex's "scrobble" (about 90% watched) marks it watched.
+ */
+
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+/** Events kept per person for "Recent from Plex" */
+const KEEP_EVENTS = 10;
+/** The same title's TMDB id is remembered this long, so pause and resume events never ask TMDB again */
+const ID_TTL_MS = 30 * 86_400_000;
+const MISS_TTL_MS = 3_600_000;
+
+/** Something wrong with what the person asked for on the settings page (shown as is) */
+export class PlexUserError extends Error {}
+
+// --- The person's connection ----------------------------------------------------------------------
+
+export interface PlexEventView {
+	id: number;
+	at: number;
+	/** 'play', 'pause', 'resume', 'stop' or 'scrobble' */
+	event: string;
+	plexUser: string | null;
+	title: string | null;
+	result: string;
+}
+
+export interface PlexView {
+	enabled: boolean;
+	token: string | null;
+	plexUsername: string | null;
+	events: PlexEventView[];
+}
+
+export function plexView(userId: number): PlexView {
+	const sqlite = rawDb();
+	const hook = sqlite
+		.prepare('SELECT token, plex_username AS plexUsername FROM plex_hooks WHERE user_id = ?')
+		.get(userId) as { token: string | null; plexUsername: string | null } | undefined;
+	const events = sqlite
+		.prepare(
+			`SELECT id, at, event, plex_user AS plexUser, title, result FROM plex_events
+			 WHERE user_id = ? ORDER BY id DESC LIMIT ?`
+		)
+		.all(userId, KEEP_EVENTS) as PlexEventView[];
+	return {
+		enabled: !!hook?.token,
+		token: hook?.token ?? null,
+		plexUsername: hook?.plexUsername ?? null,
+		events
+	};
+}
+
+/** Turns the webhook on (a new address if it was off, or when `renew` asks for one: the old stops working) */
+export function enablePlex(userId: number, renew = false) {
+	const sqlite = rawDb();
+	const current = sqlite.prepare('SELECT token FROM plex_hooks WHERE user_id = ?').get(userId) as
+		{ token: string | null } | undefined;
+	if (current?.token && !renew) return current.token;
+	const token = crypto.randomBytes(32).toString('base64url');
+	sqlite
+		.prepare(
+			`INSERT INTO plex_hooks (user_id, token, created_at) VALUES (?, ?, ?)
+			 ON CONFLICT (user_id) DO UPDATE SET token = excluded.token`
+		)
+		.run(userId, token, Date.now());
+	return token;
+}
+
+/** Turns the webhook off; the Plex username stays */
+export function disablePlex(userId: number) {
+	rawDb().prepare('UPDATE plex_hooks SET token = NULL WHERE user_id = ?').run(userId);
+}
+
+/** Saves the Plex account name that is theirs (blank: none). Two people can't share one. */
+export function setPlexUsername(userId: number, raw: string) {
+	const name = raw.trim().slice(0, 100) || null;
+	const sqlite = rawDb();
+	if (name) {
+		const taken = (
+			sqlite
+				.prepare(
+					'SELECT user_id AS userId, plex_username AS name FROM plex_hooks WHERE plex_username IS NOT NULL'
+				)
+				.all() as { userId: number; name: string }[]
+		).some((r) => r.userId !== userId && same(r.name, name));
+		if (taken) throw new PlexUserError('Someone else in the household already uses that Plex username.');
+	}
+	sqlite
+		.prepare(
+			`INSERT INTO plex_hooks (user_id, plex_username, created_at) VALUES (?, ?, ?)
+			 ON CONFLICT (user_id) DO UPDATE SET plex_username = excluded.plex_username`
+		)
+		.run(userId, name, Date.now());
+}
+
+const same = (a: string | null | undefined, b: string | null | undefined) =>
+	(a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+
+// --- Reading what Plex sends ---------------------------------------------------------------------
+
+/**
+ * The webhook's body: multipart/form-data with the JSON in a `payload` field (and maybe a `thumb`
+ * picture, ignored), or plain JSON. null when it can't be read.
+ */
+export async function parsePlexBody(contentType: string | null, bytes: Uint8Array): Promise<unknown> {
+	try {
+		if (/multipart\/form-data|x-www-form-urlencoded/i.test(contentType ?? '')) {
+			const form = await new Response(bytes as BodyInit, {
+				headers: { 'content-type': contentType! }
+			}).formData();
+			const field = form.get('payload');
+			if (field === null) return null;
+			return JSON.parse(typeof field === 'string' ? field : await field.text());
+		}
+		return JSON.parse(new TextDecoder().decode(bytes));
+	} catch {
+		return null;
+	}
+}
+
+interface PlexEventData {
+	event: string;
+	accountTitle: string;
+	serverUuid: string;
+	type: string;
+	title: string;
+	year: number | null;
+	ratingKey: string | null;
+	showTitle: string;
+	showRatingKey: string | null;
+	season: number | null;
+	episode: number | null;
+	/** ms */
+	viewOffset: number | null;
+	duration: number | null;
+	tmdb: string | null;
+	imdb: string | null;
+	tvdb: string | null;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+const num = (v: unknown) => {
+	const n = typeof v === 'string' && v.trim() ? Number(v) : v;
+	return typeof n === 'number' && Number.isFinite(n) ? n : null;
+};
+const obj = (v: unknown): Record<string, unknown> =>
+	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** What matters in a payload, whatever shape it has; null when it isn't an event at all */
+export function normalizePlexPayload(raw: unknown): PlexEventData | null {
+	const p = obj(raw);
+	const event = str(p.event);
+	if (!event) return null;
+	const m = obj(p.Metadata);
+	const guids: Record<string, string> = {};
+	for (const g of Array.isArray(m.Guid) ? m.Guid : []) {
+		const mt = /^(tmdb|imdb|tvdb):\/\/([\w-]+)$/.exec(str(obj(g).id));
+		if (mt && !guids[mt[1]]) guids[mt[1]] = mt[2];
+	}
+	const duration = num(m.duration);
+	const offset = num(m.viewOffset);
+	const year = num(m.year);
+	return {
+		event,
+		accountTitle: str(obj(p.Account).title),
+		serverUuid: str(obj(p.Server).uuid),
+		type: str(m.type),
+		title: str(m.title),
+		year: year && year > 1800 && year < 3000 ? Math.trunc(year) : null,
+		ratingKey: str(m.ratingKey) || null,
+		showTitle: str(m.grandparentTitle),
+		showRatingKey: str(m.grandparentRatingKey) || null,
+		season: num(m.parentIndex),
+		episode: num(m.index),
+		viewOffset: offset !== null && offset >= 0 ? offset : null,
+		duration: duration !== null && duration > 0 ? duration : null,
+		tmdb: guids.tmdb ?? null,
+		imdb: guids.imdb ?? null,
+		tvdb: guids.tvdb ?? null
+	};
+}
+
+const HANDLED = new Set(['media.play', 'media.resume', 'media.pause', 'media.stop', 'media.scrobble']);
+
+// --- Which person, and in what order -------------------------------------------------------------
+
+function record(userId: number, d: PlexEventData, result: string, now: number) {
+	const sqlite = rawDb();
+	const title = d.type === 'episode' ? d.showTitle || d.title : d.title;
+	const label =
+		d.type === 'episode' && d.season !== null && d.episode !== null && validEpisode(d.season, d.episode)
+			? `${title} · ${episodeCode(d.season, d.episode)}`
+			: title;
+	sqlite
+		.prepare(
+			'INSERT INTO plex_events (user_id, at, event, plex_user, title, result) VALUES (?, ?, ?, ?, ?, ?)'
+		)
+		.run(
+			userId,
+			now,
+			d.event.replace(/^media\./, '').slice(0, 30),
+			d.accountTitle.slice(0, 100) || null,
+			label.slice(0, 200) || null,
+			result.slice(0, 300)
+		);
+	sqlite
+		.prepare(
+			`DELETE FROM plex_events WHERE user_id = ? AND id NOT IN
+			 (SELECT id FROM plex_events WHERE user_id = ? ORDER BY id DESC LIMIT ?)`
+		)
+		.run(userId, userId, KEEP_EVENTS);
+}
+
+/** The person Plex's account is: the one with that Plex username, else the address's owner if they haven't set one */
+function routeTo(ownerId: number, accountTitle: string) {
+	const rows = rawDb()
+		.prepare(
+			'SELECT user_id AS userId, plex_username AS name FROM plex_hooks WHERE plex_username IS NOT NULL'
+		)
+		.all() as { userId: number; name: string }[];
+	if (accountTitle) {
+		const hit = rows.find((r) => same(r.name, accountTitle));
+		if (hit) return hit.userId;
+	}
+	return rows.some((r) => r.userId === ownerId) ? null : ownerId;
+}
+
+const chains = new Map<number, Promise<unknown>>();
+
+/** One event at a time per person, in the order they arrived (a play and a pause can arrive together) */
+function inOrder(userId: number, job: () => Promise<void>) {
+	const next = (chains.get(userId) ?? Promise.resolve()).then(job, job);
+	chains.set(userId, next);
+	void next.finally(() => {
+		if (chains.get(userId) === next) chains.delete(userId);
+	});
+	return next;
+}
+
+export type PlexReceipt = { found: false } | { found: true; done: Promise<void> };
+
+/**
+ * An event arriving at a webhook address. `found: false` for an address that isn't (or no longer is)
+ * anyone's. Otherwise the answer can go out at once: `done` settles when the event has been handled
+ * (it never rejects).
+ */
+export function receivePlex(token: string, payload: unknown, now = Date.now()): PlexReceipt {
+	if (!TOKEN_RE.test(token)) return { found: false };
+	const owner = rawDb().prepare('SELECT user_id AS userId FROM plex_hooks WHERE token = ?').get(token) as
+		{ userId: number } | undefined;
+	if (!owner) return { found: false };
+	const d = normalizePlexPayload(payload);
+	// Other kinds of event (library, devices, ratings…) aren't ours
+	if (!d || !HANDLED.has(d.event)) return { found: true, done: Promise.resolve() };
+	let target: number | null;
+	try {
+		target = routeTo(owner.userId, d.accountTitle);
+		if (target === null) {
+			record(
+				owner.userId,
+				d,
+				d.accountTitle
+					? `Ignored: Plex user "${d.accountTitle}" isn't linked to anyone`
+					: 'Ignored: no Plex user in the event',
+				now
+			);
+			return { found: true, done: Promise.resolve() };
+		}
+	} catch (e) {
+		console.warn('[plex] could not route an event', e);
+		return { found: true, done: Promise.resolve() };
+	}
+	const userId = target;
+	return {
+		found: true,
+		done: inOrder(userId, async () => {
+			let result: string;
+			try {
+				result = await handleEvent(userId, d, now);
+			} catch (e) {
+				console.warn('[plex] could not handle an event', e);
+				result = `Failed: ${messageOf(e)}`;
+			}
+			try {
+				record(userId, d, result, now);
+			} catch (e) {
+				console.warn('[plex] could not record an event', e);
+			}
+		})
+	};
+}
+
+// --- Finding the title ----------------------------------------------------------------------------
+
+/** No TMDB key: nothing can be found */
+class NoTmdb extends Error {}
+
+interface TmdbRef {
+	kind: 'movie' | 'tv';
+	id: string;
+}
+
+/** The TMDB movie or show an event is about, remembered per Plex item. null: TMDB doesn't know it. */
+async function resolveTitle(d: PlexEventData): Promise<TmdbRef | null> {
+	const episode = d.type === 'episode';
+	const find = async (): Promise<TmdbRef | null> => {
+		if (!keys().tmdbKey) throw new NoTmdb();
+		const kind = episode ? 'tv' : 'movie';
+		let failure: unknown = null;
+		const attempt = async (fn: () => Promise<number | null | undefined>) => {
+			try {
+				const id = await fn();
+				return id ? ({ kind, id: String(id) } as TmdbRef) : null;
+			} catch (e) {
+				failure = e;
+				return null;
+			}
+		};
+		if (!episode && d.tmdb) return { kind, id: d.tmdb };
+		// For an episode the ids are the episode's, so they lead to its show
+		for (const [source, value] of [
+			['imdb_id', d.imdb],
+			['tvdb_id', d.tvdb]
+		] as const) {
+			if (!value || (!episode && source === 'tvdb_id')) continue;
+			const hit = await attempt(async () => {
+				const f = await tmdbFind(source, value);
+				return episode ? f.episodeShows[0] : f.movies[0];
+			});
+			if (hit) return hit;
+		}
+		const hit = await attempt(() =>
+			tmdbSearchTitle(kind, episode ? d.showTitle : d.title, episode ? null : d.year)
+		);
+		if (hit) return hit;
+		if (failure) throw failure;
+		return null;
+	};
+	const key = episode ? d.showRatingKey : d.ratingKey;
+	if (!key) return find();
+	return cached<TmdbRef | null>(
+		`plex:title:${d.serverUuid}:${episode ? 'tv' : 'movie'}:${key}`,
+		(v) => (v ? ID_TTL_MS : MISS_TTL_MS),
+		find
+	);
+}
+
+/** The person's list for movies or shows to add to: the one with the most items, or a new one */
+function listFor(userId: number, kind: 'movie' | 'tv') {
+	const own = listCategories(userId)
+		.filter((c) => c.access === 'owner' && c.providerKinds.includes(`tmdb:${kind}`))
+		.sort((a, b) => b.itemCount - a.itemCount);
+	return own[0] ?? createCategoryFromTemplate(userId, kind === 'movie' ? 'movies' : 'tv-shows');
+}
+
+const messageOf = (e: unknown) => {
+	const body = (e as { body?: { message?: unknown } })?.body?.message;
+	return typeof body === 'string' ? body : e instanceof Error ? e.message : 'Something went wrong';
+};
+
+// --- Doing it -------------------------------------------------------------------------------------
+
+async function handleEvent(userId: number, d: PlexEventData, now: number): Promise<string> {
+	if (d.type !== 'movie' && d.type !== 'episode') return 'Ignored: not a movie or episode';
+	const pick =
+		d.type === 'episode' && d.season !== null && d.episode !== null && validEpisode(d.season, d.episode)
+			? { season: d.season, episode: d.episode }
+			: null;
+	if (d.type === 'episode' && !pick) return 'Ignored: Plex sent no season and episode number';
+
+	let ref: TmdbRef | null;
+	try {
+		ref = await resolveTitle(d);
+	} catch (e) {
+		if (e instanceof NoTmdb) return "Ignored: TMDB isn't set up";
+		return "Ignored: couldn't reach TMDB";
+	}
+	const name = d.type === 'episode' ? d.showTitle || d.title : d.title;
+	if (!ref) return `Ignored: "${name}" wasn't found on TMDB`;
+
+	const itemId = findExisting(userId, 'tmdb', ref.kind, ref.id);
+	const live = await liveInfo(userId, now);
+	const matching =
+		live &&
+		itemId !== null &&
+		live.itemId === itemId &&
+		live.season === (pick?.season ?? null) &&
+		live.episode === (pick?.episode ?? null)
+			? live
+			: null;
+	const length = { durationMs: d.duration, elapsedMs: d.viewOffset ?? 0 };
+
+	switch (d.event) {
+		case 'media.pause':
+			if (matching?.source !== 'plex') return 'Ignored: no check-in from Plex for this';
+			if (matching.pausedAt !== null) return 'Already paused';
+			await pauseWatching(userId, matching.id, now);
+			return 'Paused';
+
+		case 'media.stop':
+			if (matching?.source !== 'plex') return 'Ignored: no check-in from Plex for this';
+			cancelWatching(userId, matching.id, now);
+			return 'Stopped: check-in cancelled';
+
+		case 'media.scrobble': {
+			if (matching) {
+				return (await finishWatching(userId, matching.id, now))
+					? 'Marked watched'
+					: "Couldn't mark it watched";
+			}
+			if (itemId !== null && recentlyWatched(userId, itemId, pick, now)) return 'Already marked watched';
+			const started = await checkIn(userId, ref, itemId, pick, live, length, now);
+			if (!started.id) return started.result;
+			const done = await finishWatching(userId, started.id, now);
+			return done
+				? `${started.added ? `Added to ${started.added} and marked` : 'Marked'} watched`
+				: "Couldn't mark it watched";
+		}
+
+		default: {
+			// media.play and media.resume
+			if (matching) {
+				let result = 'Already checked in';
+				if (matching.pausedAt !== null) {
+					resumeWatching(userId, matching.id, now);
+					result = 'Resumed';
+				}
+				if (d.viewOffset !== null || d.duration !== null) retimeWatching(userId, matching.id, length, now);
+				return result;
+			}
+			const started = await checkIn(userId, ref, itemId, pick, live, length, now);
+			return started.id
+				? started.added
+					? `Added to ${started.added} and checked in`
+					: 'Checked in'
+				: started.result;
+		}
+	}
+}
+
+/** Checks in to the title, adding it to the person's list when they don't have it yet */
+async function checkIn(
+	userId: number,
+	ref: TmdbRef,
+	itemId: number | null,
+	pick: { season: number; episode: number } | null,
+	live: LiveInfo | null,
+	length: { durationMs: number | null; elapsedMs: number },
+	now: number
+): Promise<{ id: number | null; added: string | null; result: string }> {
+	let added: string | null = null;
+	if (itemId === null) {
+		let list;
+		try {
+			list = listFor(userId, ref.kind);
+			const r = await addFromProvider(userId, {
+				provider: 'tmdb',
+				kind: ref.kind,
+				id: ref.id,
+				categoryId: list.id,
+				status: null,
+				rating: null,
+				logDate: null
+			});
+			itemId = r.id;
+			added = r.created ? list.name : null;
+		} catch (e) {
+			return { id: null, added: null, result: `Couldn't add it to your lists: ${messageOf(e)}` };
+		}
+	}
+	try {
+		// What Plex plays now wins: a check-in from Plex that is still open wasn't finished (Plex would have
+		// scrobbled it), one made by hand is marked watched
+		const replace = live ? (live.source === 'plex' ? 'cancel' : 'finish') : undefined;
+		const c = await startWatching(userId, itemId, pick, { replace, source: 'plex', length }, now);
+		return { id: c.id, added, result: '' };
+	} catch (e) {
+		return { id: null, added, result: `Couldn't check in: ${messageOf(e)}` };
+	}
+}

@@ -373,6 +373,8 @@ export const checkins = sqliteTable(
 		undoStatus: text('undo_status'),
 		/** The "Watched" card was closed */
 		dismissed: integer('dismissed', { mode: 'boolean' }).notNull().default(false),
+		/** 'plex': started by a Plex webhook; null: by hand */
+		source: text('source').$type<'plex'>(),
 		createdAt: createdAt()
 	},
 	(t) => [
@@ -521,6 +523,43 @@ export const shareLinks = sqliteTable(
 	]
 );
 
+/**
+ * One person's Plex connection. `token` is the secret in their webhook address (null: the webhook is
+ * off); `plex_username` is the Plex account name (Account.title) whose playback is theirs, kept even
+ * while the webhook is off.
+ */
+export const plexHooks = sqliteTable(
+	'plex_hooks',
+	{
+		userId: integer('user_id')
+			.primaryKey()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		/** 32 random bytes, base64url */
+		token: text('token'),
+		plexUsername: text('plex_username'),
+		createdAt: createdAt()
+	},
+	(t) => [uniqueIndex('plex_hooks_token_idx').on(t.token)]
+);
+
+/** The last few Plex events a person's check-ins were decided by (for "Recent from Plex"); pruned to 10 */
+export const plexEvents = sqliteTable(
+	'plex_events',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: integer('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		/** ms since the epoch */
+		at: integer('at').notNull(),
+		event: text('event').notNull(),
+		plexUser: text('plex_user'),
+		title: text('title'),
+		result: text('result').notNull()
+	},
+	(t) => [index('plex_events_user_idx').on(t.userId, t.at)]
+);
+
 /** App-wide settings edited in the UI (e.g. API keys). Values here override the stack's env vars. */
 export const appSettings = sqliteTable('app_settings', {
 	key: text('key').primaryKey(),
@@ -550,3 +589,5 @@ export type Checkin = typeof checkins.$inferSelect;
 export type LastfmAccount = typeof lastfmAccounts.$inferSelect;
 export type LastfmAlbum = typeof lastfmAlbums.$inferSelect;
 export type ShareLink = typeof shareLinks.$inferSelect;
+export type PlexHook = typeof plexHooks.$inferSelect;
+export type PlexEvent = typeof plexEvents.$inferSelect;

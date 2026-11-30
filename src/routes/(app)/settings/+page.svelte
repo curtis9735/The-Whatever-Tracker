@@ -19,6 +19,39 @@
 		return `${Math.round(min / 1440)} d ago`;
 	}
 
+	const plex = $derived(data.plex);
+	let copied = $state(false);
+	let urlInput = $state<HTMLInputElement>();
+	async function copyUrl() {
+		if (!plex.webhookUrl) return;
+		try {
+			await navigator.clipboard.writeText(plex.webhookUrl);
+		} catch {
+			urlInput?.select();
+			document.execCommand('copy');
+		}
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
+	const plexAction: import('@sveltejs/kit').SubmitFunction = ({ action, cancel }) => {
+		if (
+			action.search === '?/plexRegenerate' &&
+			!confirm('Make a new address? The old one stops working, so paste the new one into Plex.')
+		) {
+			cancel();
+			return;
+		}
+		return async ({ update }) => {
+			copied = false;
+			await update({ reset: false });
+		};
+	};
+	/** "5 min ago", or the date once it is old */
+	const eventTime = (ms: number) =>
+		Date.now() - ms < 2 * 86_400_000
+			? ago(ms)
+			: new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' });
+
 	function size(n: number) {
 		return n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`;
 	}
@@ -150,6 +183,119 @@
 				{/if}
 			</p>
 		{/if}
+	</section>
+
+	<section class="card space-y-4 p-4 sm:p-5">
+		<div>
+			<h2 class="mb-1 font-semibold">Your Plex</h2>
+			<p class="text-sm text-muted">
+				Check in to what you play on Plex automatically: it shows as Watching now, pauses when you pause, and
+				is marked watched when Plex says you've watched it. Plex only sends this with a Plex Pass, and only
+				one person in the household needs to paste an address into Plex (plex.tv → Settings → Webhooks).
+				Everyone else just sets their Plex username below.
+			</p>
+			{#if !plex.tmdbReady}
+				<p class="mt-2 text-sm text-muted">
+					TMDB isn't set up yet, so titles can't be matched. An admin needs to add a TMDB key.
+					{#if data.user.isAdmin}
+						<a class="text-accent underline" href="#integrations">Add it under Integrations.</a>
+					{/if}
+				</p>
+			{/if}
+		</div>
+
+		<form
+			method="POST"
+			action="?/plexUsername"
+			use:enhance={plexAction}
+			class="flex flex-wrap items-end gap-2"
+		>
+			<div class="min-w-0 flex-1">
+				<label class="label" for="plexUsername">Your Plex username</label>
+				<input
+					class="input"
+					id="plexUsername"
+					name="plexUsername"
+					value={plex.plexUsername ?? ''}
+					maxlength="100"
+					autocomplete="off"
+					placeholder="As Plex shows it, e.g. daniel"
+				/>
+			</div>
+			<button class="btn">Save</button>
+		</form>
+		<p class="-mt-2 text-xs text-muted">
+			Plays by this Plex account become your check-ins, whichever address Plex uses. Leave it blank to take
+			everything that arrives at your own address.
+		</p>
+		{#if form?.plexError}<p class="error-box">{form.plexError}</p>{/if}
+		{#if form?.plexSaved}<p class="ok-box">{form.plexSaved}</p>{/if}
+
+		<div class="space-y-3 border-t border-border pt-4">
+			{#if plex.webhookUrl}
+				<div>
+					<label class="label" for="plexUrl">Your webhook address</label>
+					<div class="flex flex-wrap gap-2">
+						<input
+							class="input min-w-0 flex-1 font-mono text-xs"
+							id="plexUrl"
+							readonly
+							value={plex.webhookUrl}
+							bind:this={urlInput}
+							onfocus={(e) => e.currentTarget.select()}
+						/>
+						<button type="button" class="btn" onclick={copyUrl}>
+							<Icon name={copied ? 'check' : 'link'} size={16} />
+							{copied ? 'Copied' : 'Copy'}
+						</button>
+					</div>
+					<p class="mt-1 text-xs text-muted">
+						Anyone with this address can send check-ins to your account, so keep it private.
+					</p>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<form method="POST" action="?/plexRegenerate" use:enhance={plexAction}>
+						<button class="btn"><Icon name="refresh" size={16} /> Make a new address</button>
+					</form>
+					<form method="POST" action="?/plexOff" use:enhance={plexAction}>
+						<button class="btn">Turn off</button>
+					</form>
+				</div>
+			{:else}
+				<p class="text-sm text-muted">
+					Not on. Turn it on to get an address to paste into Plex. Skip this if someone else in the household
+					already did it.
+				</p>
+				<form method="POST" action="?/plexOn" use:enhance={plexAction}>
+					<button class="btn"><Icon name="play" size={16} /> Turn on my webhook</button>
+				</form>
+			{/if}
+		</div>
+
+		<div class="border-t border-border pt-4">
+			<h3 class="mb-2 text-sm font-medium">Recent from Plex</h3>
+			{#if plex.events.length}
+				<ul class="divide-y divide-border text-sm">
+					{#each plex.events as e (e.id)}
+						<li class="py-2">
+							<p class="flex flex-wrap justify-between gap-x-3">
+								<span class="min-w-0 truncate font-medium">{e.title ?? 'Untitled'}</span>
+								<span class="shrink-0 text-xs text-muted">{eventTime(e.at)}</span>
+							</p>
+							<p class="text-muted">
+								{e.result}
+								<span class="text-xs">{' · ' + e.event + (e.plexUser ? ' · ' + e.plexUser : '')}</span>
+							</p>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="text-sm text-muted">
+					Nothing yet. Play something on Plex; if it doesn't show up here, check the address in Plex's webhook
+					settings.
+				</p>
+			{/if}
+		</div>
 	</section>
 
 	<InstallApp />

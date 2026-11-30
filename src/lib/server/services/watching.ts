@@ -87,6 +87,7 @@ interface Row {
 	statusFinal: string | null;
 	undoStatus: string | null;
 	dismissed: number;
+	source: 'plex' | null;
 }
 
 /** A check-in with what the viewer sees of its item: the title, the list (as they reach it) and the cover */
@@ -109,7 +110,7 @@ const COLUMNS = `c.id, c.user_id AS userId, c.item_id AS itemId, c.season, c.epi
 	c.checked_in_at AS checkedInAt, c.date, c.duration_ms AS durationMs, c.runtime_known AS runtimeKnown,
 	c.ends_at AS endsAt, c.paused_at AS pausedAt, c.status_before AS statusBefore, c.status_set AS statusSet,
 	c.ended_at AS endedAt, c.outcome, c.log_id AS logId, c.watch_id AS watchId, c.status_after AS statusAfter,
-	c.status_final AS statusFinal, c.undo_status AS undoStatus, c.dismissed`;
+	c.status_final AS statusFinal, c.undo_status AS undoStatus, c.dismissed, c.source`;
 
 const VIEW_SELECT = `SELECT ${COLUMNS}, i.title, cat.slug, cat.icon, cat.statuses, cat.user_id AS ownerId,
 		o.username AS ownerUsername,
@@ -279,6 +280,18 @@ async function movieRuntime(tmdbId: string, facts: MetadataFact[] | undefined) {
 
 // --- Starting ---------------------------------------------------------------------------
 
+export interface StartOptions {
+	/** What to do with another check-in that is running */
+	replace?: 'finish' | 'cancel';
+	/** Where the check-in came from (null: by hand) */
+	source?: 'plex' | null;
+	/**
+	 * What the player knows: the whole length (when it says; otherwise TMDB's) and how much was already
+	 * played, so the check-in ends when the rest has played
+	 */
+	length?: { durationMs?: number | null; elapsedMs?: number };
+}
+
 /**
  * Checks in to a movie, or an episode of a show (`pick`), live: the item becomes "Watching" and a timer
  * runs for its length. Another check-in already running is a WatchConflict unless `replace` says what
@@ -288,7 +301,7 @@ export async function startWatching(
 	userId: number,
 	itemId: number,
 	pick: { season: number; episode: number } | null,
-	{ replace }: { replace?: 'finish' | 'cancel' } = {},
+	{ replace, source, length }: StartOptions = {},
 	now = Date.now()
 ): Promise<LiveCheckin> {
 	const item = getItem(userId, itemId);
@@ -306,14 +319,20 @@ export async function startWatching(
 	if (running && same(running)) return toLive(running);
 	if (running && !replace) throw new WatchConflict(toLive(running));
 
+	const given = length?.durationMs && length.durationMs > 0 ? length.durationMs : null;
 	const info =
 		kind === 'episode'
 			? await episodeInfo(item.providerId!, pick!.season, pick!.episode)
 			: {
 					title: null,
-					runtime: await movieRuntime(item.providerId!, (item.metadata?.facts as MetadataFact[]) ?? undefined)
+					runtime: given
+						? null
+						: await movieRuntime(item.providerId!, (item.metadata?.facts as MetadataFact[]) ?? undefined)
 				};
 	const minutes = info.runtime ?? (kind === 'movie' ? DEFAULT_MOVIE_MINUTES : DEFAULT_EPISODE_MINUTES);
+	const durationMs = given ?? minutes * 60_000;
+	// Already played: the check-in is further along (never less than half a minute left)
+	const left = Math.max(30_000, durationMs - Math.max(0, length?.elapsedMs ?? 0));
 
 	// Whatever is running now (it may have changed while TMDB answered) makes way
 	const before = liveRow(userId, now);
@@ -338,13 +357,12 @@ export async function startWatching(
 				'UPDATE checkins SET dismissed = 1 WHERE user_id = ? AND ended_at IS NOT NULL AND dismissed = 0'
 			)
 			.run(userId);
-		const durationMs = minutes * 60_000;
 		const id = Number(
 			sqlite
 				.prepare(
 					`INSERT INTO checkins (user_id, item_id, season, episode, episode_title, checked_in_at, date,
-						duration_ms, runtime_known, ends_at, status_before, status_set, created_at)
-					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+						duration_ms, runtime_known, ends_at, status_before, status_set, source, created_at)
+					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 				)
 				.run(
 					userId,
@@ -355,10 +373,11 @@ export async function startWatching(
 					now,
 					dayOf(now),
 					durationMs,
-					info.runtime ? 1 : 0,
-					now + durationMs,
+					info.runtime || given ? 1 : 0,
+					now + left,
 					current,
 					statusSet,
+					source ?? null,
 					now
 				).lastInsertRowid
 		);
@@ -386,6 +405,71 @@ export async function pauseWatching(userId: number, id: number, now = Date.now()
 	rawDb()
 		.prepare('UPDATE checkins SET paused_at = ? WHERE id = ? AND ended_at IS NULL AND paused_at IS NULL')
 		.run(now, id);
+}
+
+/** What a live check-in is, for matching it with what a player reports (no TMDB, no side effects but settling) */
+export interface LiveInfo {
+	id: number;
+	itemId: number;
+	season: number | null;
+	episode: number | null;
+	pausedAt: number | null;
+	source: 'plex' | null;
+}
+
+/** The person's live check-in, if any, after the ones whose time is up have been marked watched */
+export async function liveInfo(userId: number, now = Date.now()): Promise<LiveInfo | null> {
+	await settleMine(userId, now);
+	const r = liveRow(userId, now);
+	return r
+		? {
+				id: r.id,
+				itemId: r.itemId,
+				season: r.season,
+				episode: r.episode,
+				pausedAt: r.pausedAt,
+				source: r.source
+			}
+		: null;
+}
+
+/**
+ * The same movie or episode, still ended recently as watched (by a check-in): a player's "watched"
+ * report after the check-in already finished must not mark it twice
+ */
+export function recentlyWatched(
+	userId: number,
+	itemId: number,
+	pick: { season: number; episode: number } | null,
+	now = Date.now(),
+	withinMs = 6 * 3_600_000
+) {
+	return !!rawDb()
+		.prepare(
+			`SELECT 1 FROM checkins WHERE user_id = ? AND item_id = ? AND season IS ? AND episode IS ?
+			 AND outcome IN ('finishing', 'auto', 'early') AND ended_at >= ? LIMIT 1`
+		)
+		.get(userId, itemId, pick?.season ?? null, pick?.episode ?? null, now - withinMs);
+}
+
+/**
+ * The player says where it is: the check-in's remaining time is what is left of the whole length (the
+ * length too, when the player knows it). Only while it is live and not paused.
+ */
+export function retimeWatching(
+	userId: number,
+	id: number,
+	{ durationMs, elapsedMs }: { durationMs?: number | null; elapsedMs: number },
+	now = Date.now()
+) {
+	const r = ownLive(userId, id);
+	const total = durationMs && durationMs > 0 ? durationMs : r.durationMs;
+	const left = Math.max(30_000, total - Math.max(0, elapsedMs));
+	rawDb()
+		.prepare(
+			'UPDATE checkins SET duration_ms = ?, ends_at = ? WHERE id = ? AND ended_at IS NULL AND paused_at IS NULL'
+		)
+		.run(total, now + left, id);
 }
 
 /** Starts the clock again: it ends later by as long as it was paused */

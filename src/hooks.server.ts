@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { error, json, redirect, type Handle, type ServerInit } from '@sveltejs/kit';
+import { error, json, redirect, text, type Handle, type ServerInit } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { cfg } from '$lib/server/config';
 import { db } from '$lib/server/db';
 import {
@@ -33,9 +34,29 @@ export const init: ServerInit = async () => {
 };
 
 // /s/ is the read-only share links: the secret in the address is the only thing that opens them
-const PUBLIC_PATHS = ['/login', '/setup', '/api/health', '/s'];
+// /api/plex/ is Plex's webhook: the secret in its address is the only thing that lets an event in
+const PUBLIC_PATHS = ['/login', '/setup', '/api/health', '/s', '/api/plex'];
+
+/**
+ * SvelteKit's own cross-site form check is switched off (svelte.config.js) because Plex posts its
+ * webhook as multipart form data with no Origin header. This is the same check, minus that one address.
+ */
+const FORM_TYPES =
+	/^(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain|application\/x-sveltekit-formdata)\b/i;
+function crossSiteForm(request: Request, url: URL) {
+	if (dev || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false;
+	if (!FORM_TYPES.test(request.headers.get('content-type') ?? '')) return false;
+	if (url.pathname.startsWith('/api/plex/webhook/')) return false;
+	return request.headers.get('origin') !== url.origin;
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
+	if (crossSiteForm(event.request, event.url)) {
+		const message = `Cross-site ${event.request.method} form submissions are forbidden`;
+		return event.request.headers.get('accept') === 'application/json'
+			? json({ message }, { status: 403 })
+			: text(message, { status: 403 });
+	}
 	const token = event.cookies.get(SESSION_COOKIE) ?? null;
 	event.locals.user = null;
 	event.locals.sessionId = null;
