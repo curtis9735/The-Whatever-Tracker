@@ -1,11 +1,11 @@
 # 🗃️ The Whatever Tracker
 
-A self-hosted tracker for anything: movies, TV, video games, board games, concerts, whiskey, wine, cheese, hot sauces, the cats you've met… You define the lists and their fields. Built to run on a Synology NAS behind a reverse proxy, and to work well on a phone.
+A self-hosted tracker for anything: movies, TV, video games, board games, books, concerts, whiskey, wine, cheese, hot sauces, the cats you've met… You define the lists and their fields. Built to run on a Synology NAS behind a reverse proxy, and to work well on a phone.
 
 ## What it does
 
-- **Lists for anything.** Movies, TV, games, board games, music, concerts, whiskey, or your own, with templates, custom fields and custom statuses.
-- **One search bar.** Matches from your own lists and every connected source (TMDB, IGDB, BoardGameGeek, last.fm, MusicBrainz, setlist.fm) at once, plus barcode scanning.
+- **Lists for anything.** Movies, TV, games, board games, books, music, concerts, whiskey, or your own, with templates, custom fields and custom statuses.
+- **One search bar.** Matches from your own lists and every connected source (TMDB, IGDB, BoardGameGeek, Open Library, last.fm, MusicBrainz, setlist.fm) at once, plus barcode scanning.
 - **Items with history.** Dated logs with their own rating, notes, place, price and photos.
 - **TV episode tracking**, **Watching now** check-ins, and **Plex auto check-in**.
 - **Calendar** of upcoming episodes, movies and games, with a downloadable `.ics` file.
@@ -13,7 +13,7 @@ A self-hosted tracker for anything: movies, TV, video games, board games, concer
 - **Concerts** with setlists from setlist.fm and a **Shows** view.
 - **last.fm listening import**, one log per album per day.
 - **Household sharing**: share a list with per-list view or edit access, and give friends read-only share links.
-- **Spreadsheet and Yamtrack import**, and a JSON export.
+- **Spreadsheet, Yamtrack, Letterboxd, Trakt and Goodreads import**, and a JSON export.
 - **Installable phone app**, with your own photos (resized and stripped of location data).
 - **Nightly database backups.**
 - **Security**: 12+ character passwords, sign-in lockout, and a hardened container.
@@ -126,6 +126,7 @@ Keys saved in the app take priority over the ones in the Portainer stack. **Remo
 | MusicBrainz       | Artists, albums (+ cover art) | No key needed, just contact info                                                                                                                     | `MUSICBRAINZ_CONTACT` (an email address or URL) |
 | setlist.fm        | Concert setlists              | Free [API key](https://www.setlist.fm/settings/api)                                                                                                  | `SETLISTFM_API_KEY`                             |
 | last.fm           | Albums, listening history     | Free account → [create an API account](https://www.last.fm/api/account/create) (any name and description, no callback URL). Only the API key is used | `LASTFM_API_KEY`                                |
+| Open Library      | Books (+ covers), ISBN scans  | Always on, no key                                                                                                                                    | none                                            |
 | Open Food Facts   | Barcode lookups               | Always on, no key                                                                                                                                    | none                                            |
 | Wikimedia, Deezer | Artist photos                 | Always on, no key. Used when adding a MusicBrainz artist                                                                                             | none                                            |
 
@@ -158,9 +159,9 @@ On Android, open **Me** and tap **Install app**. On iPhone, open the site in Saf
 ### Adding things
 
 - **Search:** tap Search, press `/`, or press `Ctrl+K`. Library hits come first, then each source as its results arrive. Tap a result to preview it, then choose the list, status and rating. The last row always offers "Create '<what you typed>' in…" for things no source knows about.
-- **From a list:** in a list with a metadata source (TMDB for Movies and TV, IGDB, BoardGameGeek, MusicBrainz), the **Add** form looks the name up as you type. Pick a match and it saves the poster and details along with your rating and photos. Anything added without a match can get one later with **Find details on …** on its page.
+- **From a list:** in a list with a metadata source (TMDB for Movies and TV, IGDB, BoardGameGeek, Open Library, MusicBrainz), the **Add** form looks the name up as you type. Pick a match and it saves the poster and details along with your rating and photos. Anything added without a match can get one later with **Find details on …** on its page.
 - **Something you've already done:** when you add an item with a finished status (Completed, Tasted, Seen, Played…), the form asks **When** (today by default) and saves that as the first entry in its history, with your rating. Clear the date to skip it. Planned statuses (Planning, Wishlist, Want to see…) don't ask.
-- **Barcode:** scan a bottle or a sauce. If you already have it, you jump straight to it. Otherwise Open Food Facts fills in the name and photo. Needs HTTPS.
+- **Barcode:** scan a bottle or a sauce. If you already have it, you jump straight to it. Otherwise Open Food Facts fills in the name and photo. Book barcodes (ISBN) are looked up on Open Library instead and open the Add form with the title, author and cover. Needs HTTPS.
 
 ### TV and Watching now
 
@@ -270,7 +271,15 @@ Bring in everything you've listened to. Each album becomes an item, and each day
 - **The preview** shows what every row will become, marks cells it couldn't use in red, and lets you untick rows. Nothing is saved until you press **Import**.
 - **Safe to repeat:** items are matched by name (ignoring case and punctuation), so importing an updated sheet updates what's there instead of duplicating it. Empty cells never erase anything, a blank status cell never downgrades an item, and the same date is never logged twice.
 
-**Yamtrack import:** in Yamtrack, export to CSV, then go to **Me → Import and export → Import from Yamtrack**. You see a preview before anything is saved, and re-importing the same file doesn't create duplicates. Seasons become logs, and episodes of TMDB shows are marked watched with the day you watched them.
+**Yamtrack import:** in Yamtrack, export to CSV, then go to **Me → Import and export → Import from Yamtrack, Letterboxd, Trakt or Goodreads** and pick Yamtrack. You see a preview before anything is saved, and re-importing the same file doesn't create duplicates. Seasons become logs, and episodes of TMDB shows are marked watched with the day you watched them.
+
+**Letterboxd import:** on letterboxd.com, go to **Settings → Data → Export your data** and upload the ZIP on the import page (loose `diary.csv`, `ratings.csv`, `watched.csv`, `watchlist.csv` and `reviews.csv` files work too). Movies only. Each film is found on TMDB by its title and year (a year off either way is accepted), so it needs a TMDB key; the preview lists films that were not found, and a checkbox adds those anyway as plain items without details. Diary entries become logs on the day you watched, with that entry's rating, a "Rewatch" note and its tags; reviews become the note of the log they belong to (or of the film); `ratings.csv` sets the rating; films you watched without a diary entry are marked Completed without a log; the watchlist becomes Planning (never for films you have watched).
+
+**Trakt import:** on trakt.tv, go to **Settings → Data → Export** and upload the ZIP (or its JSON files). The files are recognised by what is in them, so it does not matter what they are called. Movies and episodes you watched come in with the day you watched them (episodes are marked watched on TMDB shows), ratings of movies and shows set your rating, the watchlist becomes Planning, and your comments become notes. Titles are matched by the TMDB ids in the export; without a TMDB key nothing gets a poster and titles with no TMDB id cannot be found.
+
+**Goodreads import:** on goodreads.com, go to **My Books → Import and export → Export Library** and upload the CSV (`goodreads_library_export.csv`, or a ZIP with it in). Each book is found on Open Library by ISBN-13, then ISBN-10, then title and author (no key needed, but it is polite and a little slow on a big library). The preview lists books that were not found, and a checkbox adds those anyway as plain items with the author under the title. The Exclusive Shelf decides the status: read becomes Read, currently-reading becomes Reading, to-read becomes Want to read, and a custom shelf counts as Read when it has a Date Read (shelves named did-not-finish or dnf become Did not finish) and Want to read otherwise. Your other shelves become tags. My Rating (1 to 5 stars) becomes your rating out of 10; Date Read becomes a log on that day (Goodreads only exports the last date, so a book you read twice gets one log); your review becomes that log's note (or the book's note when there is no date), with private notes added to the book's notes; Paperback, Hardcover, Kindle/ebook and Audible bindings fill the Format field of a new item. Books you read with no Date Read are marked Read without a log. Importing again adds nothing twice.
+
+**How the imports behave:** each person imports into their own lists, and can pick which of their Movies or TV lists (or a new one) each kind goes into. The preview shows how many titles were matched, how many logs, ratings and watchlist entries will be added, and how much is already imported; matching a big export runs in the background with a progress bar, and you can leave the page and come back. Importing the same export again skips what is already there: a rating, status or log you already have is never replaced, and a day is never logged twice. ZIPs are read in memory (only `.csv` and `.json` entries, at most 100 MB unpacked).
 
 **Export:** **Me → Import and export → Export as JSON** downloads your data, including your progress on lists shared with you.
 
@@ -300,7 +309,7 @@ Project layout:
 
 - `src/lib/server/providers/`: one file per metadata source, all using the same `Provider` interface.
 - `src/lib/server/services/`: lists, items, logs, images, tags, episodes, releases, Plex and last.fm sync. Every query is scoped to the signed-in user.
-- `src/lib/server/import/`: the importers, `sheet.ts` (spreadsheet and CSV) and `yamtrack.ts`.
+- `src/lib/server/import/`: the importers: `sheet.ts` (spreadsheet and CSV), `yamtrack.ts`, and `letterboxd.ts` / `trakt.ts` / `goodreads.ts`, which plug into the shared preview-and-apply code in `plan.ts`, `jobs.ts` (background matching) and `sources.ts` (the list of sources).
 - `src/lib/components/SearchOverlay.svelte`: the universal search.
 - `src/service-worker.ts`: what makes the app installable, plus a friendly page when the server can't be reached.
 - `drizzle/`: database migrations, applied automatically at startup.

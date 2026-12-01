@@ -53,6 +53,15 @@ export const KINDS: KindInfo[] = [
 		order: 4
 	},
 	{
+		key: 'openlibrary:book',
+		provider: 'openlibrary',
+		label: 'Books',
+		icon: '📚',
+		gives: 'Cover, author, first published, pages and subjects',
+		group: 'Books',
+		order: 4.5
+	},
+	{
 		key: 'musicbrainz:artist',
 		provider: 'musicbrainz',
 		label: 'Music artists',
@@ -131,6 +140,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
 	musicbrainz: 'MusicBrainz',
 	lastfm: 'last.fm',
 	setlistfm: 'setlist.fm',
+	openlibrary: 'Open Library',
 	openfoodfacts: 'Open Food Facts'
 };
 

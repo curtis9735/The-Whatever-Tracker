@@ -55,8 +55,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!lists.length) redirect(303, '/categories/new');
 	const slug = url.searchParams.get('category');
 	// Scanned products belong in a hand-made list (whiskey, sauces…), not a movie or game list
+	// A scanned book (ISBN) goes to a list that holds books
 	const fallback =
-		(url.searchParams.has('barcode') && lists.find((c) => c.providerKinds.length === 0)) || lists[0];
+		(url.searchParams.has('book') && lists.find((c) => c.providerKinds.includes('openlibrary:book'))) ||
+		(url.searchParams.has('barcode') && lists.find((c) => c.providerKinds.length === 0)) ||
+		lists[0];
 	const chosen = slug
 		? getCategoryBySlug(userId, slug, 'edit')
 		: getCategoryById(userId, fallback.id, 'edit');

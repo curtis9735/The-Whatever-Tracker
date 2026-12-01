@@ -353,6 +353,54 @@ export async function tmdbSearchTitle(
 	return json.results?.[0]?.id ?? null;
 }
 
+/** A TMDB search hit, trimmed to what matching a title needs */
+export interface TmdbCandidate {
+	id: number;
+	title: string;
+	originalTitle: string;
+	year: number | null;
+	posterPath: string | null;
+}
+
+/** TMDB's search for a movie or show by name (and, for a movie, its release year), best hits first */
+export async function tmdbSearchCandidates(
+	kind: 'movie' | 'tv',
+	title: string,
+	year: number | null,
+	signal?: AbortSignal
+): Promise<TmdbCandidate[]> {
+	const q = title.trim();
+	if (!q) return [];
+	const params: Record<string, string> = { query: q, include_adult: 'false', page: '1' };
+	if (kind === 'movie' && year) params.year = String(year);
+	const json = (await cached(
+		`tmdb:cands:${kind}:${q.toLowerCase()}:${kind === 'movie' ? (year ?? '') : ''}`,
+		DAY,
+		() => tmdbGet(`/search/${kind}`, params, signal)
+	)) as {
+		results?: {
+			id: number;
+			title?: string;
+			name?: string;
+			original_title?: string;
+			original_name?: string;
+			release_date?: string;
+			first_air_date?: string;
+			poster_path?: string | null;
+		}[];
+	};
+	return (json.results ?? []).slice(0, 10).map((r) => {
+		const y = yearOf(kind === 'movie' ? r.release_date : r.first_air_date);
+		return {
+			id: r.id,
+			title: (kind === 'movie' ? r.title : r.name) ?? '',
+			originalTitle: (kind === 'movie' ? r.original_title : r.original_name) ?? '',
+			year: y ? Number(y) : null,
+			posterPath: r.poster_path ?? null
+		};
+	});
+}
+
 export const tmdb: Provider = {
 	id: 'tmdb',
 	label: 'TMDB',

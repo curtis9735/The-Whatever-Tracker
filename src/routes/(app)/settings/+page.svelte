@@ -344,10 +344,12 @@
 	<section class="card p-4 sm:p-5">
 		<h2 class="mb-1 font-semibold">Import and export</h2>
 		<p class="mb-4 text-sm text-muted">
-			Bring in your Yamtrack history, or download everything you've tracked.
+			Bring in your history from Yamtrack, Letterboxd or Trakt, or download everything you've tracked.
 		</p>
 		<div class="flex flex-wrap gap-2">
-			<a class="btn" href="/settings/import"><Icon name="upload" size={16} /> Import from Yamtrack</a>
+			<a class="btn" href="/settings/import"
+				><Icon name="upload" size={16} /> Import from Yamtrack, Letterboxd, Trakt or Goodreads</a
+			>
 			<a class="btn" href="/settings/export" data-sveltekit-reload
 				><Icon name="download" size={16} /> Export as JSON</a
 			>

@@ -98,6 +98,28 @@ export const TEMPLATES: CategoryTemplate[] = [
 		]
 	},
 	{
+		key: 'books',
+		name: 'Books',
+		icon: '📚',
+		color: 'emerald',
+		description: 'Your reading list, with covers and details from Open Library.',
+		statuses: [
+			{ key: 'want-to-read', label: 'Want to read', group: 'planned' },
+			{ key: 'reading', label: 'Reading', group: 'active' },
+			{ key: 'read', label: 'Read', group: 'done' },
+			{ key: 'did-not-finish', label: 'Did not finish', group: 'dropped' }
+		],
+		providerKinds: ['openlibrary:book'],
+		fields: [
+			{
+				key: 'format',
+				label: 'Format',
+				type: 'select',
+				options: ['Paperback', 'Hardcover', 'Ebook', 'Audiobook']
+			}
+		]
+	},
+	{
 		key: 'concerts',
 		name: 'Concerts',
 		icon: '🎤',

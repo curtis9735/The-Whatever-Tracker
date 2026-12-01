@@ -1,6 +1,6 @@
 {
 	"name": "whatever-tracker",
-	"version": "0.18.0",
+	"version": "0.19.0",
 	"license": "GPL-3.0-or-later",
 	"description": "Self-hosted tracker for anything: movies, games, concerts, whiskey, cheese, cats...",
 	"private": true,
@@ -25,6 +25,7 @@
 		"csv-parse": "^7.0.3",
 		"drizzle-orm": "^0.45.4",
 		"fast-xml-parser": "^5.11.2",
+		"fflate": "^0.8.3",
 		"sharp": "^0.35.5",
 		"zod": "^4.6.6"
 	},

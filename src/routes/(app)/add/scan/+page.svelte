@@ -24,6 +24,7 @@
 				params.set('title', d.product.title);
 				if (d.product.brand) params.set('subtitle', d.product.brand);
 				if (d.product.imageUrl) params.set('image', d.product.imageUrl);
+				if (d.product.book) params.set('book', '1');
 			}
 			await goto(`/items/new?${params}`);
 		} catch (e) {

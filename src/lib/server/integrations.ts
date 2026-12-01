@@ -69,6 +69,7 @@ export const INTEGRATIONS: Integration[] = [
 		enabled: setlistfmEnabled,
 		test: testSetlistfm
 	},
+	fromProvider('openlibrary', 'Books, and ISBN barcode lookups', 'Always on, no key needed.'),
 	{
 		id: 'openfoodfacts',
 		label: 'Open Food Facts',

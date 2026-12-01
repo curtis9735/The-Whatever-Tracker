@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { cfg } from '$lib/server/config';
 import {
 	applyYamtrackImport,
@@ -9,9 +9,26 @@ import {
 	planYamtrackImport,
 	previewYamtrackImport
 } from '$lib/server/import/yamtrack';
-import type { Actions } from './$types';
+import { getSource, SOURCES } from '$lib/server/import/sources';
+import { startUpload } from '$lib/server/import/jobs';
+import type { Actions, PageServerLoad } from './$types';
 
 const MAX_CSV = 50 * 1024 * 1024;
+
+export const load: PageServerLoad = ({ url }) => {
+	const source = url.searchParams.get('source') ?? '';
+	return {
+		sources: Object.values(SOURCES).map((s) => ({
+			id: s.id,
+			label: s.label,
+			instructions: s.instructions,
+			brings: s.brings,
+			accept: s.accept
+		})),
+		source,
+		token: url.searchParams.get('token') ?? ''
+	};
+};
 
 function tmpFile(userId: number, token: string) {
 	if (!/^[0-9a-f-]{36}$/.test(token)) return null;
@@ -19,6 +36,26 @@ function tmpFile(userId: number, token: string) {
 }
 
 export const actions: Actions = {
+	/** Letterboxd, Trakt and the other sources that look titles up: read the files, then follow the job */
+	start: async ({ request, locals }) => {
+		const form = await request.formData();
+		const sourceId = String(form.get('source') ?? '');
+		if (!getSource(sourceId)) return fail(400, { message: 'Choose where the file comes from.' });
+		const files = form.getAll('file').filter((f): f is File => f instanceof File && f.size > 0);
+		if (!files.length) return fail(400, { message: 'Choose the file you exported.', source: sourceId });
+		let token: string;
+		try {
+			const uploads = await Promise.all(
+				files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))
+			);
+			token = await startUpload(locals.user!.id, sourceId, uploads);
+		} catch (e) {
+			if (e instanceof ImportError) return fail(400, { message: e.message, source: sourceId });
+			throw e;
+		}
+		redirect(303, `/settings/import?source=${sourceId}&token=${token}`);
+	},
+
 	preview: async ({ request, locals }) => {
 		const userId = locals.user!.id;
 		const file = (await request.formData()).get('file');
