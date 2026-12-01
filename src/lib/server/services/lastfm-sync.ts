@@ -89,7 +89,7 @@ type AccountRow = typeof schema.lastfmAccounts.$inferSelect;
 function errorText(a: AccountRow): string {
 	switch (a.errorCode) {
 		case 'auth':
-			return "last.fm isn't accepting the API key. An admin needs to check it in Settings → Integrations.";
+			return "last.fm isn't accepting the API key. An admin needs to check it in Settings → Online lookups.";
 		case 'notfound':
 			return `There's no last.fm user called '${a.username}' any more. Stop syncing and connect again with the right name.`;
 		case 'private':

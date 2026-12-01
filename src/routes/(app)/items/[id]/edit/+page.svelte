@@ -19,7 +19,7 @@
 
 <div class="mx-auto max-w-2xl">
 	{#if data.canEdit}
-		<h1 class="mb-5 text-2xl font-semibold tracking-tight">Edit</h1>
+		<h1 class="mb-5 text-2xl font-semibold tracking-tight">Edit details</h1>
 
 		{#if data.lists.length > 1}
 			<div class="mb-5">

@@ -33,7 +33,7 @@ export const actions: Actions = {
 	/** "Fetch new releases" */
 	refresh: async ({ locals }) => {
 		if (!releaseSourcesReady()) {
-			return fail(400, { message: 'Connect TMDB (or IGDB for games) under Me → Integrations first.' });
+			return fail(400, { message: 'Connect TMDB (or IGDB for games) under Me → Online lookups first.' });
 		}
 		const result = await refreshReleases(locals.user!.id);
 		return { refreshed: result };

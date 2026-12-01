@@ -145,7 +145,7 @@
 			<p class="text-sm text-muted">
 				last.fm isn't set up yet. Ask an admin to add an API key.
 				{#if data.isAdmin}
-					<a class="text-accent underline" href="/settings#integrations">Add it under Integrations.</a>
+					<a class="text-accent underline" href="/settings#integrations">Add it under Online lookups.</a>
 				{/if}
 			</p>
 		</section>
@@ -273,7 +273,7 @@
 		</section>
 
 		<section class="card p-4 sm:p-5">
-			<h2 class="mb-3 font-semibold">Settings</h2>
+			<h2 class="mb-3 font-semibold">Sync settings</h2>
 			<form
 				method="POST"
 				action="?/save"

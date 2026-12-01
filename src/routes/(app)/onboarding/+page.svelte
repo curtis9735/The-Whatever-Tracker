@@ -37,7 +37,7 @@
 						{/if}
 						{#if t.needsSource && !t.sourceReady}
 							<span class="mt-1 block text-xs text-amber-600 dark:text-amber-400">
-								Metadata search needs an API key (see Settings → Integrations). You can still add items by
+								Metadata search needs an API key (see Settings → Online lookups). You can still add items by
 								hand.
 							</span>
 						{/if}

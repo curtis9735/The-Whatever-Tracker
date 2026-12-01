@@ -458,7 +458,7 @@
 
 				{#if extras.length}
 					<fieldset>
-						<legend class="section-title mb-2">Extras</legend>
+						<legend class="section-title mb-2">Add to each log</legend>
 						<div class="grid gap-2 sm:grid-cols-2">
 							{#each extras as s (s.key)}
 								{@render choice(s.key, '🎟️', s.label, s.provider, s.gives, s.enabled)}

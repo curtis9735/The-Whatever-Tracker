@@ -89,7 +89,7 @@
 </script>
 
 <section class="mt-8">
-	<h2 class="mb-3 text-lg font-semibold">Household</h2>
+	<h2 class="mb-3 text-lg font-semibold">Others in your household</h2>
 	<ul class="space-y-3">
 		{#each people as p (p.userId)}
 			{@const label = statusLabel(p.status)}

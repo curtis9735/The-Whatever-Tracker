@@ -92,7 +92,7 @@
 		{#if missingSources && !matchKinds.length}
 			<p class="hint">
 				Connect {missingSources} under
-				<a class="text-accent underline" href="/settings#integrations">Me → Integrations</a> to fill in posters
+				<a class="text-accent underline" href="/settings#integrations">Me → Online lookups</a> to fill in posters
 				and details automatically.
 			</p>
 		{/if}

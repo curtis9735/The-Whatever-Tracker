@@ -77,7 +77,7 @@
 			<p class="mb-1 font-medium">Connect a source to see release dates</p>
 			<p class="text-muted">
 				Air dates come from TMDB (TV shows and movies) and IGDB (video games). Connect them under
-				<a class="text-accent underline" href="/settings#integrations">Me → Integrations</a>.
+				<a class="text-accent underline" href="/settings#integrations">Me → Online lookups</a>.
 			</p>
 		</div>
 	{/if}

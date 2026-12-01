@@ -127,7 +127,7 @@
 
 	<!-- Heatmap -->
 	<section class="card p-4 sm:p-5">
-		<h2 class="mb-3 font-semibold">Activity history</h2>
+		<h2 class="mb-3 font-semibold">Days you logged</h2>
 		<div class="overflow-x-auto pb-1" bind:this={heatEl}>
 			<div class="inline-flex gap-[3px] text-[10px] leading-none text-muted">
 				<div class="mr-1 grid grid-rows-[14px_repeat(7,13px)] gap-[3px]">

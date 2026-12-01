@@ -152,7 +152,7 @@ To keep it that way:
 
 Every source is optional. A source with no key is simply left out of search.
 
-**Entering keys in the app (admins):** go to **Me → Integrations**, click **Set up** (or **Change**) next to a
+**Entering keys in the app (admins):** go to **Me → Online lookups**, click **Set up** (or **Change**) next to a
 source, paste the key and click **Save & test**. The app tries the key right away:
 
 - If the source rejects it, nothing is saved.
@@ -201,7 +201,7 @@ list has **TV shows** ticked.
   - **One list:** the list menu narrows it to, say, just concerts.
   - **Stats:** how much you logged and on how many days, your busiest day of the week, and your current and
     longest streak.
-  - **Activity history:** a calendar heatmap; click any day to see just that day.
+  - **Days you logged:** a calendar heatmap; click any day to see just that day.
 - **Year in review:** **Year in review** in the sidebar (or on the Journal page, and on the home page in
   December and January) tells the story of a year in one long page you can scroll and screenshot.
   - **What's in it:** your numbers (things logged, active days, new items) and a month-by-month chart, then a
@@ -274,8 +274,8 @@ list has **TV shows** ticked.
   fields. Logging something that was in a "planned" status (wishlist, to watch) moves it to the first "done"
   status automatically.
 - **Concerts:** the item is the artist, and each show you attend is a log. Once setlist.fm is connected
-  (**Me → Integrations**), any list with **Concert setlists** ticked under **List settings → Fill in details
-  automatically → Extras** gets the lookup. That option appears once the list has **Concerts** ticked, and
+  (**Me → Online lookups**), any list with **Concert setlists** ticked under **List settings → Fill in details
+  automatically → Add to each log** gets the lookup. That option appears once the list has **Concerts** ticked, and
   the Concerts template has both. To search for artists in the search bar, also connect MusicBrainz, which only
   needs an email address or URL as contact info.
   - **Shows view:** on a concert list, the third button next to the grid and list views shows every show you
@@ -329,7 +329,7 @@ list has **TV shows** ticked.
   log in your Journal.
   - **Getting a key (admins):** create an API account at [last.fm/api/account/create](https://www.last.fm/api/account/create)
     (any name and description, no callback URL), copy the API key (the shared secret isn't used), and paste it
-    under **Me → Integrations → last.fm**, or set `LASTFM_API_KEY` in the stack. Until then **Settings → Your
+    under **Me → Online lookups → last.fm**, or set `LASTFM_API_KEY` in the stack. Until then **Settings → Your
     last.fm** says an admin needs to add one.
   - **Connecting:** open **Settings → Your last.fm**, enter your last.fm username and pick the list to put albums
     in. Your profile's listening history has to be public (on last.fm: **Settings → Privacy**, untick **Hide
@@ -394,7 +394,7 @@ list has **TV shows** ticked.
     "Ignored: Plex user "x" isn't linked to anyone". Nothing there means Plex isn't reaching the address (the
     tracker must be reachable from the Plex server, and the address uses the web address you opened the page at).
 - **Spreadsheet import:** to bring in a table you already keep (a whiskey spreadsheet, say), open the list and
-  tap the upload icon beside the settings gear (or **Me → Your data**, then pick the list). Select the cells in
+  tap the upload icon beside the settings gear (or **Me → Import and export**, then pick the list). Select the cells in
   your spreadsheet **including the header row**, copy, and paste them in, or choose a CSV file. Only include the
   columns you want.
   - **Each column is matched to where it goes**, guessed from its header: the name, the list's own fields (a

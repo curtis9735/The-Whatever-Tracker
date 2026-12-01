@@ -135,7 +135,7 @@
 	</section>
 
 	<section id="integrations" class="card scroll-mt-20 p-4 sm:p-5">
-		<h2 class="mb-1 font-semibold">Integrations</h2>
+		<h2 class="mb-1 font-semibold">Online lookups</h2>
 		<p class="mb-2 text-sm text-muted">
 			Sources without a key are skipped by search.
 			{#if data.user.isAdmin}
@@ -179,7 +179,7 @@
 			<p class="text-sm text-muted">
 				Bring in everything you've listened to on last.fm. An admin needs to add a last.fm API key first.
 				{#if data.user.isAdmin}
-					<a class="text-accent underline" href="#integrations">Add it under Integrations.</a>
+					<a class="text-accent underline" href="#integrations">Add it under Online lookups.</a>
 				{/if}
 			</p>
 		{/if}
@@ -198,7 +198,7 @@
 				<p class="mt-2 text-sm text-muted">
 					TMDB isn't set up yet, so titles can't be matched. An admin needs to add a TMDB key.
 					{#if data.user.isAdmin}
-						<a class="text-accent underline" href="#integrations">Add it under Integrations.</a>
+						<a class="text-accent underline" href="#integrations">Add it under Online lookups.</a>
 					{/if}
 				</p>
 			{/if}
@@ -318,7 +318,7 @@
 	<InstallApp />
 
 	<section class="card p-4 sm:p-5">
-		<h2 class="mb-1 font-semibold">Your data</h2>
+		<h2 class="mb-1 font-semibold">Import and export</h2>
 		<p class="mb-4 text-sm text-muted">
 			Bring in your Yamtrack history, or download everything you've tracked.
 		</p>

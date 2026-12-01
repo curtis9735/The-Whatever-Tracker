@@ -8,7 +8,7 @@ import type { RequestHandler } from './$types';
 
 /** setlist.fm shows for the performer behind an item, filtered by date/year, city and venue. */
 export const GET: RequestHandler = async ({ locals, url, request }) => {
-	if (!setlistfmEnabled()) error(503, 'setlist.fm is not connected (Me → Integrations)');
+	if (!setlistfmEnabled()) error(503, 'setlist.fm is not connected (Me → Online lookups)');
 	const userId = locals.user!.id;
 	// Shows are picked for the viewer's own logs, so seeing the list is enough
 	const item = getItem(userId, Number(url.searchParams.get('item')));

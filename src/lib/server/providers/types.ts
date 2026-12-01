@@ -17,7 +17,7 @@ export interface Provider {
 	kinds: string[];
 	/** Environment variables that must be set for this provider */
 	env: string[];
-	/** Where to get credentials (shown in Settings → Integrations) */
+	/** Where to get credentials (shown in Settings → Online lookups) */
 	docsUrl: string;
 	/** Per-request budget in ms (BGG is slow and strictly rate limited) */
 	timeoutMs: number;
