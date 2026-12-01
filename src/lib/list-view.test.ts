@@ -29,6 +29,16 @@ describe('list view', () => {
 		expect(resolveListView(null, 'shows', false)).toBe('grid');
 	});
 
+	it('"compare" only counts on a shared list, and falls back to the grid otherwise', () => {
+		expect(parseListView('compare')).toBe('compare');
+		expect(resolveListView('compare', 'grid', false, true)).toBe('compare');
+		expect(resolveListView(null, 'compare', false, true)).toBe('compare');
+		expect(resolveListView('compare', 'list', false)).toBe('list');
+		expect(resolveListView(null, 'compare', false)).toBe('grid');
+		expect(usableView('compare', true, false)).toBe('grid');
+		expect(usableView('compare', true, true)).toBe('compare');
+	});
+
 	it('ignores view params that are not views', () => {
 		expect(resolveListView('nonsense', 'list', false)).toBe('list');
 		expect(resolveListView(null, 'nonsense', true)).toBe('grid');

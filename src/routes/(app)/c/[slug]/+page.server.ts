@@ -12,6 +12,7 @@ import {
 import { rawDb } from '$lib/server/db';
 import { ALBUM_KINDS } from '$lib/kinds';
 import { resolveListView } from '$lib/list-view';
+import { compareView } from '$lib/server/services/compare';
 import { allows } from '$lib/server/services/access';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -27,8 +28,21 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const sort = filters.sort!;
 	// Concert lists have a "Shows" view: one row per concert the viewer logged, not one per artist
 	const concerts = isConcertList(userId, category.id);
-	const defaultView = resolveListView(null, category.defaultView, concerts);
-	const view = resolveListView(sp.get('view'), category.defaultView, concerts);
+	// The Compare view is for lists someone else has too
+	const shared = category.sharedWith > 0;
+	const defaultView = resolveListView(null, category.defaultView, concerts, shared);
+	const requested = resolveListView(sp.get('view'), category.defaultView, concerts, shared);
+	const compare =
+		requested === 'compare'
+			? compareView(userId, category.id, category.statuses, {
+					q: filters.q,
+					tag: filters.tag,
+					show: sp.get('show'),
+					sort: sp.get('sort')
+				})
+			: null;
+	// With nobody left to compare with, the grid it is
+	const view = requested === 'compare' && !compare ? 'grid' : requested;
 	const shows =
 		view === 'shows'
 			? listShows(userId, category.id, {
@@ -41,9 +55,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 					pageSize: filters.pageSize
 				})
 			: null;
-	const { rows, total } = shows
-		? { rows: [], total: shows.total }
-		: listItems(userId, category.id, category.statuses, filters);
+	const { rows, total } = compare
+		? { rows: [], total: compare.items.length }
+		: shows
+			? { rows: [], total: shows.total }
+			: listItems(userId, category.id, category.statuses, filters);
 
 	// Tags on the list's items (for a shared list, the ones its owner and editors gave them)
 	const categoryTags = (
@@ -93,6 +109,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		shows: shows?.rows ?? [],
 		showYears: shows?.years ?? [],
 		view,
+		/** The Compare view's rows and summary (null in the other views) */
+		compare,
+		/** Someone else has the list too: the Compare button shows in the view switcher */
+		shared,
 		/** The person's own default: a view other than this one has to be in the URL */
 		defaultView
 	};
