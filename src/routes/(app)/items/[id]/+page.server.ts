@@ -14,6 +14,7 @@ import {
 	updateItem,
 	updateLog
 } from '$lib/server/services/items';
+import { offlineIdFrom } from '$lib/server/services/offline';
 import { listenedTracks } from '$lib/server/services/tracks';
 import { fetchSetlist } from '$lib/server/providers/setlistfm';
 import { ProviderError } from '$lib/server/providers/util';
@@ -157,6 +158,10 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const parsed = parseLogForm(form, category, logFields);
 		if (!parsed.ok) return fail(400, { logError: parsed.error });
+		// The phone's id for this log: if the reply is lost, it saves the log to send again, and the
+		// server then knows it already has it
+		const offlineId = offlineIdFrom(form.get('offline_id'));
+		if (offlineId) parsed.data.external = { ...parsed.data.external, offlineId };
 		// Shows linked to TMDB: the log can be for an episode
 		const pick = isTrackedShow(item) ? parseEpisodePick(form) : null;
 		if (pick === 'invalid') return fail(400, { logError: 'Pick a season and episode.' });

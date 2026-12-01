@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import SearchOverlay from '$lib/components/SearchOverlay.svelte';
+	import OfflineSync from '$lib/components/OfflineSync.svelte';
 	import { categoryColor } from '$lib/kinds';
 	import WatchCard from '$lib/components/WatchCard.svelte';
 	import { searchUi } from '$lib/search-ui.svelte';
@@ -22,6 +23,11 @@
 	);
 	/** The phone bar's height (0 on desktop, where it's hidden): sticky Save rows sit above it (--watch-bar) */
 	let barHeight = $state(0);
+
+	// The phone's offline copy of the lists is made again when this changes (a list or an item was added or removed)
+	const listsSignature = $derived(
+		`${data.categories.map((c) => c.id).join(',')}:${data.categories.reduce((n, c) => n + c.itemCount, 0)}`
+	);
 
 	function onKey(e: KeyboardEvent) {
 		const target = e.target as HTMLElement;
@@ -130,6 +136,7 @@
 
 	<!-- Phones: more room at the bottom while the now-watching bar shows, so nothing hides behind it -->
 	<main class="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-6 md:pb-12 {showBar ? 'pb-48' : 'pb-28'}">
+		<OfflineSync userId={data.user.id} signature={listsSignature} />
 		{@render children()}
 	</main>
 

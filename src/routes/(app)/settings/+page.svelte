@@ -3,6 +3,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import InstallApp from '$lib/components/InstallApp.svelte';
 	import IntegrationRow from '$lib/components/IntegrationRow.svelte';
+	import { clearCatalog, storageAvailable } from '$lib/offline/store';
 
 	let { data, form } = $props();
 	// Spreadsheets only go into the user's own lists (not ones shared with them)
@@ -152,7 +153,19 @@
 			{#if data.user.isAdmin}
 				<a class="btn" href="/admin/users"><Icon name="shield" size={16} /> Household accounts</a>
 			{/if}
-			<form method="POST" action="/logout">
+			<!-- The phone's copy of the lists (offline logging) is wiped before signing out -->
+			<form
+				method="POST"
+				action="/logout"
+				onsubmit={async (e) => {
+					e.preventDefault();
+					const form = e.currentTarget;
+					if (storageAvailable()) {
+						await Promise.race([clearCatalog().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+					}
+					form.submit();
+				}}
+			>
 				<button class="btn"><Icon name="logout" size={16} /> Sign out</button>
 			</form>
 		</div>
