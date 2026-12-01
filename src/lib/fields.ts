@@ -99,8 +99,13 @@ export function formatFieldValue(def: Pick<FieldDef, 'type' | 'unit'>, value: un
 	if (def.type === 'boolean') return value ? 'Yes' : 'No';
 	if (Array.isArray(value)) return value.join(', ');
 	const s = String(value);
-	return def.unit ? `${s} ${def.unit}` : s;
+	if (!def.unit) return s;
+	// Currency symbols go in front, with no space: $7, €12, C$40
+	return CURRENCY.test(def.unit.trim()) ? `${def.unit.trim()}${s}` : `${s} ${def.unit}`;
 }
+
+/** A unit that is a currency symbol ("$", "€", "£", "US$", "C$"…) rather than a word like "yrs" */
+const CURRENCY = /^(?:[A-Za-z]{0,3}\$|[€£¥₹₩₽₺₪₱฿₫₦₴])$/;
 
 export function slugify(input: string) {
 	return (

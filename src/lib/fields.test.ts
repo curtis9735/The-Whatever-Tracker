@@ -64,6 +64,10 @@ describe('parseCustomFields', () => {
 describe('helpers', () => {
 	it('formats values', () => {
 		expect(formatFieldValue({ type: 'number', unit: '%' }, 46)).toBe('46 %');
+		expect(formatFieldValue({ type: 'number', unit: '$' }, 7)).toBe('$7');
+		expect(formatFieldValue({ type: 'number', unit: '€' }, 12.5)).toBe('€12.5');
+		expect(formatFieldValue({ type: 'number', unit: 'C$' }, 40)).toBe('C$40');
+		expect(formatFieldValue({ type: 'number', unit: 'yrs' }, 12)).toBe('12 yrs');
 		expect(formatFieldValue({ type: 'multiselect', unit: null }, ['Cow', 'Goat'])).toBe('Cow, Goat');
 		expect(formatFieldValue({ type: 'boolean', unit: null }, true)).toBe('Yes');
 	});
