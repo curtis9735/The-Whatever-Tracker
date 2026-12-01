@@ -15,7 +15,7 @@ import {
 	type ImportMapping,
 	type ListContext
 } from '$lib/import/sheet';
-import { parseTable } from '$lib/import/table';
+import { parseTable, validateTable, type Table } from '$lib/import/table';
 import { ImportError } from './yamtrack';
 
 export const MAX_SHEET_TEXT = 8 * 1024 * 1024;
@@ -70,7 +70,10 @@ export function previewSheetImport(
 
 function plan(userId: number, categoryId: number, text: string, mapping: ImportMapping) {
 	if (text.length > MAX_SHEET_TEXT) throw new ImportError('That is too much data for one import.');
-	const table = parseTable(text);
+	return planTable(userId, categoryId, parseTable(text), mapping);
+}
+
+function planTable(userId: number, categoryId: number, table: Table, mapping: ImportMapping) {
 	if (!table.headers.length || !table.rows.length) throw new ImportError('There are no rows to import.');
 	const base = listContext(userId, categoryId);
 	const bad = validateMapping(mapping, table, base);
@@ -87,7 +90,29 @@ export function applySheetImport(
 	mapping: ImportMapping,
 	skipped: number[]
 ): SheetImportResult {
-	const { ctx, rows, newFields } = plan(userId, categoryId, text, mapping);
+	return applyPlan(userId, categoryId, plan(userId, categoryId, text, mapping), skipped);
+}
+
+/** Imports a table the browser sent (it may have been edited there). It is checked before use. */
+export function applySheetTable(
+	userId: number,
+	categoryId: number,
+	rawTable: unknown,
+	mapping: ImportMapping,
+	skipped: number[]
+): SheetImportResult {
+	const v = validateTable(rawTable);
+	if ('error' in v) throw new ImportError(v.error);
+	return applyPlan(userId, categoryId, planTable(userId, categoryId, v.table, mapping), skipped);
+}
+
+function applyPlan(
+	userId: number,
+	categoryId: number,
+	planned: ReturnType<typeof planTable>,
+	skipped: number[]
+): SheetImportResult {
+	const { ctx, rows, newFields } = planned;
 	const skip = new Set(skipped);
 	const chosen = rows.filter((r) => r.result !== 'blank' && !skip.has(r.index));
 	const firstStatus = ctx.statuses[0]?.key ?? null;

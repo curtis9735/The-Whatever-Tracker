@@ -181,6 +181,45 @@ export function guessFieldType(values: string[]): FieldType {
 	return 'text';
 }
 
+// --- Is the first row column names? ----------------------------------------------------
+
+type CellKind = 'rating' | 'date' | 'boolean' | 'number' | 'text';
+
+/**
+ * What a cell looks like. Strict (for the first row) ignores bare numbers and 0/1, which are as
+ * likely to be a heading ("2019") as data.
+ */
+function cellKind(raw: string, strict: boolean): CellKind | null {
+	const s = raw.trim();
+	if (!s) return null;
+	if (parseDateCell(s)) return 'date';
+	const r = parseRatingCell(s);
+	if (r && r.max !== null) return 'rating';
+	const b = parseBooleanCell(s);
+	if (typeof b === 'boolean' && !(strict && /^[01]$/.test(s))) return 'boolean';
+	if (parseNumberCell(s) !== null && !(strict && /^\d+$/.test(s))) return 'number';
+	return 'text';
+}
+
+/**
+ * Does the first row hold column names? Yes, unless it looks like data: one of its cells is a rating,
+ * date, yes/no or price that matches what the rows below hold in that column, or it names items that
+ * are already in the list. Conservative: when unsure, it says yes.
+ */
+export function detectHeaderRow(grid: string[][], ctx: Pick<ListContext, 'existing'>): boolean {
+	if (grid.length < 1) return true;
+	const first = grid[0];
+	if (first.some((c) => c.trim() && normTitle(c) in ctx.existing)) return false;
+	const below = grid.slice(1, 26);
+	for (let j = 0; j < first.length; j++) {
+		const kind = cellKind(first[j], true);
+		if (!kind || kind === 'text') continue;
+		const cells = below.map((r) => cellKind(r[j] ?? '', false)).filter((k) => k !== null);
+		if (cells.length && cells.filter((k) => k === kind).length * 2 >= cells.length) return false;
+	}
+	return true;
+}
+
 const DONE_PREFERENCE = [
 	'tasted',
 	'sampled',
@@ -245,6 +284,8 @@ export function guessRatingMax(values: string[]): number {
 	return biggest <= 5 ? 5 : biggest <= 10 ? 10 : 100;
 }
 
+const GENERIC_HEADER = /^Column \d+$/;
+
 const SYNONYMS = {
 	date: ['date', 'when'],
 	where: ['location', 'where', 'venue', 'place', 'city'],
@@ -298,6 +339,22 @@ export function guessMapping(table: Table, ctx: ListContext): ImportMapping {
 		}
 	}
 
+	const guessByContent = (j: number, values: string[]) => {
+		const v = filled(values);
+		if (!v.length) return false;
+		if (v.filter((x) => parseRatingCell(x)?.max != null).length * 2 >= v.length) {
+			if (claim(j, 'basic:rating')) return true;
+		}
+		const type = guessFieldType(values);
+		if (type === 'boolean' && claim(j, 'basic:status')) return true;
+		if (type === 'date' && claim(j, 'log:date')) return true;
+		if (type === 'number' && v.every((x) => /^\s*[$€£¥]/.test(x))) {
+			const f = ctx.itemFields.find((x) => sameKey(x, 'price', 'cost', 'paid'));
+			if (f && claim(j, `field:${f.key}`)) return true;
+		}
+		return false;
+	};
+
 	// 2. Common names for things every list has, then fields named inside the header
 	for (let j = 0; j < n; j++) {
 		if (targets[j]) continue;
@@ -328,6 +385,9 @@ export function guessMapping(table: Table, ctx: ListContext): ImportMapping {
 		});
 		if (inside && claim(j, `field:${inside.key}`)) continue;
 
+		// Without real headers ("Column 3"), the cells themselves say what the column is
+		if (GENERIC_HEADER.test(table.headers[j]) && guessByContent(j, values)) continue;
+
 		if (filled(values).length) targets[j] = `new:${guessFieldType(values)}`;
 		else targets[j] = 'skip';
 	}
@@ -343,7 +403,10 @@ export function guessMapping(table: Table, ctx: ListContext): ImportMapping {
 		}
 	}
 	if (!taken.has('basic:name')) {
-		const j = targets.findIndex((t) => t === 'new:text');
+		// Among plain-text columns, prefer one holding names the list already has
+		const texts = targets.flatMap((t, k) => (t === 'new:text' ? [k] : []));
+		const known = (k: number) => column(table, k).filter((v) => normTitle(v) in ctx.existing).length;
+		const j = texts.reduce((best, k) => (best === -1 || known(k) > known(best) ? k : best), -1);
 		const pick = j !== -1 ? j : targets.findIndex((t) => t === null || t?.startsWith('new:'));
 		if (pick !== -1) {
 			targets[pick] = 'basic:name';

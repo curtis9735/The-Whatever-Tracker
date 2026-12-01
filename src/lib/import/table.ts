@@ -54,19 +54,59 @@ function records(text: string, delimiter: string) {
 	return out;
 }
 
-export function parseTable(text: string): Table {
+/** Every non-empty record, trimmed and padded to the same width (empty columns at the right edge dropped). */
+export function parseGrid(text: string): string[][] {
 	const clean = text.replace(/^﻿/, '');
 	const all = records(clean, detectDelimiter(clean)).filter((r) => r.some((c) => c.trim() !== ''));
-	if (!all.length) return { headers: [], rows: [], truncated: false };
-
+	if (!all.length) return [];
 	// Drop columns that are empty all the way down at the right edge (spreadsheets pad rows)
 	let width = Math.max(...all.map((r) => r.length));
 	while (width > 0 && all.every((r) => !(r[width - 1] ?? '').trim())) width--;
-	const [head, ...body] = all.map((r) => Array.from({ length: width }, (_, j) => (r[j] ?? '').trim()));
+	return all.map((r) => Array.from({ length: width }, (_, j) => (r[j] ?? '').trim()));
+}
 
+/** A grid as a table. Without a header row, every record is data and the columns are "Column 1", "Column 2"… */
+export function toTable(grid: string[][], headerRow = true): Table {
+	if (!grid.length || !grid[0].length) return { headers: [], rows: [], truncated: false };
+	const body = headerRow ? grid.slice(1) : grid;
 	return {
-		headers: head.map((h, j) => h || `Column ${j + 1}`),
+		headers: grid[0].map((h, j) => (headerRow && h) || `Column ${j + 1}`),
 		rows: body.slice(0, MAX_ROWS),
 		truncated: body.length > MAX_ROWS
+	};
+}
+
+export function parseTable(text: string, headerRow = true): Table {
+	return toTable(parseGrid(text), headerRow);
+}
+
+// --- A table sent back by the browser (possibly edited) ----------------------------------
+
+export const MAX_COLS = 200;
+export const MAX_CELL = 20_000;
+const MAX_HEADER = 500;
+
+/** Checks a table the browser sent (shape and size), so the server never trusts it blindly. */
+export function validateTable(raw: unknown): { table: Table } | { error: string } {
+	const bad = { error: 'The table could not be read. Reload the page and try again.' };
+	if (!raw || typeof raw !== 'object') return bad;
+	const { headers, rows } = raw as { headers?: unknown; rows?: unknown };
+	if (!Array.isArray(headers) || !Array.isArray(rows)) return bad;
+	if (!headers.length || !rows.length) return { error: 'There are no rows to import.' };
+	if (headers.length > MAX_COLS) return { error: `That table has more than ${MAX_COLS} columns.` };
+	if (rows.length > MAX_ROWS) return { error: `That table has more than ${MAX_ROWS} rows.` };
+	if (!headers.every((h) => typeof h === 'string')) return bad;
+	const width = headers.length;
+	const out: string[][] = [];
+	for (const r of rows) {
+		if (!Array.isArray(r) || r.length !== width || !r.every((c) => typeof c === 'string')) return bad;
+		out.push(r.map((c: string) => c.trim().slice(0, MAX_CELL)));
+	}
+	return {
+		table: {
+			headers: headers.map((h: string, j) => h.trim().slice(0, MAX_HEADER) || `Column ${j + 1}`),
+			rows: out,
+			truncated: false
+		}
 	};
 }

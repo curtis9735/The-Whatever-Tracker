@@ -12,7 +12,7 @@ vi.mock('$env/dynamic/private', async () => {
 const { db, schema } = await import('./db');
 const { createCategoryFromTemplate, getCategoryById } = await import('./services/categories');
 const { getItemDetail } = await import('./services/items');
-const { applySheetImport, listContext, previewSheetImport } = await import('./import/sheet');
+const { applySheetImport, applySheetTable, listContext, previewSheetImport } = await import('./import/sheet');
 const { guessMapping } = await import('$lib/import/sheet');
 const { parseTable } = await import('$lib/import/table');
 const { ImportError } = await import('./import/yamtrack');
@@ -214,6 +214,57 @@ describe('spreadsheet import', () => {
 			expect((e as { status?: number }).status).toBe(404);
 		}
 		expect(items(a)).toHaveLength(0);
+	});
+
+	it('imports the edited cells of a table sent from the page, not the pasted ones', () => {
+		const s = setup();
+		const t = parseTable(SHEET);
+		const mapping = guessMapping(t, listContext(s.userId, s.categoryId));
+		const edited = {
+			headers: t.headers,
+			rows: t.rows.map((r, i) => (i === 0 ? ['Accord Stone Cask', '$11', ...r.slice(2)] : r))
+		};
+		const r = applySheetTable(s.userId, s.categoryId, edited, mapping, []);
+		expect(r).toMatchObject({ created: 3, updated: 0 });
+		const names = items(s).map((i) => i.title);
+		expect(names).toContain('Accord Stone Cask');
+		expect(names).not.toContain('Accord Stone');
+		expect(items(s).find((i) => i.title === 'Accord Stone Cask')?.custom).toMatchObject({ price: 11 });
+	});
+
+	it('imports a table whose first row is data', () => {
+		const s = setup();
+		const t = parseTable('Accord Stone\t$9\t✓\t2.5/5\nOther\t$7\t\t', false);
+		const mapping = guessMapping(t, listContext(s.userId, s.categoryId));
+		applySheetTable(s.userId, s.categoryId, t, mapping, []);
+		expect(
+			items(s)
+				.map((i) => i.title)
+				.sort()
+		).toEqual(['Accord Stone', 'Other']);
+	});
+
+	it('rejects malformed, ragged and oversized tables and writes nothing', () => {
+		const s = setup();
+		const t = parseTable(SHEET);
+		const mapping = guessMapping(t, listContext(s.userId, s.categoryId));
+		const bad: unknown[] = [
+			'nope',
+			{ headers: t.headers },
+			{ headers: t.headers, rows: [['only one cell']] },
+			{ headers: t.headers, rows: [t.headers.map(() => 5)] },
+			{ headers: t.headers, rows: Array.from({ length: 5001 }, () => t.headers.map(() => 'x')) },
+			{ headers: Array.from({ length: 201 }, (_, i) => `c${i}`), rows: [[]] },
+			{ headers: t.headers, rows: [] }
+		];
+		for (const b of bad) {
+			expect(() => applySheetTable(s.userId, s.categoryId, b, mapping, [])).toThrow(ImportError);
+		}
+		// The mapping is still checked against the table's width
+		expect(() =>
+			applySheetTable(s.userId, s.categoryId, { headers: ['Name'], rows: [['A']] }, mapping, [])
+		).toThrow(ImportError);
+		expect(items(s)).toHaveLength(0);
 	});
 
 	it('a rejected mapping creates no items and no fields', () => {

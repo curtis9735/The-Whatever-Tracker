@@ -3,6 +3,7 @@ import {
 	buildRows,
 	countRows,
 	defaultSkipped,
+	detectHeaderRow,
 	guessMapping,
 	normTitle,
 	parseBooleanCell,
@@ -14,7 +15,7 @@ import {
 	withNewFields,
 	type ListContext
 } from './sheet';
-import { detectDelimiter, MAX_ROWS, parseTable } from './table';
+import { detectDelimiter, MAX_COLS, MAX_ROWS, parseGrid, parseTable, validateTable } from './table';
 
 // The Whiskey template's list shape
 const whiskey: ListContext = {
@@ -338,5 +339,149 @@ describe('building rows', () => {
 		expect(resolved.mapping.targets).toEqual(['basic:name', 'field:location']);
 		const [row] = buildRows(t, resolved.mapping, resolved.ctx);
 		expect(row.custom).toEqual({ location: 'Shelf 2' });
+	});
+});
+
+describe('is the first row column names?', () => {
+	const grid = (text: string) => parseGrid(text);
+
+	it('yes for a sheet with headers, including your whiskey sheet', () => {
+		expect(detectHeaderRow(grid(SHEET), whiskey)).toBe(true);
+		expect(detectHeaderRow(grid('Name\tRating\nA\t4/5\nB\t3/5'), whiskey)).toBe(true);
+		expect(detectHeaderRow(grid('Name\tYear\nA\t2020\nB\t2021'), whiskey)).toBe(true);
+		expect(detectHeaderRow(grid('Name'), whiskey)).toBe(true);
+	});
+
+	it('no when the first row is a whiskey with a price, a yes/no and a rating', () => {
+		const noHeaders = [
+			['Accord Stone', '$9', 'Spot', '', 'true', '2.5/5'],
+			['Black Adder Raw Cask', '$17', '', '', '', ''],
+			['Boann Madeira Cask Finish', '$8', '', '', 'true', '4.5/5']
+		]
+			.map((r) => r.join('\t'))
+			.join('\n');
+		expect(detectHeaderRow(grid(noHeaders), whiskey)).toBe(false);
+		expect(detectHeaderRow(grid('Lagavulin\t2025-10-10\nArdbeg\t2025-11-01'), whiskey)).toBe(false);
+	});
+
+	it('no when the first row names items already in the list', () => {
+		const ctx = { ...whiskey, existing: { [normTitle('Accord Stone')]: 1 } };
+		expect(detectHeaderRow(grid('Accord Stone\tTop\nOther\tLow'), ctx)).toBe(false);
+		expect(detectHeaderRow(grid('Accord Stone\tTop\nOther\tLow'), whiskey)).toBe(true);
+	});
+
+	it('is cautious: text that merely sits above numbers is still a header', () => {
+		expect(detectHeaderRow(grid('Whiskey\tPrice\nA\t9\nB\t12'), whiskey)).toBe(true);
+		expect(detectHeaderRow(grid('A\tB\nC\tD'), whiskey)).toBe(true);
+	});
+});
+
+describe('no header row', () => {
+	const noHeaders = [
+		['Accord Stone', '$9', 'Spot', '', 'true', '2.5/5   Really good'],
+		['Black Adder Raw Cask', '$17', '', '', 'false', ''],
+		['Boann Madeira Cask Finish', '$8', 'Boann', '', 'true', '4.5/5']
+	]
+		.map((r) => r.join('\t'))
+		.join('\n');
+
+	it('keeps the first row as data and calls the columns Column 1, 2…', () => {
+		const t = parseTable(noHeaders, false);
+		expect(t.headers).toEqual(['Column 1', 'Column 2', 'Column 3', 'Column 4', 'Column 5', 'Column 6']);
+		expect(t.rows).toHaveLength(3);
+		expect(t.rows[0][0]).toBe('Accord Stone');
+		expect(parseTable(noHeaders).rows).toHaveLength(2);
+	});
+
+	it('maps columns by their contents when the headers are generic', () => {
+		const t = parseTable(noHeaders, false);
+		const m = guessMapping(t, whiskey);
+		expect(m.targets).toEqual([
+			'basic:name',
+			'field:price',
+			'new:text', // distillery-ish text: the user picks
+			'skip', // empty
+			'basic:status',
+			'basic:rating'
+		]);
+		expect(validateMapping(m, t, whiskey)).toBeNull();
+		const rows = buildRows(t, m, whiskey);
+		expect(rows[0]).toMatchObject({ name: 'Accord Stone', status: 'tasted', rating: 50 });
+		expect(rows[0].custom).toEqual({ price: 9 });
+	});
+
+	it('finds dates by content, and prefers the column holding names already in the list', () => {
+		const ctx = { ...whiskey, existing: { [normTitle('Accord Stone')]: 4 } };
+		const t = parseTable('Spot\tAccord Stone\t2025-12-02\nBoann\tOther\t2026-01-03', false);
+		expect(guessMapping(t, ctx).targets).toEqual(['new:text', 'basic:name', 'log:date']);
+	});
+
+	it('does not touch real headers', () => {
+		expect(guessMapping(parseTable('Foo\tBar\nA\t$9'), whiskey).targets).toEqual([
+			'basic:name',
+			'new:number'
+		]);
+	});
+});
+
+describe('edited cells', () => {
+	it('rows, previews and duplicate detection follow the edited values', () => {
+		const ctx = { ...whiskey, existing: { [normTitle('Accord Stone')]: 7 } };
+		const t = parseTable('Name\tCost\tRating\nAccord Stoen\t$9\t2.5/5\nOther\tfree\t4/5\nOther\t3\t3/5');
+		const m = guessMapping(t, ctx);
+		const before = buildRows(t, m, ctx);
+		expect(before.map((r) => r.result)).toEqual(['new', 'new', 'duplicate']);
+		expect(before[1].issues.map((i) => i.col)).toEqual([1]);
+
+		// Fix the typo, the price, and the repeated name
+		const edited = {
+			...t,
+			rows: t.rows.map((r, i) =>
+				i === 0 ? ['Accord Stone', r[1], r[2]] : i === 1 ? [r[0], '12', '8/5'] : ['Third', r[1], r[2]]
+			)
+		};
+		const after = buildRows(edited, m, ctx);
+		expect(after.map((r) => r.result)).toEqual(['update', 'new', 'new']);
+		expect(after[0].existingId).toBe(7);
+		expect(after[1].custom).toEqual({ price: 12 });
+		expect(after[1].issues.map((i) => i.col)).toEqual([2]); // 8 is above 5
+		expect(after[1].shown[1]).toBe('12');
+		expect(after[2].name).toBe('Third');
+	});
+});
+
+describe('checking a table the browser sends', () => {
+	const ok = { headers: ['Name', ' '], rows: [[' A ', 'x']] };
+
+	it('accepts a well-formed table and tidies it', () => {
+		const v = validateTable(ok);
+		expect('table' in v && v.table).toEqual({
+			headers: ['Name', 'Column 2'],
+			rows: [['A', 'x']],
+			truncated: false
+		});
+	});
+
+	it('rejects the wrong shape, ragged rows and non-text cells', () => {
+		for (const bad of [
+			null,
+			'x',
+			{},
+			{ headers: 'Name', rows: [] },
+			{ headers: ['Name'], rows: [['A', 'extra']] },
+			{ headers: ['Name'], rows: [[5]] },
+			{ headers: [1], rows: [['A']] },
+			{ headers: ['Name'], rows: ['A'] }
+		]) {
+			expect(validateTable(bad)).toHaveProperty('error');
+		}
+		expect(validateTable({ headers: ['Name'], rows: [] })).toHaveProperty('error');
+	});
+
+	it('rejects too many rows or columns', () => {
+		const rows = Array.from({ length: MAX_ROWS + 1 }, () => ['A']);
+		expect(validateTable({ headers: ['Name'], rows })).toHaveProperty('error');
+		const wide = Array.from({ length: MAX_COLS + 1 }, (_, i) => `c${i}`);
+		expect(validateTable({ headers: wide, rows: [wide] })).toHaveProperty('error');
 	});
 });

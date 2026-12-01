@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getCategoryBySlug } from '$lib/server/services/categories';
 import { ImportError } from '$lib/server/import/yamtrack';
-import { applySheetImport, listContext, MAX_SHEET_TEXT } from '$lib/server/import/sheet';
+import { applySheetTable, listContext, MAX_SHEET_TEXT } from '$lib/server/import/sheet';
 import type { Actions, PageServerLoad } from './$types';
 
 const Mapping = z.object({
@@ -27,13 +27,17 @@ export const actions: Actions = {
 		const userId = locals.user!.id;
 		const { category } = getCategoryBySlug(userId, params.slug, 'owner');
 		const form = await request.formData();
-		const text = String(form.get('text') ?? '');
-		if (!text.trim()) return fail(400, { message: 'There is nothing to import. Paste your table first.' });
-		if (text.length > MAX_SHEET_TEXT) return fail(400, { message: 'That is too much data for one import.' });
+		const tableJson = String(form.get('table') ?? '');
+		if (!tableJson.trim())
+			return fail(400, { message: 'There is nothing to import. Paste your table first.' });
+		if (tableJson.length > MAX_SHEET_TEXT)
+			return fail(400, { message: 'That is too much data for one import.' });
 
+		let table: unknown;
 		let mapping: z.infer<typeof Mapping>;
 		let skipped: number[];
 		try {
+			table = JSON.parse(tableJson);
 			mapping = Mapping.parse(JSON.parse(String(form.get('mapping') ?? '')));
 			skipped = Skipped.parse(JSON.parse(String(form.get('skipped') ?? '[]')));
 		} catch {
@@ -41,7 +45,7 @@ export const actions: Actions = {
 		}
 
 		try {
-			return { done: applySheetImport(userId, category.id, text, mapping, skipped) };
+			return { done: applySheetTable(userId, category.id, table, mapping, skipped) };
 		} catch (e) {
 			if (e instanceof ImportError) return fail(400, { message: e.message });
 			throw e;
