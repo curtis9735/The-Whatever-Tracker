@@ -11,7 +11,10 @@
 		statuses,
 		cardFields,
 		icon,
-		view = 'grid'
+		view = 'grid',
+		selecting = false,
+		selected = false,
+		ontoggle
 	}: {
 		item: {
 			id: number;
@@ -29,6 +32,10 @@
 		cardFields: FieldDef[];
 		icon: string;
 		view?: 'grid' | 'list';
+		/** Bulk edit: the card is a checkbox instead of a link */
+		selecting?: boolean;
+		selected?: boolean;
+		ontoggle?: () => void;
 	} = $props();
 
 	const src = $derived(imageSrc(item.image));
@@ -54,10 +61,35 @@
 </script>
 
 {#if view === 'grid'}
-	<a href="/items/{item.id}" class="group block">
+	<svelte:element
+		this={selecting ? 'label' : 'a'}
+		href={selecting ? undefined : `/items/${item.id}`}
+		class="group block {selecting ? 'cursor-pointer' : ''}"
+	>
+		{#if selecting}
+			<input
+				type="checkbox"
+				class="peer sr-only"
+				checked={selected}
+				onchange={ontoggle}
+				aria-label={item.title}
+			/>
+		{/if}
 		<div
-			class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-4xl"
+			class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-4xl {selected
+				? 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
+				: ''} {selecting
+				? 'group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-accent'
+				: ''}"
 		>
+			{#if selecting}
+				<span
+					class="absolute top-2 left-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 {selected
+						? 'border-accent bg-accent text-accent-fg'
+						: 'border-white bg-black/40 text-transparent'}"
+					aria-hidden="true"><Icon name="check" size={14} /></span
+				>
+			{/if}
 			{#if src && !broken}
 				<img
 					{src}
@@ -84,9 +116,24 @@
 		<p class="truncate text-xs text-muted">
 			{[statusLabel, extras || item.subtitle].filter(Boolean).join(' · ')}
 		</p>
-	</a>
+	</svelte:element>
 {:else}
-	<a href="/items/{item.id}" class="flex items-center gap-3 p-3 hover:bg-surface-2">
+	<svelte:element
+		this={selecting ? 'label' : 'a'}
+		href={selecting ? undefined : `/items/${item.id}`}
+		class="flex items-center gap-3 p-3 hover:bg-surface-2 {selecting ? 'cursor-pointer' : ''} {selected
+			? 'bg-accent-soft'
+			: ''}"
+	>
+		{#if selecting}
+			<input
+				type="checkbox"
+				class="h-5 w-5 shrink-0 accent-[var(--accent)]"
+				checked={selected}
+				onchange={ontoggle}
+				aria-label={item.title}
+			/>
+		{/if}
 		<div
 			class="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-xl"
 		>
@@ -114,5 +161,5 @@
 			</p>
 		</div>
 		<Rating value={item.rating} class="text-sm" />
-	</a>
+	</svelte:element>
 {/if}

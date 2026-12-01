@@ -28,13 +28,19 @@ import {
 	setPlexUsername,
 	setPlexVia
 } from '$lib/server/services/plex';
+import { todayIso } from '$lib/server/forms';
 import { listBackups } from '$lib/server/backup';
 import { APP_VERSION, cfg } from '$lib/server/config';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const isAdmin = locals.user!.isAdmin;
+	// Year in review card (phones): in January the year just finished, otherwise this year so far
+	const today = todayIso();
+	const thisYear = Number(today.slice(0, 4));
+	const finished = today.slice(5, 7) === '01';
 	return {
+		review: { year: finished ? thisYear - 1 : thisYear, finished },
 		integrations: integrationsView(isAdmin),
 		version: APP_VERSION,
 		backups: isAdmin ? listBackups().map((b) => ({ ...b, modified: b.modified.toISOString() })) : [],

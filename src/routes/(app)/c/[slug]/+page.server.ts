@@ -1,13 +1,20 @@
 import { isConcertList, listShows } from '$lib/server/services/concerts';
 import { getCategoryBySlug } from '$lib/server/services/categories';
-import { listItems, statusCounts, type ListFilters } from '$lib/server/services/items';
+import { listItems, statusCounts } from '$lib/server/services/items';
+import {
+	bulkDelete,
+	bulkStatus,
+	bulkTags,
+	bulkTargetIds,
+	filtersFromParams,
+	type BulkTarget
+} from '$lib/server/services/bulk';
 import { rawDb } from '$lib/server/db';
-import { parseRatingInput } from '$lib/ratings';
 import { ALBUM_KINDS } from '$lib/kinds';
 import { resolveListView } from '$lib/list-view';
-import type { PageServerLoad } from './$types';
-
-const SORTS = ['recent', 'logged', 'rating', 'title', 'added', 'plays'] as const;
+import { allows } from '$lib/server/services/access';
+import { fail } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const userId = locals.user!.id;
@@ -15,29 +22,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const sp = url.searchParams;
 
 	const filterable = itemFields.filter((f) => f.type === 'select' || f.type === 'multiselect');
-	const fieldKey = sp.get('field');
-	const fieldDef = filterable.find((f) => f.key === fieldKey);
-	// 'recent' (Recently updated) was folded into Recently logged; old links still work
-	const sortParam = sp.get('sort') === 'recent' ? 'logged' : sp.get('sort');
-	const sort = (SORTS as readonly string[]).includes(sortParam ?? '')
-		? (sortParam as ListFilters['sort'])
-		: 'logged';
-
-	const filters: ListFilters = {
-		status: sp.get('status'),
-		group: sp.get('group'),
-		tag: sp.get('tag'),
-		minRating: parseRatingInput(sp.get('min')),
-		favorite: sp.get('fav') === '1',
-		q: sp.get('q')?.trim() || null,
-		field:
-			fieldDef && sp.get('value')
-				? { key: fieldDef.key, value: sp.get('value')!, multi: fieldDef.type === 'multiselect' }
-				: null,
-		sort,
-		page: Number(sp.get('page') ?? 1) || 1,
-		pageSize: 60
-	};
+	const fieldDef = filterable.find((f) => f.key === sp.get('field'));
+	const filters = filtersFromParams(sp, itemFields);
+	const sort = filters.sort!;
 	// Concert lists have a "Shows" view: one row per concert the viewer logged, not one per artist
 	const concerts = isConcertList(userId, category.id);
 	const defaultView = resolveListView(null, category.defaultView, concerts);
@@ -81,6 +68,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	return {
 		category,
 		hasPlays,
+		canEdit: allows(category.access, 'edit'),
 		cardFields: itemFields.filter((f) => f.showOnCard),
 		filterable,
 		rows,
@@ -108,4 +96,48 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** The person's own default: a view other than this one has to be in the URL */
 		defaultView
 	};
+};
+
+/** Which items a bulk action is for: the ones ticked, or every one matching the page's filters */
+async function bulkTarget(request: Request, userId: number, slug: string) {
+	const form = await request.formData();
+	const { category, itemFields } = getCategoryBySlug(userId, slug);
+	const target: BulkTarget =
+		form.get('all') === '1'
+			? {
+					all: true,
+					filters: filtersFromParams(new URLSearchParams(String(form.get('query') ?? '')), itemFields)
+				}
+			: { ids: form.getAll('ids').map(Number) };
+	return { form, category, ids: bulkTargetIds(userId, category.id, target) };
+}
+
+const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
+
+export const actions: Actions = {
+	bulkStatus: async ({ request, locals, params }) => {
+		const userId = locals.user!.id;
+		const { form, category, ids } = await bulkTarget(request, userId, params.slug);
+		const r = bulkStatus(userId, category.id, ids, String(form.get('status') ?? ''));
+		if (r.unknown) return fail(400, { bulkError: 'Unknown status' });
+		return { bulk: `Updated ${items(r.count)}`, bulkDone: 'status' };
+	},
+
+	bulkTag: async ({ request, locals, params }) => {
+		const userId = locals.user!.id;
+		const { form, category, ids } = await bulkTarget(request, userId, params.slug);
+		const add = String(form.get('add') ?? '');
+		const remove = String(form.get('remove') ?? '');
+		if (!add.trim() && !remove.trim()) return fail(400, { bulkError: 'Pick a tag first' });
+		const r = bulkTags(userId, category.id, ids, { add, remove });
+		return { bulk: `Updated ${items(r.count)}`, bulkDone: 'tag' };
+	},
+
+	bulkDelete: async ({ request, locals, params }) => {
+		const userId = locals.user!.id;
+		const { category, ids } = await bulkTarget(request, userId, params.slug);
+		const r = await bulkDelete(userId, category.id, ids);
+		const skipped = r.skipped ? ` (${r.skipped} left: others have tracked them)` : '';
+		return { bulk: `Deleted ${items(r.count)}${skipped}`, bulkDone: 'delete' };
+	}
 };

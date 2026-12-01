@@ -62,6 +62,30 @@
 <div class="mx-auto max-w-3xl space-y-6">
 	<h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
 
+	<!-- Phones only: the desktop sidebar has both links -->
+	<div class="grid grid-cols-2 gap-3 md:hidden">
+		<a href="/calendar" class="card flex items-center gap-3 border-accent/30 p-3">
+			<span class="bg-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-accent"
+				><Icon name="calendar" size={18} /></span
+			>
+			<span class="min-w-0">
+				<span class="block text-sm font-medium">Calendar</span>
+				<span class="block text-xs text-muted">Upcoming releases</span>
+			</span>
+		</a>
+		<a href="/year/{data.review.year}" class="card flex items-center gap-3 border-accent/30 p-3">
+			<span class="bg-accent-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-accent"
+				><Icon name="sparkles" size={18} /></span
+			>
+			<span class="min-w-0">
+				<span class="block text-sm font-medium">Year in review</span>
+				<span class="block text-xs text-muted"
+					>{data.review.year + (data.review.finished ? ' in review' : ' so far')}</span
+				>
+			</span>
+		</a>
+	</div>
+
 	<section class="card space-y-4 p-4 sm:p-5">
 		<h2 class="font-semibold">Profile</h2>
 		<p class="text-sm text-muted">

@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import ItemCard from '$lib/components/ItemCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Rating from '$lib/components/Rating.svelte';
@@ -52,11 +55,116 @@
 		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
+	// --- Bulk edit (Grid and List views) ---
+	let selecting = $state(false);
+	let picked = $state<number[]>([]);
+	/** "Select all": every item matching the filters, on every page (the server re-runs the query) */
+	let everything = $state(false);
+	let tagMenu = $state(false);
+	let busy = $state(false);
+	let message = $state<string | null>(null);
+	let problem = $state<string | null>(null);
+	let messageTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const count = $derived(everything ? data.total : picked.length);
+	const countLabel = $derived(everything ? `All ${data.total} selected` : `${picked.length} selected`);
+	const isPicked = (id: number) => everything || picked.includes(id);
+	/** The page's filters (no page number or view), so the server can find the same items */
+	const filterQuery = $derived.by(() => {
+		const sp = new URLSearchParams(page.url.searchParams);
+		sp.delete('page');
+		sp.delete('view');
+		return sp.toString();
+	});
+
+	function clearSelection() {
+		picked = [];
+		everything = false;
+		tagMenu = false;
+	}
+	function stopSelecting() {
+		selecting = false;
+		clearSelection();
+		message = problem = null;
+	}
+	function toggle(id: number) {
+		if (everything) {
+			// Picking one by hand leaves "all": keep this page's items, minus the one let go
+			picked = data.rows.map((r) => r.id).filter((n) => n !== id);
+			everything = false;
+		} else {
+			picked = picked.includes(id) ? picked.filter((n) => n !== id) : [...picked, id];
+		}
+	}
+	function selectAll() {
+		selecting = true;
+		everything = true;
+		picked = data.rows.map((r) => r.id);
+	}
+
+	// A new page, filter or view (or another list) is a new selection
+	$effect(() => {
+		void page.url.pathname;
+		void page.url.search;
+		clearSelection();
+		message = problem = null;
+		if (data.view === 'shows') selecting = false;
+	});
+
+	function onKey(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || !selecting) return;
+		if (tagMenu) tagMenu = false;
+		else stopSelecting();
+	}
+
+	const bulkRun =
+		(opts: { confirm?: () => string } = {}): SubmitFunction =>
+		({ cancel }) => {
+			if (busy || (opts.confirm && !confirm(opts.confirm()))) {
+				cancel();
+				return;
+			}
+			busy = true;
+			problem = message = null;
+			return async ({ result }) => {
+				try {
+					if (result.type === 'success') {
+						const d = (result.data ?? {}) as { bulk?: string; bulkDone?: string };
+						message = d.bulk ?? 'Done';
+						clearTimeout(messageTimer);
+						messageTimer = setTimeout(() => (message = null), 5000);
+						clearSelection();
+						// After a delete the work is done; after status or tag the person may carry on
+						if (d.bulkDone === 'delete') selecting = false;
+						await invalidateAll();
+					} else if (result.type === 'failure') {
+						problem = (result.data?.bulkError as string | undefined) ?? 'That didn’t work. Try again.';
+					} else if (result.type === 'redirect') {
+						await goto(result.location);
+					} else {
+						problem = result.error?.message ?? 'That didn’t work. Try again.';
+					}
+				} finally {
+					busy = false;
+				}
+			};
+		};
+
 	const totalPages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
 	const activeFilters = $derived([f.tag, f.min, f.fav ? '1' : '', f.q, f.value].filter(Boolean).length);
 </script>
 
 <svelte:head><title>{c.name} · The Whatever Tracker</title></svelte:head>
+<svelte:window onkeydown={onKey} />
+
+{#snippet target()}
+	{#if everything}
+		<input type="hidden" name="all" value="1" />
+		<input type="hidden" name="query" value={filterQuery} />
+	{:else}
+		{#each picked as id (id)}<input type="hidden" name="ids" value={id} />{/each}
+	{/if}
+{/snippet}
 
 <div class="mb-4 flex items-center gap-3">
 	<span
@@ -152,7 +260,25 @@
 			</select>
 		</form>
 	{/if}
-	<div class="ml-auto flex rounded-lg border border-border">
+	{#if data.view !== 'shows' && data.rows.length}
+		<div class="ml-auto flex items-center gap-2">
+			{#if selecting && !everything && data.total > picked.length}
+				<button class="btn btn-ghost btn-sm" onclick={selectAll}>Select all {data.total}</button>
+			{/if}
+			<button
+				class="btn btn-sm"
+				class:btn-primary={selecting}
+				aria-pressed={selecting}
+				onclick={() => (selecting ? stopSelecting() : (selecting = true))}
+			>
+				<Icon name="check" size={14} />{selecting ? 'Done' : 'Select'}
+			</button>
+		</div>
+	{/if}
+	<div
+		class="flex rounded-lg border border-border"
+		class:ml-auto={data.view === 'shows' || !data.rows.length}
+	>
 		<a
 			href={viewHref('grid')}
 			class="btn btn-ghost btn-sm rounded-r-none"
@@ -315,13 +441,30 @@
 {:else if data.view === 'grid'}
 	<div class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
 		{#each data.rows as item (item.id)}
-			<ItemCard {item} statuses={c.statuses} cardFields={data.cardFields} icon={c.icon} />
+			<ItemCard
+				{item}
+				statuses={c.statuses}
+				cardFields={data.cardFields}
+				icon={c.icon}
+				{selecting}
+				selected={isPicked(item.id)}
+				ontoggle={() => toggle(item.id)}
+			/>
 		{/each}
 	</div>
 {:else}
 	<div class="card divide-y divide-border overflow-hidden">
 		{#each data.rows as item (item.id)}
-			<ItemCard {item} statuses={c.statuses} cardFields={data.cardFields} icon={c.icon} view="list" />
+			<ItemCard
+				{item}
+				statuses={c.statuses}
+				cardFields={data.cardFields}
+				icon={c.icon}
+				view="list"
+				{selecting}
+				selected={isPicked(item.id)}
+				ontoggle={() => toggle(item.id)}
+			/>
 		{/each}
 	</div>
 {/if}
@@ -336,4 +479,106 @@
 			<a class="btn btn-sm" href={withParams({ page: String(data.page + 1) })}>Next</a>
 		{/if}
 	</nav>
+{/if}
+
+{#if selecting || message || problem}
+	{#if selecting}<div class="h-20" aria-hidden="true"></div>{/if}
+	{#if count > 0 || message || problem}
+		<!-- Phones: above the bottom tab bar (and the now-watching bar); desktop: floating over the content -->
+		<div
+			class="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+1px+env(safe-area-inset-bottom)+var(--watch-bar,0px))] z-30 px-2 md:bottom-4 md:left-64 md:px-8"
+		>
+			<div
+				class="pointer-events-auto relative mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2 shadow-lg"
+			>
+				{#if count > 0}
+					<span class="px-2 text-sm font-medium tabular-nums">{countLabel}</span>
+					{#if !everything && data.total > picked.length}
+						<button class="btn btn-ghost btn-sm" onclick={selectAll}>Select all {data.total}</button>
+					{/if}
+					<button class="btn btn-ghost btn-sm" onclick={clearSelection}>Clear</button>
+					<div class="ml-auto flex flex-wrap items-center gap-2">
+						<form method="POST" action="?/bulkStatus" use:enhance={bulkRun()} class="contents">
+							{@render target()}
+							<select
+								name="status"
+								class="input min-h-8 w-auto rounded-lg py-0 text-xs"
+								aria-label="Set status for the selected items"
+								disabled={busy}
+								onchange={(e) => {
+									const el = e.currentTarget;
+									if (el.value) el.form?.requestSubmit();
+									el.value = '';
+								}}
+							>
+								<option value="">Status…</option>
+								{#each c.statuses as st (st.key)}<option value={st.key}>{st.label}</option>{/each}
+							</select>
+						</form>
+						{#if data.canEdit}
+							<button
+								class="btn btn-sm"
+								aria-expanded={tagMenu}
+								aria-haspopup="true"
+								onclick={() => (tagMenu = !tagMenu)}>Tag</button
+							>
+							<form
+								method="POST"
+								action="?/bulkDelete"
+								class="contents"
+								use:enhance={bulkRun({
+									confirm: () =>
+										`Delete ${count + (count === 1 ? ' item' : ' items')}? Their logs and photos go too. This can't be undone.`
+								})}
+							>
+								{@render target()}
+								<button class="btn btn-danger btn-sm" disabled={busy}
+									><Icon name="trash" size={14} />Delete</button
+								>
+							</form>
+						{/if}
+					</div>
+					{#if tagMenu && data.canEdit}
+						<div
+							class="absolute right-0 bottom-full mb-2 w-72 max-w-full space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-lg"
+						>
+							<form method="POST" action="?/bulkTag" use:enhance={bulkRun()} class="flex gap-2">
+								{@render target()}
+								<input
+									class="input min-h-8 py-0 text-sm"
+									name="add"
+									list="bulk-tags"
+									placeholder="Add a tag"
+									aria-label="Tag to add"
+									maxlength="40"
+									autocomplete="off"
+								/>
+								<datalist id="bulk-tags">
+									{#each data.tags as t (t)}<option value={t}></option>{/each}
+								</datalist>
+								<button class="btn btn-primary btn-sm" disabled={busy}>Add</button>
+							</form>
+							{#if data.tags.length}
+								<form method="POST" action="?/bulkTag" use:enhance={bulkRun()}>
+									{@render target()}
+									<p class="mb-1 text-xs text-muted">Remove a tag from them</p>
+									<div class="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+										{#each data.tags as t (t)}
+											<button class="chip" name="remove" value={t} disabled={busy}>{t} ×</button>
+										{/each}
+									</div>
+								</form>
+							{/if}
+						</div>
+					{/if}
+				{/if}
+				{#if message}
+					<p class="px-2 text-sm font-medium text-accent" role="status">{message}</p>
+				{/if}
+				{#if problem}
+					<p class="px-2 text-sm text-danger" role="alert">{problem}</p>
+				{/if}
+			</div>
+		</div>
+	{/if}
 {/if}
