@@ -26,6 +26,20 @@
 		refresh();
 	}
 
+	// After a successful save the form is reset (use:enhance does that): the chosen files are gone,
+	// so the previews and the link box go too, or it looks as if nothing was uploaded
+	$effect(() => {
+		const form = galleryInput?.form;
+		if (!form) return;
+		const onReset = () =>
+			setTimeout(() => {
+				refresh();
+				showUrl = !!defaultUrl;
+			});
+		form.addEventListener('reset', onReset);
+		return () => form.removeEventListener('reset', onReset);
+	});
+
 	onDestroy(() => previews.forEach((p) => URL.revokeObjectURL(p.url)));
 </script>
 
