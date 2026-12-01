@@ -30,8 +30,10 @@ services:
       # imported last.fm play lands on. Set TZ to yours (for example America/Chicago); without it the server
       # runs on UTC, which can push an evening's logs onto tomorrow.
       TZ: ${TZ:-UTC}
+      # How many nightly database snapshots to keep (minimum 1)
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
       # Metadata sources (optional). You can instead enter keys in the app under
-      # Me → Integrations; keys saved there take priority over these.
+      # Me → Online lookups; keys saved there take priority over these.
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
       IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}

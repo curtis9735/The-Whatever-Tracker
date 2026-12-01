@@ -1,11 +1,11 @@
 {
 	"name": "whatever-tracker",
-	"version": "0.17.4",
+	"version": "0.17.5",
 	"description": "Self-hosted tracker for anything: movies, games, concerts, whiskey, cheese, cats...",
 	"private": true,
 	"type": "module",
 	"engines": {
-		"node": ">=22"
+		"node": ">=24"
 	},
 	"scripts": {
 		"dev": "vite dev",
