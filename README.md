@@ -65,7 +65,7 @@ Open `https://tracker.yourdomain.com`. The app sends you to **/setup**. Enter th
 
 ## Updating
 
-GitHub builds a new `latest` image every time you push to `main`. To install it, go to Portainer → **Stacks → whatever-tracker → Editor**, tick **Re-pull image**, and click **Update the stack**. Database changes are applied automatically on startup. To pin a version instead, tag a release (`git tag v0.2.0 && git push --tags`) and set `TAG=0.2.0`.
+GitHub builds a new `latest` image every time you push to `main`. To install it, go to Portainer → **Stacks → whatever-tracker → Editor**, tick **Re-pull image**, and click **Update the stack**. Database changes are applied automatically on startup. Each new version also gets a [release](../../releases) with notes on what changed, and an image tagged with its version number. To stay on a version, set the `TAG` variable in the stack to it (for example `TAG=0.17.6`) instead of `latest`.
 
 ## Backups
 
