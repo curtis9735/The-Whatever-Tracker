@@ -61,7 +61,9 @@
 	// svelte-ignore state_referenced_locally
 	let showInCalendar = $state(data.category.showInCalendar);
 	// svelte-ignore state_referenced_locally
-	let defaultView = $state<ListView>(usableView(data.category.defaultView, data.concerts));
+	let defaultView = $state<ListView>(
+		usableView(data.category.defaultView, data.concerts, data.category.sharedWith > 0)
+	);
 	// Who the list is shared with: person id → none, view or edit
 	const rolesFrom = (people: typeof data.people) =>
 		Object.fromEntries(people.map((p) => [p.id, p.role as string]));
@@ -77,7 +79,7 @@
 		color = data.category.color;
 		showUpNext = data.category.showUpNext;
 		showInCalendar = data.category.showInCalendar;
-		defaultView = usableView(data.category.defaultView, data.concerts);
+		defaultView = usableView(data.category.defaultView, data.concerts, data.category.sharedWith > 0);
 		shareRoles = rolesFrom(data.people);
 	});
 
@@ -821,7 +823,8 @@
 	{@const views = [
 		{ value: 'grid', label: 'Grid', icon: 'grid' },
 		{ value: 'list', label: 'List', icon: 'list' },
-		...(data.concerts ? [{ value: 'shows', label: 'Shows', icon: 'ticket' }] : [])
+		...(data.concerts ? [{ value: 'shows', label: 'Shows', icon: 'ticket' }] : []),
+		...(data.category.sharedWith > 0 ? [{ value: 'compare', label: 'Compare', icon: 'users' }] : [])
 	] as const}
 	<fieldset class="space-y-2 border-t border-border pt-4">
 		<legend class="sr-only">Default view</legend>

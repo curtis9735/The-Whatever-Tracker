@@ -21,6 +21,7 @@ const { searchLocal } = await import('./search/local');
 const yam = await import('./import/yamtrack');
 const { listContext } = await import('./import/sheet');
 const { cleanDefaultView } = await import('./services/concerts');
+const { compareView } = await import('./services/compare');
 
 const {
 	createCategoryFromTemplate,
@@ -1083,5 +1084,61 @@ describe('editing a shared item', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe('compare view', () => {
+	const view = (userId: number, h: ReturnType<typeof household>, params = {}) =>
+		compareView(userId, h.whiskey.id, h.statuses, params);
+
+	it("lines up everyone's rating and status, the viewer first, the owner next", () => {
+		const h = household();
+		items.updateItem(h.owner.id, h.item.id, { status: 'tasted', rating: 90 });
+		items.updateItem(h.viewer.id, h.item.id, { status: 'open', rating: 50, notes: 'Too smoky for me' });
+		const second = items.createItem(h.owner.id, {
+			categoryId: h.whiskey.id,
+			title: 'Ardbeg 10',
+			status: 'wishlist'
+		});
+
+		const c = view(h.viewer.id, h)!;
+		expect(c.people.map((p) => [p.name, p.you])).toEqual([
+			['Vic', true],
+			['Daniel', false],
+			['Erin', false]
+		]);
+		const lagavulin = c.items.find((i) => i.id === h.item.id)!;
+		expect(lagavulin.entries).toEqual([
+			{ status: 'open', rating: 50 },
+			{ status: 'tasted', rating: 90 },
+			{ status: null, rating: null }
+		]);
+		expect(c.items.find((i) => i.id === second.id)!.entries[2]).toEqual({ status: null, rating: null });
+		// Ratings and statuses only: nobody's notes leave the server
+		expect(JSON.stringify(c)).not.toContain('smoky for me');
+		expect(c.summary.pairs[0]).toMatchObject({ shared: 1, agree: 0 });
+		expect(view(h.owner.id, h, { show: 'disagree' })!.items.map((i) => i.id)).toEqual([h.item.id]);
+	});
+
+	it('respects the search and tag filters', () => {
+		const h = household();
+		items.createItem(h.owner.id, { categoryId: h.whiskey.id, title: 'Ardbeg 10' });
+		expect(view(h.owner.id, h, { q: 'Ardbeg' })!.items.map((i) => i.title)).toEqual(['Ardbeg 10']);
+		expect(view(h.owner.id, h, { tag: 'peated' })!.items.map((i) => i.title)).toEqual(['Lagavulin 16']);
+	});
+
+	it('gives nothing to someone without access, or on a list nobody shares', () => {
+		const h = household();
+		expect(view(h.outsider.id, h)).toBeNull();
+		const solo = createCategoryFromTemplate(h.owner.id, 'whiskey');
+		expect(compareView(h.owner.id, solo.id, solo.statuses, {})).toBeNull();
+	});
+
+	it('the Compare default view only exists on a shared list', () => {
+		const h = household();
+		const solo = createCategoryFromTemplate(h.owner.id, 'whiskey');
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'compare')).toBe('compare');
+		expect(cleanDefaultView(h.viewer.id, h.whiskey.id, 'compare')).toBe('compare');
+		expect(cleanDefaultView(h.owner.id, solo.id, 'compare')).toBeUndefined();
 	});
 });

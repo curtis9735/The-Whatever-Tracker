@@ -6,6 +6,8 @@
 	import ItemCard from '$lib/components/ItemCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Rating from '$lib/components/Rating.svelte';
+	import CompareView from '$lib/components/CompareView.svelte';
+	import type { ListView } from '$lib/list-view';
 	import { categoryColor } from '$lib/kinds';
 
 	let { data } = $props();
@@ -35,7 +37,7 @@
 	}
 
 	/** The switcher: the person's own default view needs no param, any other one does */
-	function viewHref(v: 'grid' | 'list' | 'shows') {
+	function viewHref(v: ListView) {
 		return withParams({ view: v === data.defaultView ? null : v, page: String(data.page) });
 	}
 
@@ -218,28 +220,30 @@
 	{/if}
 </div>
 
-<!-- Status chips -->
-<div class="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-	<a href={withParams({ status: null, group: null })} class="chip" class:chip-active={!f.status && !f.group}
-		>All</a
-	>
-	{#each c.statuses as s (s.key)}
-		<a
-			href={withParams({ status: f.status === s.key ? null : s.key, group: null })}
-			class="chip"
-			class:chip-active={f.status === s.key}
+<!-- Status chips (the Compare view has its own chips) -->
+{#if data.view !== 'compare'}
+	<div class="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+		<a href={withParams({ status: null, group: null })} class="chip" class:chip-active={!f.status && !f.group}
+			>All</a
 		>
-			{s.label}
-			<span class="text-muted tabular-nums">{data.statusCounts[s.key] ?? 0}</span>
-		</a>
-	{/each}
-</div>
+		{#each c.statuses as s (s.key)}
+			<a
+				href={withParams({ status: f.status === s.key ? null : s.key, group: null })}
+				class="chip"
+				class:chip-active={f.status === s.key}
+			>
+				{s.label}
+				<span class="text-muted tabular-nums">{data.statusCounts[s.key] ?? 0}</span>
+			</a>
+		{/each}
+	</div>
+{/if}
 
 <div class="mb-4 flex flex-wrap items-center gap-2">
 	<button class="btn btn-sm" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
 		<Icon name="filter" size={14} /> Filters{activeFilters ? ` (${activeFilters})` : ''}
 	</button>
-	{#if data.view !== 'shows'}
+	{#if data.view !== 'shows' && data.view !== 'compare'}
 		<form method="GET" class="contents" data-sveltekit-keepfocus data-sveltekit-replacestate>
 			{#each [...page.url.searchParams].filter(([k]) => !['sort', 'page'].includes(k)) as [k, v] (k)}
 				<input type="hidden" name={k} value={v} />
@@ -295,9 +299,19 @@
 			<a
 				href={viewHref('shows')}
 				class="btn btn-ghost btn-sm rounded-l-none"
+				class:rounded-r-none={data.shared}
 				class:text-accent={data.view === 'shows'}
 				aria-label="Shows view"
 				title="Shows"><Icon name="ticket" size={16} /></a
+			>
+		{/if}
+		{#if data.shared}
+			<a
+				href={viewHref('compare')}
+				class="btn btn-ghost btn-sm rounded-l-none"
+				class:text-accent={data.view === 'compare'}
+				aria-label="Compare view"
+				title="Compare ratings"><Icon name="users" size={16} /></a
 			>
 		{/if}
 	</div>
@@ -311,7 +325,13 @@
 	>
 		{#if f.status}<input type="hidden" name="status" value={f.status} />{/if}
 		{#if data.view !== data.defaultView}<input type="hidden" name="view" value={data.view} />{/if}
-		<input type="hidden" name="sort" value={f.sort} />
+		{#if data.compare}
+			<!-- Compare keeps its own chip and sort across a filter -->
+			{#if data.compare.filter !== 'all'}<input type="hidden" name="show" value={data.compare.filter} />{/if}
+			<input type="hidden" name="sort" value={data.compare.sort} />
+		{:else}
+			<input type="hidden" name="sort" value={f.sort} />
+		{/if}
 		<div>
 			<label class="label" for="flt-q">Title contains</label>
 			<input class="input" id="flt-q" name="q" value={f.q} />
@@ -417,6 +437,18 @@
 			</section>
 		{/each}
 	</div>
+{:else if data.view === 'compare' && data.compare}
+	<CompareView
+		people={data.compare.people}
+		items={data.compare.items}
+		filter={data.compare.filter}
+		sort={data.compare.sort}
+		counts={data.compare.counts}
+		summary={data.compare.summary}
+		statuses={c.statuses}
+		hrefFor={withParams}
+		filtered={!!(f.q || f.tag)}
+	/>
 {:else if data.rows.length === 0}
 	<div class="card p-8 text-center">
 		<p class="mb-1 text-3xl" aria-hidden="true">{c.icon}</p>
