@@ -290,6 +290,11 @@ export interface StartOptions {
 	 * played, so the check-in ends when the rest has played
 	 */
 	length?: { durationMs?: number | null; elapsedMs?: number };
+	/**
+	 * For a show: check in to the show itself with no episode (a special or recording the player has no
+	 * episode number for). It finishes as a log on the show, as logging a one-off special by hand does.
+	 */
+	wholeShow?: boolean;
 }
 
 /**
@@ -301,14 +306,14 @@ export async function startWatching(
 	userId: number,
 	itemId: number,
 	pick: { season: number; episode: number } | null,
-	{ replace, source, length }: StartOptions = {},
+	{ replace, source, length, wholeShow }: StartOptions = {},
 	now = Date.now()
 ): Promise<LiveCheckin> {
 	const item = getItem(userId, itemId);
 	const kind = watchKindOf(item);
 	if (!kind) throw new WatchError('Only movies and shows linked to TMDB can be checked in to.');
 	if (kind === 'movie') pick = null;
-	else if (!pick || !validEpisode(pick.season, pick.episode))
+	else if (pick ? !validEpisode(pick.season, pick.episode) : !wholeShow)
 		throw new WatchError('Pick a season and episode.');
 
 	// One whose time is up is marked watched first, so it doesn't count as running
@@ -321,14 +326,16 @@ export async function startWatching(
 
 	const given = length?.durationMs && length.durationMs > 0 ? length.durationMs : null;
 	const info =
-		kind === 'episode'
-			? await episodeInfo(item.providerId!, pick!.season, pick!.episode)
-			: {
-					title: null,
-					runtime: given
-						? null
-						: await movieRuntime(item.providerId!, (item.metadata?.facts as MetadataFact[]) ?? undefined)
-				};
+		kind === 'episode' && pick
+			? await episodeInfo(item.providerId!, pick.season, pick.episode)
+			: kind === 'episode'
+				? { title: null, runtime: given ? null : await showRuntime(item.providerId!) }
+				: {
+						title: null,
+						runtime: given
+							? null
+							: await movieRuntime(item.providerId!, (item.metadata?.facts as MetadataFact[]) ?? undefined)
+					};
 	const minutes = info.runtime ?? (kind === 'movie' ? DEFAULT_MOVIE_MINUTES : DEFAULT_EPISODE_MINUTES);
 	const durationMs = given ?? minutes * 60_000;
 	// Already played: the check-in is further along (never less than half a minute left)

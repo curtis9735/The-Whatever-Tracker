@@ -41,7 +41,9 @@ beforeEach(() => {
 			}
 			if (path === '/search/tv') {
 				const q = url.searchParams.get('query');
-				return json({ results: q === 'Fallback Show' ? [{ id: 4010 }] : [] });
+				return json({
+					results: q === 'Fallback Show' ? [{ id: 4010 }] : q === 'Parade Show' ? [{ id: 4020 }] : []
+				});
 			}
 			if (path === '/search/movie') {
 				const q = url.searchParams.get('query');
@@ -57,6 +59,46 @@ beforeEach(() => {
 				});
 			}
 			const tv = path.match(/^\/tv\/(\d+)(?:\/season\/(\d+))?$/);
+			if (tv && tv[1] === '4020') {
+				if (tv[2] === undefined)
+					return json({
+						id: 4020,
+						name: 'Show 4020',
+						status: 'Returning Series',
+						first_air_date: '2020-01-01',
+						last_episode_to_air: {
+							season_number: 2026,
+							episode_number: 13,
+							air_date: '2026-11-29',
+							runtime: 60
+						},
+						seasons: [
+							{ season_number: 0, episode_count: 1, air_date: '2026-12-05' },
+							{ season_number: 2025, episode_count: 5, air_date: '2025-01-01' },
+							{ season_number: 2026, episode_count: 3, air_date: '2026-01-01' }
+						]
+					});
+				const sn = Number(tv[2]);
+				const eps: Record<number, [number, string][]> = {
+					0: [[1, '2026-12-05']],
+					2025: [[1, '2025-03-03']],
+					2026: [
+						[11, '2026-11-27'],
+						[12, '2026-11-28'],
+						[13, '2026-11-29']
+					]
+				};
+				return json({
+					season_number: sn,
+					episodes: (eps[sn] ?? []).map(([n, d]) => ({
+						episode_number: n,
+						season_number: sn,
+						air_date: d,
+						name: 'Episode ' + n,
+						runtime: 60
+					}))
+				});
+			}
 			if (tv && tv[2] === undefined) {
 				return json({
 					id: Number(tv[1]),
@@ -136,6 +178,7 @@ interface Opts {
 	guids?: string[];
 	title?: string;
 	year?: number;
+	airDate?: string;
 }
 const movieEvent = (event: string, tmdb: number | null, o: Opts = {}) => ({
 	event,
@@ -175,6 +218,18 @@ const episodeEvent = (event: string, season: number, episode: number, o: Opts = 
 		Guid: (o.guids ?? []).map((id) => ({ id }))
 	}
 });
+
+/** A Plex episode event with no season and episode number (a special, a recording) */
+const unnumberedEvent = (event: string, o: Opts = {}) => {
+	const e = episodeEvent(event, 1, 1, o);
+	const m = e.Metadata as Record<string, unknown>;
+	delete m.parentIndex;
+	delete m.index;
+	m.title = 'The Parade';
+	m.ratingKey = 'parade-ep';
+	if (o.airDate) m.originallyAvailableAt = o.airDate;
+	return e;
+};
 
 /** Sends an event to a webhook address and waits until it has been handled */
 async function send(token: string, payload: unknown, now = EVENING) {
@@ -561,6 +616,85 @@ describe('episodes', () => {
 		await send(a.token, ev('media.play', 2), EVENING + 2 * MIN);
 		expect(live(a.user.id)).toMatchObject({ season: 2, episode: 2, pausedAt: null });
 		expect(rowOf(a.user.id)).toMatchObject({ outcome: null, episode: 2 });
+	});
+});
+
+describe('episodes Plex sends without a season and episode number', () => {
+	const parade = (o: Opts = {}) => ({ title: 'Parade Show', key: 'parade-show', ...o });
+	const count = (id: number) =>
+		(rawDb().prepare('SELECT COUNT(*) AS n FROM checkins WHERE user_id = ?').get(id) as { n: number }).n;
+
+	it('finds the episode that aired on the date Plex gives, and finishes it like a numbered one', async () => {
+		const a = account();
+		const show = a.show(4020);
+		await send(a.token, unnumberedEvent('media.play', parade({ airDate: '2026-11-28' })), EVENING);
+		expect(live(a.user.id)).toMatchObject({ itemId: show.id, season: 2026, episode: 12 });
+		expect(lastResult(a.user.id)).toBe('Checked in: S2026 E12 (matched by air date)');
+		await send(
+			a.token,
+			unnumberedEvent('media.scrobble', parade({ airDate: '2026-11-28' })),
+			EVENING + 50 * MIN
+		);
+		const plays = rawDb()
+			.prepare('SELECT season, episode FROM episode_watches WHERE item_id = ? AND user_id = ?')
+			.all(show.id, a.user.id);
+		expect(plays).toEqual([{ season: 2026, episode: 12 }]);
+		expect(lastResult(a.user.id)).toBe('Marked watched: S2026 E12 (matched by air date)');
+	});
+
+	it('finds a special in season 0 by its air date', async () => {
+		const a = account();
+		a.show(4020);
+		await send(a.token, unnumberedEvent('media.play', parade({ airDate: '2026-12-05' })), EVENING);
+		expect(live(a.user.id)).toMatchObject({ season: 0, episode: 1 });
+	});
+
+	it('checks in to the show itself when no episode aired on that date', async () => {
+		const a = account();
+		const show = a.show(4020);
+		await send(a.token, unnumberedEvent('media.play', parade({ airDate: '2026-06-06' })), EVENING);
+		expect(live(a.user.id)).toMatchObject({ itemId: show.id, season: null, episode: null });
+		expect(lastResult(a.user.id)).toBe('Checked in to the show (Plex sent no episode number)');
+	});
+
+	it('checks in to the show itself when Plex sends no air date', async () => {
+		const a = account();
+		const show = a.show(4020);
+		await send(a.token, unnumberedEvent('media.play', parade()), EVENING);
+		expect(live(a.user.id)).toMatchObject({ itemId: show.id, season: null, episode: null });
+		expect(lastResult(a.user.id)).toBe('Checked in to the show (Plex sent no episode number)');
+	});
+
+	it('does not duplicate the check-in on pause and resume, and stop cancels it', async () => {
+		const a = account();
+		const show = a.show(4020);
+		await send(a.token, unnumberedEvent('media.play', parade()), EVENING);
+		await send(a.token, unnumberedEvent('media.pause', parade()), EVENING + MIN);
+		expect(live(a.user.id)?.pausedAt).toBe(EVENING + MIN);
+		await send(a.token, unnumberedEvent('media.resume', parade()), EVENING + 2 * MIN);
+		expect(live(a.user.id)).toMatchObject({ pausedAt: null });
+		expect(lastResult(a.user.id)).toBe('Resumed (Plex sent no episode number)');
+		expect(count(a.user.id)).toBe(1);
+		await send(a.token, unnumberedEvent('media.stop', parade()), EVENING + 3 * MIN);
+		expect(live(a.user.id)).toBeNull();
+		expect(rowOf(a.user.id)).toMatchObject({ outcome: 'cancelled' });
+		expect(logsOf(a.user.id, show.id)).toHaveLength(0);
+	});
+
+	it('finishes it into exactly one log on scrobble, and ignores a repeat', async () => {
+		const a = account();
+		const show = a.show(4020);
+		await send(a.token, unnumberedEvent('media.play', parade()), EVENING);
+		await send(a.token, unnumberedEvent('media.pause', parade()), EVENING + MIN);
+		await send(a.token, unnumberedEvent('media.resume', parade()), EVENING + 2 * MIN);
+		await send(a.token, unnumberedEvent('media.scrobble', parade()), EVENING + 50 * MIN);
+		expect(live(a.user.id)).toBeNull();
+		expect(logsOf(a.user.id, show.id)).toHaveLength(1);
+		expect(count(a.user.id)).toBe(1);
+		expect(lastResult(a.user.id)).toBe('Marked watched (Plex sent no episode number)');
+		await send(a.token, unnumberedEvent('media.scrobble', parade()), EVENING + 51 * MIN);
+		expect(logsOf(a.user.id, show.id)).toHaveLength(1);
+		expect(lastResult(a.user.id)).toBe('Already marked watched (Plex sent no episode number)');
 	});
 });
 

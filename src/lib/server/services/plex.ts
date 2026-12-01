@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { rawDb } from '../db';
 import { keys } from '../settings';
-import { tmdbFind, tmdbSearchTitle } from '../providers/tmdb';
+import { tmdbFind, tmdbSearchTitle, tmdbSeason, tmdbTvShow } from '../providers/tmdb';
 import { cached } from '../providers/util';
 import { createCategoryFromTemplate, listCategories } from './categories';
 import { addFromProvider, findExisting } from './provider-items';
@@ -190,6 +190,8 @@ interface PlexEventData {
 	showRatingKey: string | null;
 	season: number | null;
 	episode: number | null;
+	/** YYYY-MM-DD, when Plex says when the episode aired (date-based shows, specials, recordings) */
+	airDate: string | null;
 	/** ms */
 	viewOffset: number | null;
 	duration: number | null;
@@ -220,6 +222,13 @@ export function normalizePlexPayload(raw: unknown): PlexEventData | null {
 	const duration = num(m.duration);
 	const offset = num(m.viewOffset);
 	const year = num(m.year);
+	const aired = /^\d{4}-\d{2}-\d{2}/.exec(str(m.originallyAvailableAt))?.[0];
+	const airDate =
+		aired &&
+		!Number.isNaN(Date.parse(`${aired}T00:00:00Z`)) &&
+		new Date(`${aired}T00:00:00Z`).toISOString().startsWith(aired)
+			? aired
+			: null;
 	return {
 		event,
 		accountTitle: str(obj(p.Account).title),
@@ -232,6 +241,7 @@ export function normalizePlexPayload(raw: unknown): PlexEventData | null {
 		showRatingKey: str(m.grandparentRatingKey) || null,
 		season: num(m.parentIndex),
 		episode: num(m.index),
+		airDate,
 		viewOffset: offset !== null && offset >= 0 ? offset : null,
 		duration: duration !== null && duration > 0 ? duration : null,
 		tmdb: guids.tmdb ?? null,
@@ -426,13 +436,52 @@ const messageOf = (e: unknown) => {
 
 // --- Doing it -------------------------------------------------------------------------------------
 
+/** At most this many seasons are fetched to look for an air date */
+const MAX_DATE_SEASONS = 4;
+
+/**
+ * The one episode of the show that aired on `date` (YYYY-MM-DD): looked for in the seasons that started
+ * that year or the year before (a season can run past New Year) and in "Specials" (season 0), through
+ * TMDB's saved show and season lists. null when none or several aired that day, or TMDB can't say.
+ */
+async function episodeOnDate(
+	tmdbId: string,
+	date: string
+): Promise<{ season: number; episode: number } | null> {
+	try {
+		const year = Number(date.slice(0, 4));
+		const show = await tmdbTvShow(tmdbId);
+		const seasons = (show.seasons ?? [])
+			.filter((s) => {
+				if (s.season_number === 0) return true;
+				const y = Number((s.air_date ?? '').slice(0, 4));
+				return y === year || y === year - 1;
+			})
+			.slice(0, MAX_DATE_SEASONS);
+		const found: { season: number; episode: number }[] = [];
+		for (const s of seasons) {
+			for (const e of (await tmdbSeason(tmdbId, s.season_number)).episodes ?? []) {
+				const season = e.season_number ?? s.season_number;
+				if (
+					e.air_date === date &&
+					typeof e.episode_number === 'number' &&
+					validEpisode(season, e.episode_number)
+				)
+					found.push({ season, episode: e.episode_number });
+			}
+		}
+		return found.length === 1 ? found[0] : null;
+	} catch {
+		return null;
+	}
+}
+
 async function handleEvent(userId: number, d: PlexEventData, now: number): Promise<string> {
 	if (d.type !== 'movie' && d.type !== 'episode') return 'Ignored: not a movie or episode';
-	const pick =
+	let pick: { season: number; episode: number } | null =
 		d.type === 'episode' && d.season !== null && d.episode !== null && validEpisode(d.season, d.episode)
 			? { season: d.season, episode: d.episode }
 			: null;
-	if (d.type === 'episode' && !pick) return 'Ignored: Plex sent no season and episode number';
 
 	let ref: TmdbRef | null;
 	try {
@@ -444,6 +493,24 @@ async function handleEvent(userId: number, d: PlexEventData, now: number): Promi
 	const name = d.type === 'episode' ? d.showTitle || d.title : d.title;
 	if (!ref) return `Ignored: "${name}" wasn't found on TMDB`;
 
+	// Plex sent no season and episode (date-based shows, specials, recordings): the episode that aired on
+	// the date it gives, else the show itself with no episode
+	const unnumbered = d.type === 'episode' && !pick;
+	if (unnumbered && d.airDate && ref.kind === 'tv') pick = await episodeOnDate(ref.id, d.airDate);
+	const result = await act(userId, d, now, ref, pick, unnumbered && !pick);
+	if (!unnumbered || /^(Ignored|Failed|Couldn't)/.test(result)) return result;
+	if (pick) return `${result}: ${episodeCode(pick.season, pick.episode)} (matched by air date)`;
+	return `${result.replace(/checked in$/i, (m) => `${m} to the show`)} (Plex sent no episode number)`;
+}
+
+async function act(
+	userId: number,
+	d: PlexEventData,
+	now: number,
+	ref: TmdbRef,
+	pick: { season: number; episode: number } | null,
+	wholeShow: boolean
+): Promise<string> {
 	const itemId = findExisting(userId, 'tmdb', ref.kind, ref.id);
 	const live = await liveInfo(userId, now);
 	const matching =
@@ -475,7 +542,7 @@ async function handleEvent(userId: number, d: PlexEventData, now: number): Promi
 					: "Couldn't mark it watched";
 			}
 			if (itemId !== null && recentlyWatched(userId, itemId, pick, now)) return 'Already marked watched';
-			const started = await checkIn(userId, ref, itemId, pick, live, length, now);
+			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now);
 			if (!started.id) return started.result;
 			const done = await finishWatching(userId, started.id, now);
 			return done
@@ -494,7 +561,7 @@ async function handleEvent(userId: number, d: PlexEventData, now: number): Promi
 				if (d.viewOffset !== null || d.duration !== null) retimeWatching(userId, matching.id, length, now);
 				return result;
 			}
-			const started = await checkIn(userId, ref, itemId, pick, live, length, now);
+			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now);
 			return started.id
 				? started.added
 					? `Added to ${started.added} and checked in`
@@ -510,6 +577,7 @@ async function checkIn(
 	ref: TmdbRef,
 	itemId: number | null,
 	pick: { season: number; episode: number } | null,
+	wholeShow: boolean,
 	live: LiveInfo | null,
 	length: { durationMs: number | null; elapsedMs: number },
 	now: number
@@ -538,7 +606,7 @@ async function checkIn(
 		// What Plex plays now wins: a check-in from Plex that is still open wasn't finished (Plex would have
 		// scrobbled it), one made by hand is marked watched
 		const replace = live ? (live.source === 'plex' ? 'cancel' : 'finish') : undefined;
-		const c = await startWatching(userId, itemId, pick, { replace, source: 'plex', length }, now);
+		const c = await startWatching(userId, itemId, pick, { replace, source: 'plex', length, wholeShow }, now);
 		return { id: c.id, added, result: '' };
 	} catch (e) {
 		return { id: null, added, result: `Couldn't check in: ${messageOf(e)}` };
