@@ -69,7 +69,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			? loadTracker(locals.user!.id, trackedShow(locals.user!.id, detail.item.id), today)
 			: null,
 		canSetlist: canFindSetlists(detail.item, detail.category),
-		warn: url.searchParams.get('warn')
+		warn: url.searchParams.get('warn'),
+		/** After a merge: what moved over (display text only) */
+		merged: url.searchParams.get('merged')?.slice(0, 300) ?? null
 	};
 };
 

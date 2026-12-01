@@ -180,6 +180,7 @@
 </div>
 
 {#if data.warn}<p class="error-box mb-4">{data.warn}</p>{/if}
+{#if data.merged}<p class="ok-box mb-4" role="status">{data.merged}</p>{/if}
 {#if form?.message}<p class="error-box mb-4">{form.message}</p>{/if}
 
 <div class="grid gap-6 md:grid-cols-[minmax(0,280px)_1fr] lg:gap-10">
@@ -721,11 +722,19 @@
 			{/if}
 		</section>
 
+		{#if cat.access === 'owner'}
+			<div class="mt-12 border-t border-border pt-6">
+				<a class="btn btn-ghost btn-sm" href="/items/{item.id}/merge"
+					><Icon name="link" size={14} /> Merge with…</a
+				>
+			</div>
+		{/if}
+
 		{#if data.canDelete}
 			<form
 				method="POST"
 				action="?/delete"
-				class="mt-12 border-t border-border pt-6"
+				class={cat.access === 'owner' ? 'mt-3' : 'mt-12 border-t border-border pt-6'}
 				use:enhance={({ cancel }) => {
 					// Others who tracked it lose their progress too
 					const what = data.household.length
