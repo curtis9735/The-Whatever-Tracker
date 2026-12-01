@@ -275,7 +275,7 @@
 				aria-pressed={selecting}
 				onclick={() => (selecting ? stopSelecting() : (selecting = true))}
 			>
-				<Icon name="check" size={14} />{selecting ? 'Done' : 'Select'}
+				<Icon name="check" size={14} />{selecting ? 'Done' : 'Bulk edit'}
 			</button>
 		</div>
 	{/if}
