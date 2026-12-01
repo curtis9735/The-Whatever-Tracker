@@ -42,12 +42,21 @@ beforeEach(() => {
 			if (path === '/search/tv') {
 				const q = url.searchParams.get('query');
 				return json({
-					results: q === 'Fallback Show' ? [{ id: 4010 }] : q === 'Parade Show' ? [{ id: 4020 }] : []
+					results:
+						q === 'Fallback Show'
+							? [{ id: 4010 }]
+							: q === 'Parade Show'
+								? [{ id: 4020 }]
+								: q === 'Cleaned Show'
+									? [{ id: 4030 }]
+									: []
 				});
 			}
 			if (path === '/search/movie') {
 				const q = url.searchParams.get('query');
-				return json({ results: q === 'Searched Movie' ? [{ id: 8100 }] : [] });
+				return json({
+					results: q === 'Searched Movie' ? [{ id: 8100 }] : q === 'Cleaned Movie' ? [{ id: 8200 }] : []
+				});
 			}
 			const movie = path.match(/^\/movie\/(\d+)$/);
 			if (movie) {
@@ -550,7 +559,7 @@ describe('a movie already in a list', () => {
 			movieEvent('media.play', null, { title: 'Nobody Knows', key: 'unknown-key' }),
 			EVENING + 4 * MIN
 		);
-		expect(lastResult(a.user.id)).toBe('Ignored: "Nobody Knows" wasn\'t found on TMDB');
+		expect(lastResult(a.user.id)).toBe('Added to Movies (not found on TMDB) and checked in');
 	});
 });
 
@@ -759,5 +768,184 @@ describe('recent events', () => {
 		expect(events).toHaveLength(10);
 		expect(events[0].at).toBe(EVENING + 11 * 1000);
 		expect(events[9].at).toBe(EVENING + 2 * 1000);
+	});
+});
+
+describe('cleaning a guide edition title', () => {
+	const clean = plexService.cleanPlexTitle;
+
+	it('strips leading editions and years', () => {
+		expect(clean("100th Macy's Thanksgiving Day Parade")).toBe("Macy's Thanksgiving Day Parade");
+		expect(clean('The 98th Annual Academy Awards')).toBe('Academy Awards');
+		expect(clean('98th Annual Academy Awards')).toBe('Academy Awards');
+		expect(clean('The 2026 Rose Parade')).toBe('Rose Parade');
+		expect(clean('2026 Rose Parade')).toBe('Rose Parade');
+		expect(clean('The 1st Annual Live Show')).toBe('Show');
+		expect(clean('22nd Tony Awards')).toBe('Tony Awards');
+	});
+
+	it('strips a trailing year', () => {
+		expect(clean('Rose Parade 2026')).toBe('Rose Parade');
+		expect(clean('Rose Parade (2026)')).toBe('Rose Parade');
+		expect(clean('Rose Parade - 2026')).toBe('Rose Parade');
+		expect(clean('The 98th Annual Academy Awards 2026')).toBe('Academy Awards');
+	});
+
+	it('leaves ordinary titles alone and never strips a title to nothing', () => {
+		for (const t of [
+			'9-1-1',
+			'1923',
+			'24',
+			'The 100',
+			'The Office',
+			'2026',
+			'(2026)',
+			'100th',
+			'Some Show',
+			'1999'
+		])
+			expect(clean(t)).toBe(t);
+		expect(clean('  Spaced   Out  ')).toBe('Spaced Out');
+		expect(clean('Show 1850')).toBe('Show 1850');
+	});
+});
+
+describe('titles TMDB only knows by a cleaner name', () => {
+	it('retries a show with the cleaned title and checks in to it', async () => {
+		const a = account();
+		const show = a.show(4030);
+		await send(
+			a.token,
+			episodeEvent('media.play', 1, 1, { title: '100th Cleaned Show', key: 'cleaned-show' }),
+			EVENING
+		);
+		expect(calls).toContain('/search/tv?query=100th+Cleaned+Show&include_adult=false&page=1');
+		expect(calls).toContain('/search/tv?query=Cleaned+Show&include_adult=false&page=1');
+		expect(live(a.user.id)).toMatchObject({ itemId: show.id, season: 1, episode: 1 });
+		expect(lastResult(a.user.id)).toBe('Checked in');
+	});
+
+	it('retries a movie with the cleaned title', async () => {
+		const a = account();
+		const m = a.movie(8200);
+		await send(
+			a.token,
+			movieEvent('media.play', null, { title: 'Cleaned Movie (2026)', key: 'cleaned-movie' }),
+			EVENING
+		);
+		expect(live(a.user.id)).toMatchObject({ itemId: m.id });
+	});
+
+	it('does not search again when the title is already clean', async () => {
+		const a = account();
+		await send(a.token, movieEvent('media.play', null, { title: 'Nobody Home', key: 'clean-miss' }), EVENING);
+		expect(calls.filter((c) => c.startsWith('/search/movie'))).toHaveLength(1);
+	});
+});
+
+describe('titles TMDB does not have', () => {
+	const unknown = (event: string, o: Opts = {}) =>
+		unnumberedEvent(event, { title: '5th Unknown Parade', key: 'unk-parade', ...o });
+	const count = (id: number) =>
+		(rawDb().prepare('SELECT COUNT(*) AS n FROM checkins WHERE user_id = ?').get(id) as { n: number }).n;
+	const itemsNamed = (id: number, title: string) =>
+		rawDb()
+			.prepare('SELECT id, provider, category_id AS categoryId FROM items WHERE user_id = ? AND title = ?')
+			.all(id, title) as { id: number; provider: string | null; categoryId: number }[];
+
+	it('adds one plain show and one check-in across play, pause, resume and stop', async () => {
+		const a = account();
+		await send(a.token, unknown('media.play'), EVENING);
+		const items = itemsNamed(a.user.id, 'Unknown Parade');
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ provider: null, categoryId: a.tv.id });
+		expect(live(a.user.id)).toMatchObject({ itemId: items[0].id, season: null, episode: null });
+		expect(lastResult(a.user.id)).toBe('Added to TV Shows (not found on TMDB) and checked in to the show');
+
+		await send(a.token, unknown('media.pause'), EVENING + MIN);
+		expect(live(a.user.id)?.pausedAt).toBe(EVENING + MIN);
+		expect(lastResult(a.user.id)).toBe('Paused (not found on TMDB)');
+		await send(a.token, unknown('media.resume'), EVENING + 2 * MIN);
+		expect(live(a.user.id)).toMatchObject({ pausedAt: null });
+		expect(lastResult(a.user.id)).toBe('Resumed (not found on TMDB)');
+		await send(a.token, unknown('media.play'), EVENING + 2 * MIN);
+		expect(lastResult(a.user.id)).toBe('Already checked in (not found on TMDB)');
+		expect(count(a.user.id)).toBe(1);
+		await send(a.token, unknown('media.stop'), EVENING + 3 * MIN);
+		expect(live(a.user.id)).toBeNull();
+		expect(rowOf(a.user.id)).toMatchObject({ outcome: 'cancelled' });
+		expect(itemsNamed(a.user.id, 'Unknown Parade')).toHaveLength(1);
+		expect(logsOf(a.user.id, items[0].id)).toHaveLength(0);
+
+		// Playing it again checks in to the same item
+		await send(a.token, unknown('media.play'), EVENING + 4 * MIN);
+		expect(lastResult(a.user.id)).toBe('Checked in to the show (not found on TMDB)');
+		expect(itemsNamed(a.user.id, 'Unknown Parade')).toHaveLength(1);
+		await send(a.token, unknown('media.scrobble'), EVENING + 20 * MIN);
+		expect(logsOf(a.user.id, items[0].id)).toHaveLength(1);
+		expect(getItem(a.user.id, items[0].id).status).toBe('completed');
+		expect(lastResult(a.user.id)).toBe('Marked watched (not found on TMDB)');
+	});
+
+	it('reuses an item of the same name in their TV list, whatever the case or punctuation', async () => {
+		const a = account();
+		const mine = createItem(a.user.id, { categoryId: a.tv.id, title: 'unknown parade!', status: 'planning' });
+		await send(a.token, unknown('media.play', { key: 'unk-reuse' }), EVENING);
+		expect(live(a.user.id)).toMatchObject({ itemId: mine.id });
+		expect(lastResult(a.user.id)).toBe('Checked in to the show (not found on TMDB)');
+		const raw = createItem(a.user.id, { categoryId: a.tv.id, title: '5th Other Parade', status: 'planning' });
+		watching.cancelWatching(a.user.id, live(a.user.id)!.id);
+		await send(a.token, unknown('media.play', { title: '5th Other Parade', key: 'unk-raw' }), EVENING + MIN);
+		expect(live(a.user.id)).toMatchObject({ itemId: raw.id });
+		expect(itemsNamed(a.user.id, 'Other Parade')).toHaveLength(0);
+	});
+
+	it('checks in to the show even when Plex sent a season and episode, and says so', async () => {
+		const a = account();
+		await send(
+			a.token,
+			episodeEvent('media.play', 2, 3, { title: 'Obscure Show', key: 'obscure-1' }),
+			EVENING
+		);
+		expect(live(a.user.id)).toMatchObject({ season: null, episode: null });
+		expect(lastResult(a.user.id)).toBe(
+			"Added to TV Shows (not found on TMDB) and checked in to the show (Plex sent S2 E3, which isn't tracked without TMDB)"
+		);
+		await send(
+			a.token,
+			episodeEvent('media.pause', 2, 3, { title: 'Obscure Show', key: 'obscure-1' }),
+			EVENING + MIN
+		);
+		expect(count(a.user.id)).toBe(1);
+		expect(itemsNamed(a.user.id, 'Obscure Show')).toHaveLength(1);
+	});
+
+	it('adds an unknown movie to their Movies list, or reuses one of the same name', async () => {
+		const a = account();
+		const ev = (event: string, key = 'unk-movie-1') => movieEvent(event, null, { title: 'Home Video', key });
+		await send(a.token, ev('media.play'), EVENING);
+		const items = itemsNamed(a.user.id, 'Home Video');
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ provider: null, categoryId: a.movies.id });
+		expect(live(a.user.id)).toMatchObject({ itemId: items[0].id });
+		expect(lastResult(a.user.id)).toBe('Added to Movies (not found on TMDB) and checked in');
+		await send(a.token, ev('media.pause'), EVENING + MIN);
+		await send(a.token, ev('media.resume'), EVENING + 2 * MIN);
+		expect(count(a.user.id)).toBe(1);
+		await send(a.token, ev('media.scrobble'), EVENING + 30 * MIN);
+		expect(logsOf(a.user.id, items[0].id)).toHaveLength(1);
+
+		const mine = createItem(a.user.id, {
+			categoryId: a.movies.id,
+			title: 'Birthday Tape',
+			status: 'planning'
+		});
+		await send(
+			a.token,
+			movieEvent('media.play', null, { title: 'birthday tape', key: 'unk-movie-2' }),
+			EVENING + 40 * MIN
+		);
+		expect(live(a.user.id)).toMatchObject({ itemId: mine.id });
+		expect(lastResult(a.user.id)).toBe('Checked in (not found on TMDB)');
 	});
 });

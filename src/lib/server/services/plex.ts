@@ -4,6 +4,8 @@ import { keys } from '../settings';
 import { tmdbFind, tmdbSearchTitle, tmdbSeason, tmdbTvShow } from '../providers/tmdb';
 import { cached } from '../providers/util';
 import { createCategoryFromTemplate, listCategories } from './categories';
+import { createItem } from './items';
+import { reindexItem } from '../search/local';
 import { addFromProvider, findExisting } from './provider-items';
 import {
 	cancelWatching,
@@ -17,6 +19,7 @@ import {
 	type LiveInfo
 } from './watching';
 import { episodeCode, validEpisode } from '$lib/episodes';
+import { normTitle } from '$lib/import/sheet';
 
 /*
  * Automatic "Watching now" check-ins from Plex webhooks (Plex Pass). Each person can have a secret
@@ -376,6 +379,24 @@ interface TmdbRef {
 	id: string;
 }
 
+/**
+ * A guide's edition title without what TMDB leaves out: a leading edition ("100th", "The 98th Annual",
+ * "The 2026", with "Annual" and "Live" when they follow it) and a leading or trailing year ("2026",
+ * "(2026)", "- 2026"). Only ordinals (1st, 2nd, 3rd, 4th…) and years from 1900 to 2099 count, and never
+ * when nothing would be left, so "1923", "24", "9-1-1" and "The 100" come back as they were.
+ */
+export function cleanPlexTitle(title: string): string {
+	const original = title.replace(/\s+/g, ' ').trim();
+	const lead = /^(?:the\s+)?(?:\d{1,3}(?:st|nd|rd|th)|(?:19|20)\d{2})\s+(?:annual\s+)?(?:live\s+)?/i;
+	const trail = /\s*(?:[-–—:|,]\s*)?(?:\((?:19|20)\d{2}\)|(?:19|20)\d{2})$/;
+	let t = original;
+	const afterLead = t.replace(lead, '').replace(/^[-–—:|,\s]+/, '');
+	if (afterLead) t = afterLead;
+	const afterTrail = t.replace(trail, '').replace(/[-–—:|,\s]+$/, '');
+	if (afterTrail) t = afterTrail;
+	return t;
+}
+
 /** The TMDB movie or show an event is about, remembered per Plex item. null: TMDB doesn't know it. */
 async function resolveTitle(d: PlexEventData): Promise<TmdbRef | null> {
 	const episode = d.type === 'episode';
@@ -405,10 +426,14 @@ async function resolveTitle(d: PlexEventData): Promise<TmdbRef | null> {
 			});
 			if (hit) return hit;
 		}
-		const hit = await attempt(() =>
-			tmdbSearchTitle(kind, episode ? d.showTitle : d.title, episode ? null : d.year)
-		);
+		const name = episode ? d.showTitle : d.title;
+		const search = (title: string) => attempt(() => tmdbSearchTitle(kind, title, episode ? null : d.year));
+		const hit = await search(name);
 		if (hit) return hit;
+		// A guide's edition title ("100th Macy's Thanksgiving Day Parade") is the show's name with more
+		const cleaned = cleanPlexTitle(name);
+		const retry = cleaned !== name ? await search(cleaned) : null;
+		if (retry) return retry;
 		if (failure) throw failure;
 		return null;
 	};
@@ -491,7 +516,10 @@ async function handleEvent(userId: number, d: PlexEventData, now: number): Promi
 		return "Ignored: couldn't reach TMDB";
 	}
 	const name = d.type === 'episode' ? d.showTitle || d.title : d.title;
-	if (!ref) return `Ignored: "${name}" wasn't found on TMDB`;
+	if (!ref) {
+		if (!name) return 'Ignored: no title in the event';
+		return unmatched(userId, d, now, name, pick);
+	}
 
 	// Plex sent no season and episode (date-based shows, specials, recordings): the episode that aired on
 	// the date it gives, else the show itself with no episode
@@ -503,15 +531,87 @@ async function handleEvent(userId: number, d: PlexEventData, now: number): Promi
 	return `${result.replace(/checked in$/i, (m) => `${m} to the show`)} (Plex sent no episode number)`;
 }
 
+const NOT_FOUND = '(not found on TMDB)';
+
+/**
+ * What TMDB doesn't know is kept by name, so nothing a person watches is dropped: an item of that name
+ * in their own list, else a new plain one (no source), checked in to as the movie or the whole show.
+ */
+async function unmatched(
+	userId: number,
+	d: PlexEventData,
+	now: number,
+	name: string,
+	pick: { season: number; episode: number } | null
+): Promise<string> {
+	const kind = d.type === 'episode' ? 'tv' : 'movie';
+	const cleaned = cleanPlexTitle(name);
+	const plain: Plain = { kind, names: [name, cleaned], title: cleaned || name };
+	const result = await act(userId, d, now, null, null, kind === 'tv', plain);
+	if (/^(Ignored|Failed|Couldn't)/.test(result)) return result;
+	const whole = kind === 'tv' ? ' to the show' : '';
+	let out = result.replace(
+		/^Added to (.+) and (checked in|marked watched)$/,
+		(_, list: string, what: string) =>
+			`Added to ${list} ${NOT_FOUND} and ${what}${what === 'checked in' ? whole : ''}`
+	);
+	if (out === result)
+		out = result === 'Checked in' ? `Checked in${whole} ${NOT_FOUND}` : `${result} ${NOT_FOUND}`;
+	// Plex's episode number is no use without TMDB's episode list
+	return pick
+		? `${out} (Plex sent ${episodeCode(pick.season, pick.episode)}, which isn't tracked without TMDB)`
+		: out;
+}
+
+/** What a title kept by name is called and where it belongs */
+interface Plain {
+	kind: 'movie' | 'tv';
+	/** The names it may already be kept under: Plex's, and the cleaned one */
+	names: string[];
+	/** The name for a new item */
+	title: string;
+}
+
+/** The person's own item of that name in a list for movies or shows (a plain one, or from TMDB) */
+function findPlain(userId: number, plain: Plain): number | null {
+	const lists = listCategories(userId)
+		.filter((c) => c.access === 'owner' && c.providerKinds.includes(`tmdb:${plain.kind}`))
+		.map((c) => c.id);
+	if (!lists.length) return null;
+	const wanted = new Set(plain.names.map(normTitle).filter(Boolean));
+	const rows = rawDb()
+		.prepare(
+			`SELECT id, title, provider, provider_kind AS providerKind FROM items
+			 WHERE user_id = ? AND category_id IN (${lists.map(() => '?').join(',')}) ORDER BY id`
+		)
+		.all(userId, ...lists) as {
+		id: number;
+		title: string;
+		provider: string | null;
+		providerKind: string | null;
+	}[];
+	const hit = rows.find(
+		(r) =>
+			wanted.has(normTitle(r.title)) &&
+			(!r.provider || (r.provider === 'tmdb' && r.providerKind === plain.kind))
+	);
+	return hit?.id ?? null;
+}
+
 async function act(
 	userId: number,
 	d: PlexEventData,
 	now: number,
-	ref: TmdbRef,
+	ref: TmdbRef | null,
 	pick: { season: number; episode: number } | null,
-	wholeShow: boolean
+	wholeShow: boolean,
+	plain: Plain | null = null
 ): Promise<string> {
-	const itemId = findExisting(userId, 'tmdb', ref.kind, ref.id);
+	const itemId = ref
+		? findExisting(userId, 'tmdb', ref.kind, ref.id)
+		: plain
+			? findPlain(userId, plain)
+			: null;
 	const live = await liveInfo(userId, now);
 	const matching =
 		live &&
@@ -542,7 +642,7 @@ async function act(
 					: "Couldn't mark it watched";
 			}
 			if (itemId !== null && recentlyWatched(userId, itemId, pick, now)) return 'Already marked watched';
-			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now);
+			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now, plain);
 			if (!started.id) return started.result;
 			const done = await finishWatching(userId, started.id, now);
 			return done
@@ -561,7 +661,7 @@ async function act(
 				if (d.viewOffset !== null || d.duration !== null) retimeWatching(userId, matching.id, length, now);
 				return result;
 			}
-			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now);
+			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now, plain);
 			return started.id
 				? started.added
 					? `Added to ${started.added} and checked in`
@@ -574,30 +674,44 @@ async function act(
 /** Checks in to the title, adding it to the person's list when they don't have it yet */
 async function checkIn(
 	userId: number,
-	ref: TmdbRef,
+	ref: TmdbRef | null,
 	itemId: number | null,
 	pick: { season: number; episode: number } | null,
 	wholeShow: boolean,
 	live: LiveInfo | null,
 	length: { durationMs: number | null; elapsedMs: number },
-	now: number
+	now: number,
+	plain: Plain | null
 ): Promise<{ id: number | null; added: string | null; result: string }> {
 	let added: string | null = null;
 	if (itemId === null) {
 		let list;
 		try {
-			list = listFor(userId, ref.kind);
-			const r = await addFromProvider(userId, {
-				provider: 'tmdb',
-				kind: ref.kind,
-				id: ref.id,
-				categoryId: list.id,
-				status: null,
-				rating: null,
-				logDate: null
-			});
-			itemId = r.id;
-			added = r.created ? list.name : null;
+			const kind = ref?.kind ?? plain?.kind;
+			if (!kind) throw new Error('Nothing to add');
+			list = listFor(userId, kind);
+			if (ref) {
+				const r = await addFromProvider(userId, {
+					provider: 'tmdb',
+					kind: ref.kind,
+					id: ref.id,
+					categoryId: list.id,
+					status: null,
+					rating: null,
+					logDate: null
+				});
+				itemId = r.id;
+				added = r.created ? list.name : null;
+			} else {
+				const item = createItem(userId, {
+					categoryId: list.id,
+					title: plain!.title,
+					status: list.statuses[0]?.key ?? null
+				});
+				itemId = item.id;
+				reindexItem(item.id);
+				added = list.name;
+			}
 		} catch (e) {
 			return { id: null, added: null, result: `Couldn't add it to your lists: ${messageOf(e)}` };
 		}
@@ -606,7 +720,13 @@ async function checkIn(
 		// What Plex plays now wins: a check-in from Plex that is still open wasn't finished (Plex would have
 		// scrobbled it), one made by hand is marked watched
 		const replace = live ? (live.source === 'plex' ? 'cancel' : 'finish') : undefined;
-		const c = await startWatching(userId, itemId, pick, { replace, source: 'plex', length, wholeShow }, now);
+		const c = await startWatching(
+			userId,
+			itemId,
+			pick,
+			{ replace, source: 'plex', length, wholeShow, unlinked: ref ? undefined : plain?.kind },
+			now
+		);
 		return { id: c.id, added, result: '' };
 	} catch (e) {
 		return { id: null, added, result: `Couldn't check in: ${messageOf(e)}` };

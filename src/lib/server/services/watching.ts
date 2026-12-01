@@ -295,6 +295,11 @@ export interface StartOptions {
 	 * episode number for). It finishes as a log on the show, as logging a one-off special by hand does.
 	 */
 	wholeShow?: boolean;
+	/**
+	 * Allows an item with no source (a movie or show TMDB doesn't have, kept by name): it is checked in to
+	 * as a movie, or as the whole show, with the length the player gives or a usual one.
+	 */
+	unlinked?: 'movie' | 'tv';
 }
 
 /**
@@ -306,13 +311,15 @@ export async function startWatching(
 	userId: number,
 	itemId: number,
 	pick: { season: number; episode: number } | null,
-	{ replace, source, length, wholeShow }: StartOptions = {},
+	{ replace, source, length, wholeShow, unlinked }: StartOptions = {},
 	now = Date.now()
 ): Promise<LiveCheckin> {
 	const item = getItem(userId, itemId);
-	const kind = watchKindOf(item);
+	const linked = watchKindOf(item);
+	const kind = linked ?? (unlinked && !item.provider ? (unlinked === 'movie' ? 'movie' : 'episode') : null);
 	if (!kind) throw new WatchError('Only movies and shows linked to TMDB can be checked in to.');
-	if (kind === 'movie') pick = null;
+	// An item with no episode list can only be checked in to as a whole
+	if (kind === 'movie' || !linked) pick = null;
 	else if (pick ? !validEpisode(pick.season, pick.episode) : !wholeShow)
 		throw new WatchError('Pick a season and episode.');
 
@@ -325,8 +332,9 @@ export async function startWatching(
 	if (running && !replace) throw new WatchConflict(toLive(running));
 
 	const given = length?.durationMs && length.durationMs > 0 ? length.durationMs : null;
-	const info =
-		kind === 'episode' && pick
+	const info = !linked
+		? { title: null, runtime: null }
+		: kind === 'episode' && pick
 			? await episodeInfo(item.providerId!, pick.season, pick.episode)
 			: kind === 'episode'
 				? { title: null, runtime: given ? null : await showRuntime(item.providerId!) }
