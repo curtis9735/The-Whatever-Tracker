@@ -1,6 +1,7 @@
 {
 	"name": "whatever-tracker",
 	"version": "0.17.5",
+	"license": "GPL-3.0-or-later",
 	"description": "Self-hosted tracker for anything: movies, games, concerts, whiskey, cheese, cats...",
 	"private": true,
 	"type": "module",

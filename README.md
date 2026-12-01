@@ -18,7 +18,7 @@ A self-hosted tracker for anything: movies, TV, video games, board games, concer
 - **Nightly database backups.**
 - **Security**: 12+ character passwords, sign-in lockout, and a hardened container.
 
-Jump to: [Install](#install-synology--portainer) · [Updating](#updating) · [Backups](#backups) · [Security](#security) · [Metadata sources](#metadata-sources) · [Using it](#using-it) · [Development](#development)
+Jump to: [Install](#install-synology--portainer) · [Updating](#updating) · [Backups](#backups) · [Security](#security) · [Metadata sources](#metadata-sources) · [Using it](#using-it) · [Development](#development) · [License](#license)
 
 ## Install (Synology + Portainer)
 
@@ -304,3 +304,9 @@ Project layout:
 - `src/lib/components/SearchOverlay.svelte`: the universal search.
 - `src/service-worker.ts`: what makes the app installable, plus a friendly page when the server can't be reached.
 - `drizzle/`: database migrations, applied automatically at startup.
+
+## License
+
+Copyright (C) 2026 curtis9735
+
+The Whatever Tracker is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; see the [GNU General Public License](LICENSE) for details.
