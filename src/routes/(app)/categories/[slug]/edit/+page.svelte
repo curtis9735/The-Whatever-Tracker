@@ -791,6 +791,17 @@
 			{/if}
 		</section>
 
+		<!-- Tidying up -->
+		<section class="card flex flex-wrap items-center gap-3 p-4 sm:p-5">
+			<div class="min-w-0 flex-1">
+				<h2 class="font-semibold">Find duplicates</h2>
+				<p class="mt-1 text-sm text-muted">
+					Look for items added twice and merge them into one, keeping the logs, photos and ratings of both.
+				</p>
+			</div>
+			<a class="btn" href="/c/{c.slug}/duplicates"><Icon name="search" size={16} /> Find duplicates</a>
+		</section>
+
 		<!-- Danger zone -->
 		<section class="card border-danger/40 p-4 sm:p-5">
 			<h2 class="font-semibold text-danger">Delete this list</h2>

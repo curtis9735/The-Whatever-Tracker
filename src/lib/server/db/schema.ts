@@ -304,6 +304,31 @@ export const itemProgress = sqliteTable(
 	(t) => [primaryKey({ columns: [t.itemId, t.userId] }), index('item_progress_user_idx').on(t.userId)]
 );
 
+/**
+ * "Not duplicates": a pair of items in a list the owner said are different things, so Find duplicates
+ * stops offering them. The smaller item id is always first, so a pair has one row. Either item going
+ * away (merged, deleted) takes the row with it.
+ */
+export const dismissedDuplicates = sqliteTable(
+	'dismissed_duplicates',
+	{
+		categoryId: integer('category_id')
+			.notNull()
+			.references(() => categories.id, { onDelete: 'cascade' }),
+		itemIdA: integer('item_id_a')
+			.notNull()
+			.references(() => items.id, { onDelete: 'cascade' }),
+		itemIdB: integer('item_id_b')
+			.notNull()
+			.references(() => items.id, { onDelete: 'cascade' })
+	},
+	(t) => [
+		primaryKey({ columns: [t.itemIdA, t.itemIdB] }),
+		index('dismissed_duplicates_category_idx').on(t.categoryId),
+		index('dismissed_duplicates_b_idx').on(t.itemIdB)
+	]
+);
+
 /** Air and release dates for items linked to TMDB or IGDB (TV episodes, movies, games), for the Calendar */
 export const releases = sqliteTable(
 	'releases',
