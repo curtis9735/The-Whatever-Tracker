@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { error, json, redirect, text, type Handle, type ServerInit } from '@sveltejs/kit';
-import { dev } from '$app/environment';
+import { building, dev } from '$app/environment';
 import { cfg } from '$lib/server/config';
 import { db } from '$lib/server/db';
 import {
@@ -18,6 +18,8 @@ import { startLastfmScheduler } from '$lib/server/services/lastfm-sync';
 import { startWatchingScheduler } from '$lib/server/services/watching';
 
 export const init: ServerInit = async () => {
+	// The build prerenders the offline page: no database, schedulers or folders needed for that
+	if (building) return;
 	const c = cfg();
 	for (const dir of [c.dataDir, c.uploadsDir, c.backupsDir, c.tmpDir]) fs.mkdirSync(dir, { recursive: true });
 	db(); // opens the database and applies migrations
@@ -36,7 +38,9 @@ export const init: ServerInit = async () => {
 
 // /s/ is the read-only share links: the secret in the address is the only thing that opens them
 // /api/plex/ is Plex's webhook: the secret in its address is the only thing that lets an event in
-const PUBLIC_PATHS = ['/login', '/setup', '/api/health', '/s', '/api/plex'];
+// /offline is the quick-log page the phone shows when the server can't be reached: it is the same for
+// everyone and holds no data (it reads the phone's own storage), so it must open without signing in
+const PUBLIC_PATHS = ['/login', '/setup', '/api/health', '/s', '/api/plex', '/offline'];
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// SvelteKit's own check is switched off (svelte.config.js) so the Plex webhook can post cross-site;
