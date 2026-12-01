@@ -32,6 +32,6 @@ export const actions: Actions = {
 		const drop = Number((await request.formData()).get('drop'));
 		if (!Number.isInteger(drop) || drop <= 0) return fail(400, { message: 'Pick an item to merge.' });
 		const s = mergeItems(userId, keep, drop);
-		redirect(303, `/items/${keep}?merged=${encodeURIComponent(`Merged: moved ${describeMerge(s)}.`)}`);
+		redirect(303, `/items/${keep}?merged=${encodeURIComponent(`Merged: ${describeMerge(s)}.`)}`);
 	}
 };

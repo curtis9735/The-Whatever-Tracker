@@ -44,7 +44,7 @@ export const actions: Actions = {
 			keep,
 			all.filter((id) => id !== keep)
 		);
-		return { merged: `Merged${title ? ` “${title}”` : ''}: moved ${describeMerge(s)}.` };
+		return { merged: `Merged${title ? ` “${title}”` : ''}: ${describeMerge(s)}.` };
 	},
 
 	/** "Not duplicates": these items stop being offered together */

@@ -147,16 +147,18 @@
 
 <div class="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-16">
 	<div
-		class="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent"
+		class="mb-5 flex items-center gap-3 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent"
 		role="status"
 	>
-		<span class="font-semibold">{online ? "Can't reach the tracker" : "You're offline"}</span>
-		<span class="flex-1">
+		<p class="min-w-0 flex-1">
+			<span class="block font-semibold">{online ? "Can't reach the tracker" : "You're offline"}</span>
 			{online
 				? 'The server is not answering. You can still log things here.'
 				: 'You can still log things here. They are sent when you are back online.'}
-		</span>
-		<button type="button" class="btn btn-sm" onclick={() => window.location.reload()}>Try again</button>
+		</p>
+		<button type="button" class="btn btn-sm shrink-0" onclick={() => window.location.reload()}
+			>Try again</button
+		>
 	</div>
 
 	<h1 class="mb-1 text-xl font-semibold tracking-tight">Log something</h1>

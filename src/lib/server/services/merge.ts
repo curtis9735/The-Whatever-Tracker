@@ -375,7 +375,7 @@ export function mergeGroup(userId: number, keepId: number, dropIds: number[]): M
 	return total;
 }
 
-/** Plain-language list of what moved, e.g. "3 logs, 2 photos and 1 tag" */
+/** What moved, in plain language, e.g. "moved 3 logs, 2 photos and 1 tag" */
 export function describeMerge(s: MergeSummary): string {
 	const n = (c: number, one: string, many = `${one}s`) => (c ? `${c} ${c === 1 ? one : many}` : null);
 	const parts = [
@@ -386,8 +386,8 @@ export function describeMerge(s: MergeSummary): string {
 		n(s.checkins, 'check-in'),
 		n(s.people, 'person’s progress', 'people’s progress')
 	].filter((p): p is string => !!p);
-	if (!parts.length) return 'nothing else to move';
-	return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+	if (!parts.length) return 'there was nothing else to move over';
+	return `moved ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}`;
 }
 
 export interface MergeCandidate {
