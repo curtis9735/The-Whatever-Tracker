@@ -219,7 +219,7 @@
 					value={plex.plexUsername ?? ''}
 					maxlength="100"
 					autocomplete="off"
-					placeholder="As Plex shows it, e.g. daniel"
+					placeholder="Username"
 				/>
 			</div>
 			<button class="btn">Save</button>
