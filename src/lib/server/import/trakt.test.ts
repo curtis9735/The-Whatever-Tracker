@@ -271,13 +271,16 @@ describe('importing a Trakt plan', () => {
 		const matrixItem = items.find((i) => i.providerId === '603')!;
 		expect(matrixItem.status).toBe('completed');
 		expect(matrixItem.rating).toBe(90);
-		expect(matrixItem.notes).toBe('Whoa.');
+		// Notes live on logs, not on the item
+		expect(matrixItem.notes).toBeNull();
 		const logs = db()
 			.select()
 			.from(schema.itemLogs)
 			.where(and(eq(schema.itemLogs.itemId, matrixItem.id), eq(schema.itemLogs.userId, userId)))
 			.all();
 		expect(logs.map((l) => l.date).sort()).toEqual([day(WATCHED), day(WATCHED2)].sort());
+		expect(logs.map((l) => l.notes)).toContain('Whoa.');
+		expect(logs.filter((l) => l.rating !== null)).toHaveLength(1);
 
 		const show = items.find((i) => i.providerId === '1399')!;
 		expect(show.provider).toBe('tmdb');

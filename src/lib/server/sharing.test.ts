@@ -185,9 +185,11 @@ describe('access', () => {
 		await expectStatus(() => saveShares(v, h.whiskey.id, [{ userId: h.outsider.id, role: 'edit' }]), 403);
 
 		// Their own progress is fine, and so is a photo on their own log
-		items.updateItem(v, h.item.id, { status: 'open', rating: 70, favorite: true, notes: 'Smoky' });
-		expect(items.getItem(v, h.item.id)).toMatchObject({ status: 'open', rating: 70, favorite: true });
-		const log = items.addLog(v, h.item.id, { date: '2026-10-03' }, h.statuses);
+		items.updateItem(v, h.item.id, { status: 'open', favorite: true });
+		expect(items.getItem(v, h.item.id)).toMatchObject({ status: 'open', favorite: true });
+		const log = items.addLog(v, h.item.id, { date: '2026-10-03', rating: 70 }, h.statuses);
+		// Their rating is the average of their logs
+		expect(items.getItem(v, h.item.id).rating).toBe(70);
 		const img = await items.addImage(
 			v,
 			{ logId: log.id },
@@ -294,33 +296,33 @@ describe('access', () => {
 });
 
 describe('personal progress', () => {
-	it('keeps the owner’s and a member’s status, rating, favorite and notes apart', () => {
+	it('keeps the owner’s and a member’s status, rating, favorite and logs apart', () => {
 		const h = household();
-		items.updateItem(h.editor.id, h.item.id, {
-			status: 'open',
-			rating: 80,
-			favorite: true,
-			notes: 'Bonfire smoke'
-		});
-		items.updateItem(h.owner.id, h.item.id, { rating: 60, notes: 'Too much' });
+		// Ratings come from each person's own logs; a log moves a wishlist status, so the statuses are set after
+		items.addLog(
+			h.editor.id,
+			h.item.id,
+			{ date: '2026-10-02', rating: 80, notes: 'Bonfire smoke' },
+			h.statuses
+		);
+		items.addLog(h.owner.id, h.item.id, { date: '2026-10-03', rating: 60, notes: 'Too much' }, h.statuses);
+		items.updateItem(h.editor.id, h.item.id, { status: 'open', favorite: true });
+		items.updateItem(h.owner.id, h.item.id, { status: 'wishlist' });
 
 		expect(items.getItem(h.owner.id, h.item.id)).toMatchObject({
 			status: 'wishlist',
 			rating: 60,
-			favorite: false,
-			notes: 'Too much'
+			favorite: false
 		});
 		expect(items.getItem(h.editor.id, h.item.id)).toMatchObject({
 			status: 'open',
 			rating: 80,
-			favorite: true,
-			notes: 'Bonfire smoke'
+			favorite: true
 		});
 		expect(items.getItem(h.viewer.id, h.item.id)).toMatchObject({
 			status: null,
 			rating: null,
-			favorite: false,
-			notes: null
+			favorite: false
 		});
 
 		const row = (userId: number) => items.listItems(userId, h.whiskey.id, h.statuses, {}).rows[0];
@@ -334,7 +336,7 @@ describe('personal progress', () => {
 		expect(items.statusCounts(h.editor.id, h.whiskey.id)).toEqual({ open: 1 });
 		expect(items.statusCounts(h.viewer.id, h.whiskey.id)).toEqual({ '': 1 });
 
-		// Search: everyone with the list finds it, with their own status, and by their own notes
+		// Search: everyone with the list finds it, with their own status, and by the notes on logs
 		const hit = (userId: number, q: string) => searchLocal(userId, q).find((x) => x.id === h.item.id);
 		expect(hit(h.owner.id, 'lagavulin')).toMatchObject({
 			status: 'Wishlist',
@@ -378,17 +380,17 @@ describe('personal progress', () => {
 		const h = household();
 		const added = items.createItem(
 			h.editor.id,
-			{ categoryId: h.whiskey.id, title: 'Ardbeg 10', status: 'sealed', rating: 90, notes: 'Gift' },
+			{ categoryId: h.whiskey.id, title: 'Ardbeg 10', status: 'sealed' },
 			['islay']
 		);
-		expect(added).toMatchObject({ userId: h.owner.id, status: 'sealed', rating: 90, access: 'edit' });
+		expect(added).toMatchObject({ userId: h.owner.id, status: 'sealed', rating: null, access: 'edit' });
 		const raw = db()
 			.select()
 			.from(schema.items)
 			.all()
 			.find((i) => i.id === added.id)!;
 		expect(raw).toMatchObject({ userId: h.owner.id, status: null, rating: null, notes: null });
-		expect(progressRows(added.id)).toEqual([{ userId: h.editor.id, status: 'sealed', rating: 90 }]);
+		expect(progressRows(added.id)).toEqual([{ userId: h.editor.id, status: 'sealed', rating: null }]);
 		// Tags are the owner's
 		expect(items.listUserTags(h.owner.id)).toContain('islay');
 		expect(items.listUserTags(h.editor.id)).toEqual([]);
@@ -516,17 +518,17 @@ describe('personal progress', () => {
 			// Vic hasn't tracked either: newest added first
 			expect(recent(h.viewer.id)).toEqual(['Talisker 10', 'Lagavulin 16']);
 
-			// The owner rates and favorites Talisker: it moves up for them only
+			// The owner favorites Talisker: it moves up for them only
 			at(5);
-			items.updateItem(h.owner.id, talisker.id, { rating: 80, favorite: true });
+			items.updateItem(h.owner.id, talisker.id, { favorite: true });
 			expect(recent(h.owner.id)).toEqual(['Talisker 10', 'Lagavulin 16']);
 			expect(favorites(h.owner.id)).toEqual(['Talisker 10']);
 			expect(recent(h.editor.id)).toEqual(['Lagavulin 16', 'Talisker 10']);
 			expect(favorites(h.editor.id)).toEqual(['Lagavulin 16', 'Talisker 10']);
 
-			// …and rating Lagavulin doesn't move it up for Vic
+			// …and the owner changing Lagavulin's status doesn't move it up for Vic
 			at(6);
-			items.updateItem(h.owner.id, h.item.id, { rating: 60 });
+			items.updateItem(h.owner.id, h.item.id, { status: 'open' });
 			expect(recent(h.owner.id)).toEqual(['Lagavulin 16', 'Talisker 10']);
 			expect(recent(h.viewer.id)).toEqual(['Talisker 10', 'Lagavulin 16']);
 		} finally {
@@ -556,7 +558,6 @@ describe('logs', () => {
 	it('the item page shows the viewer’s own logs and everyone else’s progress', () => {
 		const h = household();
 		items.addLog(h.editor.id, h.item.id, { date: '2026-10-05', rating: 90, notes: 'Lovely' }, h.statuses);
-		items.updateItem(h.editor.id, h.item.id, { rating: 90 });
 		items.addLog(h.owner.id, h.item.id, { date: '2026-10-01', notes: 'Mine' }, h.statuses);
 
 		const forEditor = items.getItemDetail(h.editor.id, h.item.id);
@@ -1051,7 +1052,7 @@ describe('editing a shared item', () => {
 		expect(row?.custom).toEqual({ current_episode: 41 });
 	});
 
-	it('an editor saving the whole form with only their own rating changed doesn’t count as an edit', () => {
+	it('an editor saving the whole form with only their own favorite changed doesn’t count as an edit', () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		try {
 			vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
@@ -1060,7 +1061,7 @@ describe('editing a shared item', () => {
 				(rawDb().prepare('SELECT updated_at AS t FROM items WHERE id = ?').get(h.item.id) as { t: number }).t;
 			const before = updatedAt();
 			vi.setSystemTime(new Date('2026-10-02T10:00:00Z'));
-			// What the edit form sends: every field, unchanged, plus the editor's own rating
+			// What the edit form sends: every field, unchanged, plus the editor's own favorite
 			items.updateItem(
 				h.editor.id,
 				h.item.id,
@@ -1071,13 +1072,13 @@ describe('editing a shared item', () => {
 					description: null,
 					barcode: '',
 					custom: {},
-					rating: 70
+					favorite: true
 				},
 				['peated']
 			);
 			expect(updatedAt()).toBe(before);
-			expect(items.getItem(h.editor.id, h.item.id).rating).toBe(70);
-			expect(items.getItem(h.owner.id, h.item.id).rating).toBeNull();
+			expect(items.getItem(h.editor.id, h.item.id).favorite).toBe(true);
+			expect(items.getItem(h.owner.id, h.item.id).favorite).toBe(false);
 			// A real change is an edit
 			items.updateItem(h.editor.id, h.item.id, { title: 'Lagavulin 16 Year Old' });
 			expect(updatedAt()).toBeGreaterThan(before);
@@ -1093,8 +1094,16 @@ describe('compare view', () => {
 
 	it("lines up everyone's rating and status, the viewer first, the owner next", () => {
 		const h = household();
-		items.updateItem(h.owner.id, h.item.id, { status: 'tasted', rating: 90 });
-		items.updateItem(h.viewer.id, h.item.id, { status: 'open', rating: 50, notes: 'Too smoky for me' });
+		// Ratings are the average of each person's logs; the statuses are set after the logs (a log can move one)
+		items.addLog(h.owner.id, h.item.id, { date: '2026-10-01', rating: 90 }, h.statuses);
+		items.addLog(
+			h.viewer.id,
+			h.item.id,
+			{ date: '2026-10-02', rating: 50, notes: 'Too smoky for me' },
+			h.statuses
+		);
+		items.updateItem(h.owner.id, h.item.id, { status: 'tasted' });
+		items.updateItem(h.viewer.id, h.item.id, { status: 'open' });
 		const second = items.createItem(h.owner.id, {
 			categoryId: h.whiskey.id,
 			title: 'Ardbeg 10',

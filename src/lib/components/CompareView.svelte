@@ -10,7 +10,7 @@
 		type ComparePerson,
 		type CompareSummary
 	} from '$lib/compare';
-	import { toDisplay } from '$lib/ratings';
+	import { formatPoints, toDisplay } from '$lib/ratings';
 	import type { StatusDef } from '$lib/types';
 
 	let {
@@ -49,13 +49,13 @@
 	const statusLabel = (key: string | null) =>
 		key ? (statuses.find((s) => s.key === key)?.label ?? key) : null;
 	const points = (e: CompareEntry) => toDisplay(e.rating);
-	const gapText = (g: number) => `${g} ${g === 1 ? 'point' : 'points'} apart`;
+	const gapText = (g: number) => `${formatPoints(g)} ${g === 1 ? 'point' : 'points'} apart`;
 
 	/** The phone card's line: "You 9 · Sam 5", or what they all want, or where they each are */
 	function cardLine(item: CompareItem) {
 		const rated = people.flatMap((p, i) => {
 			const n = points(item.entries[i]);
-			return n === null ? [] : [`${nameOf(p)} ${n}`];
+			return n === null ? [] : [`${nameOf(p)} ${formatPoints(n)}`];
 		});
 		if (rated.length) return rated.join(' · ');
 		if (everyoneWants(item, statuses)) return 'Everyone wants this';
@@ -67,7 +67,7 @@
 	}
 
 	/** "You 7 avg" etc. */
-	const average = (n: number | null) => (n === null ? 'no ratings yet' : `${n} on average`);
+	const average = (n: number | null) => (n === null ? 'no ratings yet' : `${formatPoints(n)} on average`);
 	const percent = (pr: CompareSummary['pairs'][number]) =>
 		pr.percent === null
 			? `${nameOf(pr.a)} and ${nameOf(pr.b)} haven't rated any of the same items yet.`
@@ -144,7 +144,7 @@
 									{#if !e.status && n === null}
 										<span class="text-muted">—</span>
 									{:else}
-										<span class="block font-semibold tabular-nums">{n ?? '—'}</span>
+										<span class="block font-semibold tabular-nums">{n === null ? '—' : formatPoints(n)}</span>
 										{#if label}<span class="block text-xs text-muted">{label}</span>{/if}
 									{/if}
 								</a>
@@ -158,7 +158,7 @@
 									<span
 										class="inline-block rounded-md px-2 py-0.5 font-semibold tabular-nums {isBigGap(gap)
 											? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-											: ''}">{gap}</span
+											: ''}">{formatPoints(gap)}</span
 									>
 								{/if}
 							</a>

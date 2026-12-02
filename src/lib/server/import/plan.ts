@@ -4,11 +4,11 @@
 // (processItem), so the preview's numbers are exactly what the import then does.
 
 import { and, eq, isNull } from 'drizzle-orm';
-import { db, schema } from '../db';
+import { db, rawDb, schema } from '../db';
 import { reindexItem } from '../search/local';
 import { createCategoryFromTemplate, listCategories } from '../services/categories';
 import { insertWatches, watchedEpisodes } from '../services/episodes';
-import { refreshLastLogged, setTags } from '../services/items';
+import { localDay, refreshAverageRating, refreshLastLogged, setTags } from '../services/items';
 import { findExisting } from '../services/provider-items';
 import { TEMPLATE_BY_KEY } from '../templates';
 import { normTitle } from '$lib/import/sheet';
@@ -62,8 +62,14 @@ export interface PlanItem {
 	done: boolean;
 	/** On the watchlist or to-read shelf */
 	planned: boolean;
-	/** Stored rating (0-100) */
+	/**
+	 * Stored rating (0-100) and notes that belong to the item rather than to a dated entry. A rating or
+	 * note only lives on a log, so they go on the log of the latest dated entry (when the plan has one and
+	 * none carries a rating itself), else on a log dated `ratedAt` (when the source says when), else today.
+	 */
 	rating: number | null;
+	/** When the source says the item-level rating was given (YYYY-MM-DD) */
+	ratedAt?: string | null;
 	notes: string | null;
 	tags: string[];
 	logs: PlanLog[];
@@ -195,11 +201,43 @@ function manualIndex(categoryId: number) {
 	return out;
 }
 
+/** A log to write: the plan's own, or one made from the item's rating and notes */
+export interface WantedLog extends PlanLog {
+	/** Made up from an item-level rating or note the source gave no date for: dated today, written once */
+	undated?: boolean;
+}
+
+const joinText = (a: string | null, b: string | null) =>
+	!b || (a ?? '').includes(b) ? a : a ? `${a}\n\n${b}` : b;
+
 /**
- * Works out (and, unless `dry`, writes) what one planned item changes. Never overwrites: a rating
- * already there stays, a status only moves on from planned or empty, notes are added to, logs are
- * kept one per day, and episodes the show already has plays for are left alone, so importing the
- * same export again adds nothing. Returns the item's id when something was written.
+ * The logs a plan item stands for: its dated logs, plus its own rating and notes. Those go on the log
+ * of its latest entry (the day it was watched or read), or, with no entries, on one dated when the
+ * source says it was rated, or today. A rating isn't added when an entry already has one: the entries'
+ * own ratings are the ratings.
+ */
+export function wantedLogs(
+	p: Pick<PlanItem, 'logs' | 'rating' | 'notes'> & { ratedAt?: string | null },
+	today: string
+): WantedLog[] {
+	const logs: WantedLog[] = p.logs.map((l) => ({ ...l }));
+	const rating = p.rating !== null && !logs.some((l) => l.rating !== null) ? p.rating : null;
+	if (rating === null && !p.notes) return logs;
+	const latest = logs.reduce<WantedLog | null>((a, l) => (!a || l.date >= a.date ? l : a), null);
+	if (latest) {
+		latest.rating ??= rating;
+		latest.notes = joinText(latest.notes, p.notes);
+	} else {
+		logs.push({ date: p.ratedAt ?? today, rating, notes: p.notes, undated: !p.ratedAt });
+	}
+	return logs;
+}
+
+/**
+ * Works out (and, unless `dry`, writes) what one planned item changes. Never overwrites: a status only
+ * moves on from planned or empty, logs are kept one per day (a rating or note for a day that already
+ * has a log fills that log's empty ones), and episodes the show already has plays for are left alone,
+ * so importing the same export again adds nothing. Returns the item's id when something was written.
  */
 function processItem(
 	userId: number,
@@ -242,33 +280,54 @@ function processItem(
 		} else if (wanted && wantedKey && (!cur.status || curGroup === 'planned') && wantedKey !== cur.status) {
 			newStatus = wantedKey;
 		}
-		d.ratingSet = p.rating !== null && cur.rating === null;
-		d.notesAdded = !!p.notes && !(cur.notes ?? '').includes(p.notes);
 	} else {
 		d.created = true;
 		newStatus = wantedKey ?? statuses[0]?.key ?? null;
 		d.plannedSet = wanted === 'planned';
-		d.ratingSet = p.rating !== null;
-		d.notesAdded = !!p.notes;
 	}
 
-	// Logs: one per day for the importer
-	const have = new Set<string>();
-	if (itemId) {
-		for (const l of db()
-			.select({ date: schema.itemLogs.date })
-			.from(schema.itemLogs)
-			.where(and(eq(schema.itemLogs.itemId, itemId), eq(schema.itemLogs.userId, userId)))
-			.all())
-			have.add(l.date);
+	// Logs: one per day for the importer. A day that already has a log keeps it, and only its empty
+	// rating or notes are filled in; a rating or note with no date at all is written once.
+	type Have = { id: number | null; date: string; rating: number | null; notes: string | null };
+	const existing: (Have & { undated: number })[] = itemId
+		? (rawDb()
+				.prepare(
+					`SELECT id, date, rating, notes, json_extract(external, '$.undated') IS NOT NULL AS undated
+					 FROM item_logs WHERE item_id = ? AND user_id = ? ORDER BY id`
+				)
+				.all(itemId, userId) as (Have & { undated: number })[])
+		: [];
+	const byDate = new Map<string, Have>();
+	for (const l of existing) if (!byDate.has(l.date)) byDate.set(l.date, l);
+	const hadUndated = existing.some((l) => l.undated);
+	const newLogs: WantedLog[] = [];
+	const fills: { id: number; rating: number | null; notes: string | null }[] = [];
+	for (const l of wantedLogs(p, localDay(Date.now()))) {
+		if (l.undated && hadUndated) {
+			d.logsSkipped++;
+			continue;
+		}
+		const have = byDate.get(l.date);
+		if (!have) {
+			byDate.set(l.date, { id: null, date: l.date, rating: l.rating, notes: l.notes });
+			newLogs.push(l);
+			continue;
+		}
+		const rating = l.rating !== null && have.rating === null ? l.rating : have.rating;
+		const notes = l.notes && !have.notes ? l.notes : have.notes;
+		if (have.id === null || (rating === have.rating && notes === have.notes)) {
+			d.logsSkipped++;
+			continue;
+		}
+		if (rating !== have.rating) d.ratingSet = true;
+		if (notes !== have.notes) d.notesAdded = true;
+		fills.push({ id: have.id, rating, notes });
+		have.rating = rating;
+		have.notes = notes;
 	}
-	const newLogs = p.logs.filter((l) => {
-		if (have.has(l.date)) return false;
-		have.add(l.date);
-		return true;
-	});
 	d.logsAdded = newLogs.length;
-	d.logsSkipped = p.logs.length - newLogs.length;
+	if (newLogs.some((l) => l.rating !== null)) d.ratingSet = true;
+	if (newLogs.some((l) => l.notes)) d.notesAdded = true;
 
 	// Episodes of shows linked to TMDB: the same rule as the Yamtrack import
 	const tracked = !!p.ref && isTrackedShow(p.ref);
@@ -317,6 +376,7 @@ function processItem(
 			d.ratingSet ||
 			d.notesAdded ||
 			d.logsAdded > 0 ||
+			fills.length > 0 ||
 			d.episodesAdded > 0 ||
 			d.tagsAdded > 0;
 	}
@@ -326,8 +386,6 @@ function processItem(
 	if (cur && itemId) {
 		const patch: Partial<typeof schema.items.$inferInsert> = {};
 		if (newStatus !== undefined) patch.status = newStatus;
-		if (d.ratingSet) patch.rating = p.rating;
-		if (d.notesAdded) patch.notes = cur.notes ? `${cur.notes}\n\n${p.notes}` : p.notes;
 		if (plays.length) {
 			// Progress typed in by hand is replaced by the episodes
 			const custom = { ...cur.custom };
@@ -351,8 +409,6 @@ function processItem(
 				title: p.title,
 				subtitle: p.subtitle ?? null,
 				status: newStatus ?? null,
-				rating: p.rating,
-				notes: p.notes,
 				custom: Object.fromEntries(Object.entries(p.custom ?? {}).filter(([k]) => ctx.fieldKeys.has(k))),
 				provider: p.ref?.provider ?? null,
 				providerKind: p.ref?.providerKind ?? null,
@@ -373,6 +429,13 @@ function processItem(
 		}
 	}
 
+	for (const f of fills) {
+		db()
+			.update(schema.itemLogs)
+			.set({ rating: f.rating, notes: f.notes })
+			.where(eq(schema.itemLogs.id, f.id))
+			.run();
+	}
 	for (const l of newLogs) {
 		db()
 			.insert(schema.itemLogs)
@@ -382,11 +445,12 @@ function processItem(
 				date: l.date,
 				rating: l.rating,
 				notes: l.notes,
-				external: { imported: provenance }
+				external: { imported: provenance, ...(l.undated ? { undated: true } : {}) }
 			})
 			.run();
 	}
 	if (newLogs.length) refreshLastLogged(itemId, userId);
+	if (newLogs.length || fills.length) refreshAverageRating(itemId, userId);
 	if (plays.length) insertWatches(userId, itemId, plays, { onlyNew: false });
 	return { delta: d, itemId };
 }

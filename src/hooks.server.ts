@@ -13,6 +13,7 @@ import {
 } from '$lib/server/auth';
 import { isCrossSiteWrite } from '$lib/server/csrf';
 import { startBackupScheduler } from '$lib/server/backup';
+import { migrateRatingsToLogs } from '$lib/server/services/ratings-migration';
 import { startReleaseScheduler } from '$lib/server/services/releases';
 import { startLastfmScheduler } from '$lib/server/services/lastfm-sync';
 import { startWatchingScheduler } from '$lib/server/services/watching';
@@ -23,6 +24,15 @@ export const init: ServerInit = async () => {
 	const c = cfg();
 	for (const dir of [c.dataDir, c.uploadsDir, c.backupsDir, c.tmpDir]) fs.mkdirSync(dir, { recursive: true });
 	db(); // opens the database and applies migrations
+	// Once: ratings and notes that were kept on items move onto logs (after a backup of the database)
+	try {
+		migrateRatingsToLogs();
+	} catch (e) {
+		console.error(
+			'[migrate] moving ratings and notes onto logs failed; it will try again at the next start',
+			e
+		);
+	}
 	// Leftover import uploads older than a day
 	for (const f of fs.readdirSync(c.tmpDir)) {
 		const p = path.join(c.tmpDir, f);

@@ -76,9 +76,9 @@ const lagavulin = createItem(
 		title: 'Lagavulin 16',
 		subtitle: 'Islay',
 		status: 'tasted',
-		rating: 90,
+		// (his rating, 90, is the average of the two rated logs added below)
 		favorite: true,
-		notes: "Daniel's note on the bottle",
+		description: "Daniel's description of the bottle",
 		custom: { distillery: 'Lagavulin', age: 16, price: 99, abv: 43 }
 	},
 	['smoky', 'islay']
@@ -265,7 +265,7 @@ describe('what a visitor sees', () => {
 		}
 	});
 
-	it("shows the owner's notes and logs only", () => {
+	it("shows the owner's description, rating and logs only", () => {
 		const item = links.viewSharedItem(token, lagavulin.id, NOW);
 		expect(item).toMatchObject({
 			title: 'Lagavulin 16',
@@ -273,7 +273,7 @@ describe('what a visitor sees', () => {
 			statusLabel: 'Tasted',
 			rating: 90,
 			favorite: true,
-			notes: "Daniel's note on the bottle",
+			description: "Daniel's description of the bottle",
 			tags: ['islay', 'smoky'],
 			moreLogs: 0,
 			listening: null,

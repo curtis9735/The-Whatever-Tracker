@@ -1,8 +1,14 @@
 import { and, eq } from 'drizzle-orm';
-import { db, schema } from '../db';
+import { db, rawDb, schema } from '../db';
 import { reindexItem } from '../search/local';
 import { addFieldDefinition, addSelectOptions, getCategoryById } from '../services/categories';
-import { firstDoneStatus, setTags } from '../services/items';
+import {
+	firstDoneStatus,
+	localDay,
+	refreshAverageRating,
+	refreshLastLogged,
+	setTags
+} from '../services/items';
 import {
 	buildRows,
 	countRows,
@@ -156,7 +162,8 @@ function applyPlan(
 			if (r.image) addLink(itemId, r.image);
 			if (r.log && addLog(itemId, r.log)) {
 				logsAdded++;
-				promoteIfPlanned(itemId);
+				// A dated log is "I did it"; a rating or note on its own isn't
+				if (r.log.date) promoteIfPlanned(itemId);
 			}
 			touched.add(itemId);
 		}
@@ -189,9 +196,8 @@ function applyPlan(
 				title: r.name,
 				subtitle: r.subtitle ?? null,
 				status: r.status ?? firstStatus,
-				rating: r.rating ?? null,
+				description: r.description ?? null,
 				barcode: r.barcode ?? null,
-				notes: r.notes ?? null,
 				custom: r.custom,
 				createdAt: now,
 				updatedAt: now
@@ -209,11 +215,8 @@ function applyPlan(
 		if (r.subtitle) patch.subtitle = r.subtitle;
 		if (r.barcode) patch.barcode = r.barcode;
 		if (r.status && !r.statusFromBlank) patch.status = r.status;
-		if (r.rating !== undefined && r.rating !== null) patch.rating = r.rating;
+		if (r.description) patch.description = r.description;
 		if (Object.keys(r.custom).length) patch.custom = { ...cur.custom, ...r.custom };
-		if (r.notes && !(cur.notes ?? '').includes(r.notes)) {
-			patch.notes = cur.notes ? `${cur.notes}\n\n${r.notes}` : r.notes;
-		}
 		db().update(schema.items).set(patch).where(eq(schema.items.id, id)).run();
 		return id;
 	}
@@ -239,45 +242,59 @@ function applyPlan(
 			db().update(schema.items).set({ coverImageId: img.id }).where(eq(schema.items.id, itemId)).run();
 	}
 
-	/** One log per date; importing the same sheet again adds nothing. Only the owner's own logs count. */
+	/**
+	 * One log per date; importing the same sheet again adds nothing. Only the owner's own logs count. A day
+	 * that already has a log keeps it, and only its empty rating or notes are filled in. A row with no date
+	 * (only a rating or notes) gets a log dated today, once: the log is marked so a later import of the same
+	 * sheet doesn't add it again. Returns whether a log was added.
+	 */
 	function addLog(itemId: number, l: NonNullable<BuiltRow['log']>) {
-		const theirs = and(eq(schema.itemLogs.itemId, itemId), eq(schema.itemLogs.userId, userId));
+		const undated = l.date === null;
+		if (undated) {
+			const marked = rawDb()
+				.prepare(
+					"SELECT 1 FROM item_logs WHERE item_id = ? AND user_id = ? AND json_extract(external, '$.undated') IS NOT NULL"
+				)
+				.get(itemId, userId);
+			if (marked) return false;
+		}
+		const date = l.date ?? localDay(Date.now());
 		const dup = db()
-			.select({ id: schema.itemLogs.id })
+			.select()
 			.from(schema.itemLogs)
-			.where(and(theirs, eq(schema.itemLogs.date, l.date)))
+			.where(
+				and(
+					eq(schema.itemLogs.itemId, itemId),
+					eq(schema.itemLogs.userId, userId),
+					eq(schema.itemLogs.date, date)
+				)
+			)
+			.orderBy(schema.itemLogs.id)
 			.get();
-		if (dup) return false;
-		const item = db()
-			.select({ rating: schema.items.rating })
-			.from(schema.items)
-			.where(eq(schema.items.id, itemId))
-			.get();
+		if (dup) {
+			const rating = dup.rating ?? l.rating ?? null;
+			const notes = dup.notes || l.notes || null;
+			if (rating !== dup.rating || notes !== dup.notes) {
+				db().update(schema.itemLogs).set({ rating, notes }).where(eq(schema.itemLogs.id, dup.id)).run();
+				refreshAverageRating(itemId, userId);
+			}
+			return false;
+		}
 		db()
 			.insert(schema.itemLogs)
 			.values({
 				itemId,
 				userId,
-				date: l.date,
-				rating: item?.rating ?? null,
+				date,
+				rating: l.rating ?? null,
 				notes: l.notes ?? null,
 				location: l.where ?? null,
-				custom: l.custom
+				custom: l.custom,
+				external: undated ? { undated: true } : null
 			})
 			.run();
-		db()
-			.update(schema.items)
-			.set({
-				lastLoggedAt: db()
-					.select({ d: schema.itemLogs.date })
-					.from(schema.itemLogs)
-					.where(theirs)
-					.orderBy(schema.itemLogs.date)
-					.all()
-					.at(-1)!.d
-			})
-			.where(eq(schema.items.id, itemId))
-			.run();
+		refreshLastLogged(itemId, userId);
+		refreshAverageRating(itemId, userId);
 		return true;
 	}
 

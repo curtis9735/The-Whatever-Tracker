@@ -254,7 +254,7 @@ describe('GET /api/offline/catalog', () => {
 	it('has only titles and list names of lists the person can log in', async () => {
 		const h = household();
 		const own = createCategoryFromTemplate(h.viewer.id, 'movies');
-		createItem(h.viewer.id, { categoryId: own.id, title: 'Heat', notes: 'secret', rating: 90 });
+		createItem(h.viewer.id, { categoryId: own.id, title: 'Heat', description: 'secret' });
 		const body = await get(h.viewer.id);
 		expect(body.userId).toBe(h.viewer.id);
 		const titles = body.items.map((i: { title: string }) => i.title);

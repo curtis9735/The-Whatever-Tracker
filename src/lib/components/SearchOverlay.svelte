@@ -569,6 +569,7 @@
 						{#key addCategory.id}
 							<RatingInput name="rating" id="add-rating" />
 						{/key}
+						<p class="hint">Saved on a first log: dated above, or today. Your status stays as chosen.</p>
 					</form>
 				{/if}
 				{#if addError}<p class="error-box">{addError}</p>{/if}

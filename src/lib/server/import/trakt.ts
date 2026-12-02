@@ -35,6 +35,8 @@ export interface TraktTitle {
 	watches: string[];
 	episodes: { season: number; episode: number; date: string | null }[];
 	rating: number | null;
+	/** The day it was rated (rated_at) */
+	ratedAt: string | null;
 	watchlist: boolean;
 	/** Plays recorded without any dates (the "watched" export of a movie with no history entry) */
 	undated: boolean;
@@ -126,6 +128,7 @@ export function parseTrakt(files: InputFile[]): TraktParsed {
 				watches: [],
 				episodes: [],
 				rating: null,
+				ratedAt: null,
 				watchlist: false,
 				undated: false,
 				comments: []
@@ -201,6 +204,7 @@ export function parseTrakt(files: InputFile[]): TraktParsed {
 						: null;
 				if (t && r !== null && r >= 1) {
 					t.rating = toStored(Math.min(r, 10));
+					t.ratedAt = dayOf(e.rated_at);
 					entries++;
 					used = true;
 				}
@@ -358,6 +362,7 @@ export async function resolveTrakt(parsed: TraktParsed, onProgress?: Progress): 
 			done: kind === 'movie' && (dates.length > 0 || t.undated),
 			planned: t.watchlist && dates.length === 0 && !t.undated && t.episodes.length === 0,
 			rating: t.rating,
+			ratedAt: t.ratedAt,
 			notes: t.comments.join('\n\n') || null,
 			tags: [],
 			logs: dates.map((date) => ({ date, rating: null, notes: null })),

@@ -11,8 +11,8 @@ import type { FieldDef, MetadataFact, SetlistEvent, StatusDef } from '$lib/types
 /*
  * Read-only share links: a long secret URL that shows one list to people without an account.
  * Everything a visitor can reach goes through a token and is scoped to that token's list, and shows
- * the list owner's own view of it: their status, rating and notes on each item (never anyone else's
- * progress) and only the owner's logs. Nothing here writes except the link's own view counter.
+ * the list owner's own view of it: their status and rating (the average of their logs) on each
+ * item, and the item's description (never anyone else's progress) and only the owner's logs. Nothing here writes except the link's own view counter.
  */
 
 /** 32 random bytes as base64url */
@@ -339,7 +339,6 @@ export interface SharedItem {
 	statusLabel: string | null;
 	rating: number | null;
 	favorite: boolean;
-	notes: string | null;
 	fields: { label: string; value: string }[];
 	tags: string[];
 	genres: string[];
@@ -359,7 +358,7 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 	const sqlite = rawDb();
 	const item = sqlite
 		.prepare(
-			`SELECT id, title, subtitle, description, status, rating, favorite, notes, custom, metadata,
+			`SELECT id, title, subtitle, description, status, rating, favorite, custom, metadata,
 				cover_image_id AS cover
 			 FROM items WHERE id = ? AND category_id = ? AND user_id = ?`
 		)
@@ -372,7 +371,6 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 				status: string | null;
 				rating: number | null;
 				favorite: number;
-				notes: string | null;
 				custom: string;
 				metadata: string | null;
 				cover: number | null;
@@ -471,7 +469,6 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 		statusLabel: s.statuses.find((st) => st.key === item.status)?.label ?? null,
 		rating: item.rating,
 		favorite: !!item.favorite,
-		notes: item.notes,
 		fields,
 		tags: getItemTags(item.id),
 		genres: Array.isArray(meta.genres) ? meta.genres.map(text).filter(Boolean) : [],

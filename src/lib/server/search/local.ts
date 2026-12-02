@@ -23,20 +23,17 @@ function valuesToText(obj: unknown): string {
 		.join(' ');
 }
 
-/** Rebuilds the search document for one item (title, tags, custom fields, log notes...). */
+/** Rebuilds the search document for one item (title, description, tags, custom fields, log notes...). */
 export function reindexItem(itemId: number) {
 	const sqlite = rawDb();
 	const item = sqlite
-		.prepare(
-			'SELECT id, title, subtitle, description, notes, custom, barcode, metadata FROM items WHERE id = ?'
-		)
+		.prepare('SELECT id, title, subtitle, description, custom, barcode, metadata FROM items WHERE id = ?')
 		.get(itemId) as
 		| {
 				id: number;
 				title: string;
 				subtitle: string | null;
 				description: string | null;
-				notes: string | null;
 				custom: string;
 				barcode: string | null;
 				metadata: string | null;
@@ -54,13 +51,6 @@ export function reindexItem(itemId: number) {
 		.prepare('SELECT notes, location, custom FROM item_logs WHERE item_id = ?')
 		.all(itemId) as { notes: string | null; location: string | null; custom: string }[];
 
-	// Notes of the people a list is shared with (the owner's are on the item)
-	const progressNotes = (
-		sqlite.prepare('SELECT notes FROM item_progress WHERE item_id = ? AND notes IS NOT NULL').all(itemId) as {
-			notes: string;
-		}[]
-	).map((r) => r.notes);
-
 	let genres = '';
 	try {
 		const meta = item.metadata ? JSON.parse(item.metadata) : null;
@@ -71,8 +61,6 @@ export function reindexItem(itemId: number) {
 
 	const body = [
 		item.description,
-		item.notes,
-		...progressNotes,
 		item.barcode,
 		genres,
 		tagNames.join(' '),

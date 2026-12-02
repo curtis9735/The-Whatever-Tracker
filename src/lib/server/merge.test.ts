@@ -37,6 +37,9 @@ function setup() {
 
 const row = (id: number) =>
 	rawDb().prepare('SELECT * FROM items WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+// Item notes aren't written any more (they moved onto logs), so a leftover one is set directly
+const setNotes = (id: number, notes: string) =>
+	rawDb().prepare('UPDATE items SET notes = ? WHERE id = ?').run(notes, id);
 const count = (table: string, col: string, id: number) =>
 	(rawDb().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${col} = ?`).get(id) as { n: number }).n;
 
@@ -205,21 +208,23 @@ describe('merging', () => {
 		expect(row(keep.id)!.last_logged_at).toBe('2024-05-01');
 	});
 
-	it('keeps its own details and fills blank ones; notes are joined; custom fields fill', () => {
+	it('keeps its own details and fills blank ones; leftover notes are joined; custom fields fill', () => {
 		const h = setup();
-		const keep = h.make('Heat', { subtitle: 'Mann', notes: 'mine', custom: { a: 'x', b: '' } });
+		const keep = h.make('Heat', { subtitle: 'Mann', custom: { a: 'x', b: '' } });
 		const drop = h.make('Heat', {
 			subtitle: 'Other',
 			description: 'A heist.',
 			barcode: '123',
-			notes: 'theirs',
 			externalUrl: 'https://example.com',
 			metadata: { year: '1995' },
 			custom: { a: 'y', b: 'filled', c: 3 },
-			rating: 80,
 			favorite: true,
 			status: 'completed'
 		});
+		setNotes(keep.id, 'mine');
+		setNotes(drop.id, 'theirs');
+		// The dropped item's rated log moves over, so the kept item is rated by it
+		log(h.owner.id, drop.id, '2024-01-01', { rating: 80 });
 		merge.mergeItems(h.owner.id, keep.id, drop.id);
 		const r = row(keep.id)!;
 		expect(r.subtitle).toBe('Mann');
@@ -234,14 +239,19 @@ describe('merging', () => {
 		expect(r.status).toBe('completed');
 	});
 
-	it('does not repeat identical notes, and keeps its own rating and status', () => {
+	it('does not repeat identical notes, keeps its own status, and rates by both items’ logs together', () => {
 		const h = setup();
-		const keep = h.make('Heat', { notes: 'same', rating: 50, status: 'planned' });
-		const drop = h.make('Heat', { notes: 'same', rating: 90, status: 'completed' });
+		const keep = h.make('Heat', { status: 'planned' });
+		const drop = h.make('Heat', { status: 'completed' });
+		setNotes(keep.id, 'same');
+		setNotes(drop.id, 'same');
+		log(h.owner.id, keep.id, '2024-01-01', { rating: 50 });
+		log(h.owner.id, drop.id, '2024-02-02', { rating: 90 });
 		merge.mergeItems(h.owner.id, keep.id, drop.id);
 		const r = row(keep.id)!;
 		expect(r.notes).toBe('same');
-		expect(r.rating).toBe(50);
+		// The average of the logs they have now, not either item's old rating
+		expect(r.rating).toBe(70);
 		expect(r.status).toBe('planned');
 	});
 
@@ -316,18 +326,19 @@ describe('merging', () => {
 				.insert(schema.itemProgress)
 				.values({ itemId, userId, updatedAt: at, ...v })
 				.run();
-		prog(keep.id, h.erin.id, { rating: 70, notes: 'e1' });
-		prog(drop.id, h.erin.id, { rating: 30, status: 'completed', favorite: true, notes: 'e2' });
-		prog(drop.id, vic.id, { rating: 90 });
-		log(vic.id, drop.id, '2024-03-03');
-		log(h.erin.id, drop.id, '2024-04-04');
-		log(h.erin.id, keep.id, '2024-01-01');
+		prog(keep.id, h.erin.id, { notes: 'e1' });
+		prog(drop.id, h.erin.id, { status: 'completed', favorite: true, notes: 'e2' });
+		prog(drop.id, vic.id, {});
+		// Ratings come from each person's logs: Erin's two logs are averaged, Vic's one moves over
+		log(vic.id, drop.id, '2024-03-03', { rating: 90 });
+		log(h.erin.id, drop.id, '2024-04-04', { rating: 30 });
+		log(h.erin.id, keep.id, '2024-01-01', { rating: 70 });
 
 		const s = merge.mergeItems(h.owner.id, keep.id, drop.id);
 
 		expect(s.people).toBe(2);
 		expect(items.getItem(h.erin.id, keep.id)).toMatchObject({
-			rating: 70,
+			rating: 50,
 			status: 'completed',
 			favorite: true,
 			notes: 'e1\n\ne2',
@@ -337,10 +348,10 @@ describe('merging', () => {
 		expect(count('item_progress', 'item_id', keep.id)).toBe(2);
 	});
 
-	it('removes the dropped item from the search index and indexes the kept one with the moved notes', () => {
+	it('removes the dropped item from the search index and indexes the kept one with the moved description and log notes', () => {
 		const h = setup();
 		const keep = h.make('Heat');
-		const drop = h.make('Heat Wave', { notes: 'zebrafish' });
+		const drop = h.make('Heat Wave', { description: 'zebrafish' });
 		expect(searchLocal(h.owner.id, 'zebrafish').map((x) => x.id)).toEqual([drop.id]);
 		log(h.owner.id, drop.id, '2024-01-01', { notes: 'quokka' });
 		merge.mergeItems(h.owner.id, keep.id, drop.id);

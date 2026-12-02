@@ -2,7 +2,7 @@ import type { Category, Item } from '../db/schema';
 import { rawDb } from '../db';
 import { searchSetlists, setlistfmEnabled, type SetlistQuery } from '../providers/setlistfm';
 import { ME, PROGRESS_JOIN, mine, seesList } from './access';
-import { addLog, getItem, type LogInput } from './items';
+import { addLog, getItem, type LogInput, type LogOptions } from './items';
 import { imageSrc, type ImageRef } from '$lib/images';
 import { SETLIST_SOURCE } from '$lib/kinds';
 import { parseListView, type ListView } from '$lib/list-view';
@@ -68,7 +68,8 @@ export async function addLogWithShow(
 	userId: number,
 	itemId: number,
 	category: Category,
-	input: LogInput
+	input: LogInput,
+	options: LogOptions = {}
 ): Promise<{ log: ReturnType<typeof addLog>; show: ShowLookup }> {
 	// Logs are each person's own, so seeing the list is enough
 	const item = getItem(userId, itemId);
@@ -88,7 +89,7 @@ export async function addLogWithShow(
 			show = 'failed';
 		}
 	}
-	return { log: addLog(userId, itemId, entry, category.statuses), show };
+	return { log: addLog(userId, itemId, entry, category.statuses, options), show };
 }
 
 export const SHOW_LOOKUP_FAILED =

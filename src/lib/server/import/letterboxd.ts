@@ -28,6 +28,8 @@ export interface LbFilm {
 	entries: LbEntry[];
 	/** From ratings.csv (stored, 0-100) */
 	rating: number | null;
+	/** The day that rating was given (ratings.csv's Date) */
+	ratedAt: string | null;
 	watched: boolean;
 	watchlist: boolean;
 	/** A review that isn't tied to a day */
@@ -127,6 +129,7 @@ export function parseLetterboxd(files: InputFile[]): LetterboxdParsed {
 				year,
 				entries: [],
 				rating: null,
+				ratedAt: null,
 				watched: false,
 				watchlist: false,
 				review: null,
@@ -155,7 +158,11 @@ export function parseLetterboxd(files: InputFile[]): LetterboxdParsed {
 	for (const r of picked.get('ratings')?.rows ?? []) {
 		const f = film(r);
 		if (!f) continue;
-		f.rating = stars(r.rating) ?? f.rating;
+		const rating = stars(r.rating);
+		if (rating !== null) {
+			f.rating = rating;
+			f.ratedAt = dateOnly(r.date);
+		}
 		f.watched = true;
 	}
 	for (const r of picked.get('watched')?.rows ?? []) {
@@ -227,6 +234,7 @@ export async function resolveLetterboxd(parsed: LetterboxdParsed, onProgress?: P
 			// The watchlist only counts for films not watched
 			planned: f.watchlist && !f.watched,
 			rating: f.rating ?? last?.rating ?? null,
+			ratedAt: f.rating !== null ? f.ratedAt : null,
 			notes: f.review,
 			tags: f.tags,
 			logs,
@@ -252,7 +260,10 @@ export function mergeSameRef(items: PlanItem[]): PlanItem[] {
 		}
 		prev.done ||= p.done;
 		prev.planned = prev.planned && p.planned;
-		prev.rating ??= p.rating;
+		if (prev.rating === null) {
+			prev.rating = p.rating;
+			prev.ratedAt = p.ratedAt;
+		}
 		if (p.status || prev.status) {
 			const rank = { planned: 0, dropped: 1, active: 2, done: 3 };
 			if (rank[p.status ?? 'planned'] > rank[prev.status ?? 'planned']) prev.status = p.status;

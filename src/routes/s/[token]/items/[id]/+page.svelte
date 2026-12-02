@@ -80,13 +80,6 @@
 		<p class="text-sm leading-relaxed whitespace-pre-line">{item.description}</p>
 	{/if}
 
-	{#if item.notes}
-		<section>
-			<h2 class="section-title mb-2">Notes</h2>
-			<div class="card p-4 text-sm whitespace-pre-line">{item.notes}</div>
-		</section>
-	{/if}
-
 	{#if item.fields.length || item.facts.length}
 		<section>
 			<h2 class="section-title mb-2">Details</h2>

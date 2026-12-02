@@ -30,7 +30,6 @@ import {
 import { parseEpisodePick, parseLogForm, todayIso } from '$lib/server/forms';
 import { ImageError } from '$lib/server/images/store';
 import { canFindSetlists } from '$lib/server/services/concerts';
-import { parseRatingInput } from '$lib/ratings';
 import { isTrackedShow } from '$lib/episodes';
 import { isIsoDate } from '$lib/journal';
 import {
@@ -128,7 +127,7 @@ async function saveImages(
 	return warnings;
 }
 
-// Status, favorite, rating, logs and episodes are each person's own: anyone the list is shared with,
+// Status, favorite, logs and episodes are each person's own (a rating is the average of their logs'): anyone the list is shared with,
 // even to view, keeps theirs. Photos, details, links and deleting change the item for everyone.
 export const actions: Actions = {
 	status: async ({ request, locals, params }) => {
@@ -144,13 +143,6 @@ export const actions: Actions = {
 		const userId = locals.user!.id;
 		const item = getItem(userId, itemId(params));
 		updateItem(userId, item.id, { favorite: !item.favorite });
-	},
-
-	rate: async ({ request, locals, params }) => {
-		const userId = locals.user!.id;
-		const item = getItem(userId, itemId(params));
-		const rating = parseRatingInput((await request.formData()).get('rating'));
-		updateItem(userId, item.id, { rating });
 	},
 
 	addLog: async ({ request, locals, params }) => {

@@ -654,7 +654,7 @@
 					<h2 class="font-semibold">Sharing</h2>
 					<p class="mt-1 text-sm text-muted">
 						People you share with see this list's items, fields and photos. Each keeps their own status,
-						rating, favorites, notes, logs and episodes.
+						favorites, logs (with their ratings) and episodes.
 					</p>
 				</div>
 				{#if data.people.length}

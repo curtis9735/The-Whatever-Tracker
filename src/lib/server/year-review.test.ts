@@ -302,10 +302,12 @@ describe('year in review', () => {
 		]);
 	});
 
-	it('rates a list by the best log, falling back to the item itself', () => {
+	it('rates a list by the best log this year, falling back to the item’s own average rating', () => {
 		const u = person('rater');
-		u.log(u.lists.whiskey.id, 'Item rated', '2026-03-01', {}, { rating: 80 });
-		u.log(u.lists.whiskey.id, 'Log rated', '2026-03-02', rate(90), { rating: 10 });
+		// The item's rating is the average of its logs: this one is rated by a log from an earlier year
+		u.log(u.lists.whiskey.id, 'Item rated', '2025-03-01', rate(80));
+		u.log(u.lists.whiskey.id, 'Item rated', '2026-03-01');
+		u.log(u.lists.whiskey.id, 'Log rated', '2026-03-02', rate(90));
 		u.log(u.lists.whiskey.id, 'Unrated', '2026-03-03');
 		const top = yearInReview(u.user.id, 2026, TODAY).lists[0].topRated;
 		expect(top.map((t) => `${t.title}:${t.rating}`)).toEqual(['Log rated:90', 'Item rated:80']);

@@ -2,12 +2,11 @@
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import ItemForm from '$lib/components/ItemForm.svelte';
-	import RatingInput from '$lib/components/RatingInput.svelte';
 	import { PROGRESS_KEYS } from '$lib/episodes';
 
 	let { data, form } = $props();
 	const cat = $derived(data.target.category);
-	// On a shared list, status, favorite, rating and notes are each person's own
+	// On a shared list, status and favorite are each person's own
 	const shared = $derived(cat.access !== 'owner' || cat.sharedWith > 0);
 	let busy = $state(false);
 </script>
@@ -60,8 +59,8 @@
 			{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
 			{#if shared}
 				<p class="hint">
-					Status, favorite, rating and notes are just yours. Everything else changes the item for everyone
-					with this list.
+					Status and favorite are just yours. Everything else, the description included, changes the item for
+					everyone with this list.
 				</p>
 			{/if}
 			{#key cat.id}
@@ -118,11 +117,6 @@
 						Favorite
 					</label>
 				</div>
-			</div>
-			<RatingInput value={data.item.rating} name="rating" label="Your rating" />
-			<div>
-				<label class="label" for="notes">Your notes</label>
-				<textarea class="input" id="notes" name="notes" rows="4">{data.item.notes ?? ''}</textarea>
 			</div>
 			<p class="hint">
 				{cat.ownerName} shared this list with you to view, so only your own progress changes here.

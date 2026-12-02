@@ -10,11 +10,15 @@ import { buildAlbumIndex, findAlbumItem, parseLastfmAlbumId } from '../album-mat
 import { addLogWithShow, afterAddPath } from './concerts';
 import { refreshItemReleases } from './releases';
 import { libraryMatches, reindexItem } from '../search/local';
+import { todayIso } from '../forms';
+import type { Item } from '../db/schema';
 import type { NormalizedMetadata } from '$lib/types';
 
 export function metadataToStore(d: NormalizedMetadata) {
 	return {
 		year: d.year ?? null,
+		// What the source said, so a refresh can tell its own text from a description written by hand
+		providerDescription: d.description ?? null,
 		...(d.artist ? { artist: d.artist } : {}),
 		...(d.mbid ? { mbid: d.mbid } : {}),
 		...(d.tracks ? { tracks: d.tracks } : {}),
@@ -85,6 +89,7 @@ export interface AddFromProviderInput {
 	id: string;
 	categoryId: number;
 	status: string | null;
+	/** Goes on a first log (dated `logDate`, or today when there's a rating or note but no date) */
 	rating: number | null;
 	logDate: string | null;
 	logNotes?: string | null;
@@ -124,7 +129,6 @@ export async function addFromProvider(userId: number, input: AddFromProviderInpu
 		subtitle: d.subtitle ?? null,
 		description: d.description ?? null,
 		status,
-		rating: input.rating,
 		provider: input.provider,
 		providerKind: input.kind,
 		providerId: input.id,
@@ -135,13 +139,18 @@ export async function addFromProvider(userId: number, input: AddFromProviderInpu
 	const art = d.largeImageUrl ?? d.imageUrl;
 	if (art) await addImage(userId, { itemId: item.id }, { type: 'url', url: art, linkOnly: true });
 	let first: Awaited<ReturnType<typeof addLogWithShow>> | null = null;
-	if (input.logDate) {
-		// Concerts: the setlist.fm show from that day comes along with the first log
-		first = await addLogWithShow(userId, item.id, category, {
-			date: input.logDate,
-			rating: input.rating,
-			notes: input.logNotes ?? null
-		});
+	// A rating or note needs a log to live on: the given day, else today
+	const logDate = input.logDate ?? (input.rating !== null || input.logNotes ? todayIso() : null);
+	if (logDate) {
+		// Concerts: the setlist.fm show from that day comes along with the first log. The status they
+		// chose stays as it is: this log is not a "watched it" check-in.
+		first = await addLogWithShow(
+			userId,
+			item.id,
+			category,
+			{ date: logDate, rating: input.rating, notes: input.logNotes ?? null },
+			{ promote: false }
+		);
 	}
 	reindexItem(item.id);
 	lookUpReleases(userId, item.id);
@@ -223,6 +232,7 @@ export async function linkToProvider(userId: number, itemId: number, ref: Provid
 		providerKind: ref.kind,
 		providerId: ref.id,
 		subtitle: item.subtitle || d.subtitle || null,
+		// Written by hand or already from the source: kept; empty: filled
 		description: item.description || d.description || null,
 		externalUrl: d.url ?? item.externalUrl,
 		metadata: metadataToStore(d)
@@ -240,7 +250,19 @@ function lookUpReleases(userId: number, itemId: number) {
 	});
 }
 
-/** Re-pulls provider data. Keeps the user's own title; refreshes description, subtitle and facts. */
+/**
+ * Whether an item's description is still the source's own text, so a refresh may replace it: empty, the
+ * same as what the source gave last time, or from before that was recorded. One written by hand is the
+ * list's text and stays.
+ */
+function descriptionIsFromSource(item: Pick<Item, 'description' | 'metadata'>) {
+	if (!item.description) return true;
+	const meta = item.metadata as { providerDescription?: string | null } | null;
+	if (!meta || !('providerDescription' in meta)) return true;
+	return meta.providerDescription === item.description;
+}
+
+/** Re-pulls provider data. Keeps the user's own title and any description written by hand; refreshes subtitle and facts. */
 export async function refreshMetadata(userId: number, itemId: number) {
 	const item = getItem(userId, itemId, 'edit');
 	if (!item.provider || !item.providerKind || !item.providerId)
@@ -248,7 +270,7 @@ export async function refreshMetadata(userId: number, itemId: number) {
 	const d = await fetchDetails(item.provider, item.providerKind, item.providerId);
 	updateItem(userId, itemId, {
 		subtitle: d.subtitle ?? item.subtitle,
-		description: d.description ?? item.description,
+		description: descriptionIsFromSource(item) ? (d.description ?? item.description) : item.description,
 		externalUrl: d.url ?? item.externalUrl,
 		metadata: metadataToStore(d)
 	});

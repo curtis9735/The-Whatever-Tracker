@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { rawDb } from '../db';
 import { reindexItem } from '../search/local';
 import { listAccess, requireAccess } from './access';
-import { refreshLastLogged } from './items';
+import { refreshAverageRating, refreshLastLogged } from './items';
 import { normTitle } from '$lib/import/sheet';
 import type { ImageRef } from '$lib/images';
 
@@ -353,7 +353,11 @@ export function mergeItems(userId: number, keepId: number, dropId: number): Merg
 			u: number;
 		}[])
 			everyone.add(p.u);
-		for (const u of everyone) refreshLastLogged(keepId, u);
+		// …and so is each person's rating, the average of their rated logs (the logs they had on both items now count together)
+		for (const u of everyone) {
+			refreshLastLogged(keepId, u);
+			refreshAverageRating(keepId, u);
+		}
 	})();
 
 	reindexItem(dropId); // gone: leaves the search index

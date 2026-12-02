@@ -10,12 +10,16 @@ import type { Table } from './table';
 // --- Mapping ----------------------------------------------------------------------------
 //
 // Each column's target is a string, so a mapping is plain JSON:
-//   skip | basic:name|subtitle|notes|barcode|status|rating|tags|image
-//   field:<key>  logfield:<key>  log:date|where|notes  new:<type>   (a new item field named after the column)
+//   skip | basic:name|subtitle|description|notes|barcode|status|rating|tags|image
+//   field:<key>  logfield:<key>  log:date|where  new:<type>   (a new item field named after the column)
+//
+// `description` is the item's shared text. `notes` and `rating` are written on a log: the one the Date
+// column dates, or (with no Date column, or a blank date) one made on the day of the import.
 
 export const BASIC_TARGETS = [
 	'name',
 	'subtitle',
+	'description',
 	'notes',
 	'barcode',
 	'status',
@@ -23,7 +27,7 @@ export const BASIC_TARGETS = [
 	'tags',
 	'image'
 ] as const;
-export const LOG_TARGETS = ['date', 'where', 'notes'] as const;
+export const LOG_TARGETS = ['date', 'where'] as const;
 export const NEW_FIELD_TYPES: FieldType[] = ['text', 'longtext', 'number', 'date', 'boolean', 'url'];
 
 export interface ImportMapping {
@@ -33,7 +37,7 @@ export interface ImportMapping {
 	statusMap: Record<string, string>;
 	/** Scale of ratings that don't carry their own ("4.5" rather than "4.5/5"); null = work it out */
 	ratingMax: number | null;
-	/** Text after the rating ("2.5/5  Really good") goes into notes */
+	/** Text after the rating ("2.5/5  Really good") goes into the log's notes */
 	ratingNotes: boolean;
 }
 
@@ -306,7 +310,8 @@ const SYNONYMS = {
 	],
 	tags: ['tags', 'tag', 'labels'],
 	subtitle: ['subtitle'],
-	notes: ['notes', 'note', 'comments', 'comment', 'review', 'thoughts', 'description'],
+	notes: ['notes', 'note', 'comments', 'comment', 'review', 'thoughts'],
+	description: ['description', 'summary', 'synopsis', 'about'],
 	barcode: ['barcode', 'upc', 'ean', 'isbn'],
 	image: ['photo', 'image', 'picture', 'cover', 'poster', 'img'],
 	price: ['cost', 'price', 'paid', 'msrp']
@@ -373,6 +378,7 @@ export function guessMapping(table: Table, ctx: ListContext): ImportMapping {
 		if (hasWord(w, SYNONYMS.barcode) && claim(j, 'basic:barcode')) continue;
 		if (looksLikeLinks && hasWord(w, SYNONYMS.image) && claim(j, 'basic:image')) continue;
 		if (hasWord(w, SYNONYMS.notes) && claim(j, 'basic:notes')) continue;
+		if (hasWord(w, SYNONYMS.description) && claim(j, 'basic:description')) continue;
 
 		if (hasWord(w, SYNONYMS.price)) {
 			const f = ctx.itemFields.find((x) => sameKey(x, 'price', 'cost', 'paid'));
@@ -496,7 +502,7 @@ export function validateMapping(mapping: ImportMapping, table: Table, ctx: ListC
 			seen.add(t);
 		}
 		if (t === 'log:date') date = true;
-		if (kind === 'logfield' || t === 'log:where' || t === 'log:notes') logUsed = true;
+		if (kind === 'logfield' || t === 'log:where') logUsed = true;
 	}
 	if (!seen.has('basic:name')) return 'Pick which column holds the names.';
 	if (logUsed && !date) return 'Details about when it happened need a Date column too.';
@@ -521,7 +527,8 @@ export interface BuiltRow {
 	existingId: number | null;
 	name: string;
 	subtitle?: string;
-	notes?: string;
+	/** The item's shared text */
+	description?: string;
 	barcode?: string;
 	tags: string[];
 	image?: string;
@@ -529,10 +536,20 @@ export interface BuiltRow {
 	status?: string | null;
 	/** The status cell was blank, so an item that already exists keeps the status it has */
 	statusFromBlank: boolean;
-	/** Stored 0–100 */
+	/** Stored 0–100; goes on the row's log */
 	rating?: number | null;
 	custom: Record<string, unknown>;
-	log?: { date: string; where?: string; notes?: string; custom: Record<string, unknown> };
+	/**
+	 * The log this row adds: dated by the Date column, or `date: null` for "the day of the import" when the
+	 * row only has a rating or notes. The rating and notes columns are saved here.
+	 */
+	log?: {
+		date: string | null;
+		where?: string;
+		notes?: string;
+		rating?: number | null;
+		custom: Record<string, unknown>;
+	};
 	/** Choices that aren't in a pick-one field yet, per field key */
 	newChoices: Record<string, string[]>;
 	/** What each cell becomes, shown in the preview ('' when the column is skipped) */
@@ -645,10 +662,10 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 			issues: []
 		};
 		const notes: string[] = [];
+		const description: string[] = [];
 		const logCustom: Record<string, unknown> = {};
 		let logDate: string | null = null;
 		let logWhere = '';
-		const logNotes: string[] = [];
 		let statusCell: string | null = null;
 
 		cols.forEach((c, j) => {
@@ -662,6 +679,10 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 						break;
 					case 'subtitle':
 						if (cell) out.subtitle = cell.slice(0, 300);
+						out.shown[j] = cell;
+						break;
+					case 'description':
+						if (cell) description.push(cell);
 						out.shown[j] = cell;
 						break;
 					case 'notes':
@@ -733,9 +754,6 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 				} else if (c.arg === 'where') {
 					logWhere = cell.slice(0, 300);
 					out.shown[j] = logWhere;
-				} else if (cell) {
-					logNotes.push(cell);
-					out.shown[j] = cell;
 				}
 			}
 		});
@@ -748,13 +766,16 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 			const col = cols.findIndex((c) => c.kind === 'basic' && c.arg === 'status');
 			out.shown[col] = out.status ? (statusLabel.get(out.status) ?? out.status) : '';
 		}
-		if (notes.length) out.notes = notes.join('\n\n').slice(0, 20000);
-		if (logDate) {
+		if (description.length) out.description = description.join('\n\n').slice(0, 20000);
+		// A rating or notes only live on a log: the dated one, or one for the day of the import
+		const hasRating = out.rating !== undefined && out.rating !== null;
+		if (logDate || hasRating || notes.length) {
 			out.log = {
 				date: logDate,
-				where: logWhere || undefined,
-				notes: logNotes.length ? logNotes.join('\n\n').slice(0, 20000) : undefined,
-				custom: logCustom
+				where: logDate ? logWhere || undefined : undefined,
+				notes: notes.length ? notes.join('\n\n').slice(0, 20000) : undefined,
+				rating: hasRating ? out.rating : undefined,
+				custom: logDate ? logCustom : {}
 			};
 		}
 

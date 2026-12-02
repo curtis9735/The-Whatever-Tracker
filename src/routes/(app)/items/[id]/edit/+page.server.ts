@@ -4,7 +4,6 @@ import { db, schema } from '$lib/server/db';
 import { editableCategories, getCategoryById } from '$lib/server/services/categories';
 import { getItem, getItemTags, statusInList, tagSuggestions, updateItem } from '$lib/server/services/items';
 import { parseItemForm } from '$lib/server/forms';
-import { parseRatingInput } from '$lib/ratings';
 import { isTrackedShow, ownersProgressFields, PROGRESS_KEYS } from '$lib/episodes';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -30,7 +29,7 @@ function moveTargets(userId: number, ownerId: number) {
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const userId = locals.user!.id;
 	const item = getItem(userId, itemId(params));
-	// Shared to view: only their own status, rating, favorite and notes
+	// Shared to view: only their own status and favorite
 	if (item.access === 'view') {
 		return {
 			item,
@@ -77,12 +76,9 @@ export const actions: Actions = {
 		if (item.access === 'view') {
 			const { category } = getCategoryById(userId, item.categoryId);
 			const status = String(form.get('status') ?? '');
-			const notes = String(form.get('notes') ?? '').trim();
 			updateItem(userId, item.id, {
 				status: category.statuses.some((s) => s.key === status) ? status : null,
-				rating: parseRatingInput(form.get('rating')),
-				favorite: form.get('favorite') === 'on',
-				notes: notes ? notes.slice(0, 20000) : null
+				favorite: form.get('favorite') === 'on'
 			});
 			redirect(303, `/items/${item.id}`);
 		}

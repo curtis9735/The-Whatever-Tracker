@@ -17,7 +17,7 @@ import { ALBUM_KINDS } from '$lib/kinds';
 import type { AlbumTrack, StatusDef } from '$lib/types';
 import { createCategoryFromTemplate, listCategories } from './categories';
 import { listAccess, listSharesOf } from './access';
-import { localDay, refreshLastLogged } from './items';
+import { localDay, refreshAverageRating, refreshLastLogged } from './items';
 
 /*
  * Listening history from last.fm. Every person connects their own username. Their plays are stored in
@@ -1047,7 +1047,11 @@ function deleteImported(userId: number): DeleteResult {
 
 	sqlite.prepare('DELETE FROM lastfm_albums WHERE user_id = ?').run(userId);
 	sqlite.prepare('DELETE FROM lastfm_accounts WHERE user_id = ?').run(userId);
-	for (const id of new Set(logIds)) if (!gone.has(id)) refreshLastLogged(id, userId);
+	for (const id of new Set(logIds)) {
+		if (gone.has(id)) continue;
+		refreshLastLogged(id, userId);
+		refreshAverageRating(id, userId);
+	}
 	return { logs, items: gone.size, restored };
 }
 

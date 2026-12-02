@@ -85,8 +85,8 @@
 		</select>
 		{#if cat.ownerName}
 			<p class="hint">
-				{cat.ownerName}'s list: everyone it's shared with sees what you add. Your status, rating and notes are
-				just yours.
+				{cat.ownerName}'s list: everyone it's shared with sees what you add. Your status and favorite are just
+				yours, and so are your logs and their ratings.
 			</p>
 		{/if}
 		{#if missingSources && !matchKinds.length}
@@ -127,6 +127,7 @@
 				allTags={data.allTags}
 				bind:title
 				bind:status
+				showRating
 				values={{
 					title: data.defaults.title,
 					subtitle: data.defaults.subtitle,

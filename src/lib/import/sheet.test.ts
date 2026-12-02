@@ -246,10 +246,18 @@ describe('building rows', () => {
 		expect(accord.custom).toEqual({ price: 9 });
 		expect(accord.status).toBe('tasted');
 		expect(accord.rating).toBe(50); // 2.5 of 5, on this list's 100-point scale
-		expect(accord.notes).toBe('Really good');
+		// The rating and the text after it live on a log; with no Date column it is dated the day of the import
+		expect(accord.log).toEqual({
+			date: null,
+			notes: 'Really good',
+			rating: 50,
+			where: undefined,
+			custom: {}
+		});
+		expect(accord.description).toBeUndefined();
 		expect(rows[2].rating).toBe(60);
 		expect(rows[3].rating).toBe(90);
-		expect(rows[3].notes).toBe('Madeira finish');
+		expect(rows[3].log?.notes).toBe('Madeira finish');
 		expect(rows[2].custom).toEqual({ distillery: 'Spot' });
 	});
 
@@ -257,7 +265,7 @@ describe('building rows', () => {
 		expect(rows[1].status).toBe('wishlist');
 		expect(rows[1].statusFromBlank).toBe(true);
 		expect(rows[1].rating).toBeUndefined();
-		expect(rows[0].log).toBeUndefined(); // no date column, so no log
+		expect(rows[1].log).toBeUndefined(); // no date, no rating and no notes: nothing to log
 	});
 
 	it('converts ratings to whole numbers out of 10, and uses the picked scale for bare numbers', () => {
@@ -300,9 +308,11 @@ describe('building rows', () => {
 			date: '2026-10-10',
 			where: 'Bar',
 			notes: undefined,
+			rating: 80,
 			custom: { nose: 'smoke' }
 		});
-		expect(r[1].log).toBeUndefined();
+		// No date: the rating still gets a log, dated the day of the import
+		expect(r[1].log).toEqual({ date: null, where: undefined, notes: undefined, rating: 60, custom: {} });
 		expect(r[2].log).toBeUndefined();
 		expect(r[2].issues[0].message).toMatch(/isn't a date/);
 	});

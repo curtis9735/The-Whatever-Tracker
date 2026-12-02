@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { toDisplay } from '$lib/ratings';
 	import type { FieldDef, StatusDef } from '$lib/types';
 	import FieldInput from './FieldInput.svelte';
 	import RatingInput from './RatingInput.svelte';
@@ -14,6 +13,7 @@
 		afterTitle,
 		afterStatus,
 		allowNoStatus = false,
+		showRating = false,
 		title = $bindable(),
 		status = $bindable()
 	}: {
@@ -24,10 +24,8 @@
 			subtitle?: string | null;
 			description?: string | null;
 			status?: string | null;
-			rating?: number | null;
 			favorite?: boolean;
 			barcode?: string | null;
-			notes?: string | null;
 			tags?: string[];
 			custom?: Record<string, unknown>;
 		};
@@ -43,6 +41,11 @@
 		status?: string;
 		/** Offer "No status" (and start on it when there is none), e.g. for an item the viewer hasn't tracked yet */
 		allowNoStatus?: boolean;
+		/**
+		 * Adding an item: a "Rating" that goes on a first log (an item's rating is the average of its logs, so
+		 * it is never set directly when editing)
+		 */
+		showRating?: boolean;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -52,9 +55,7 @@
 		status = values.status ?? (allowNoStatus ? '' : (category.statuses[0]?.key ?? ''));
 
 	// svelte-ignore state_referenced_locally
-	let showMore = $state(!!(values.description || values.barcode));
-	// Re-key the rating widget when the rating it starts from changes
-	const ratingKey = $derived(String(toDisplay(values.rating)));
+	let showBarcode = $state(!!values.barcode);
 </script>
 
 <div class="space-y-4">
@@ -108,9 +109,15 @@
 	</div>
 	{@render afterStatus?.()}
 
-	{#key ratingKey}
-		<RatingInput value={values.rating ?? null} name="rating" label="Your rating" />
-	{/key}
+	{#if showRating}
+		<div>
+			<RatingInput name="rating" label="Rating" />
+			<p class="hint">
+				Saved on a first log (dated today, or the date above). An item's rating is the average of the ratings
+				on your logs.
+			</p>
+		</div>
+	{/if}
 
 	{#if itemFields.length}
 		<div class="grid gap-4 sm:grid-cols-2">
@@ -139,27 +146,21 @@
 	</div>
 
 	<div>
-		<label class="label" for="notes">Notes</label>
-		<textarea class="input" id="notes" name="notes" rows="3">{values.notes ?? ''}</textarea>
+		<label class="label" for="description">Description</label>
+		<textarea class="input" id="description" name="description" rows="4">{values.description ?? ''}</textarea>
+		<p class="hint">Shared with everyone who has this list. Your own thoughts go in the notes of a log.</p>
 	</div>
 
-	{#if showMore}
-		<div>
-			<label class="label" for="description">Description</label>
-			<textarea class="input" id="description" name="description" rows="4"
-				>{values.description ?? ''}</textarea
-			>
-		</div>
+	{#if showBarcode}
 		<div>
 			<label class="label" for="barcode">Barcode</label>
 			<input class="input" id="barcode" name="barcode" inputmode="numeric" value={values.barcode ?? ''} />
 			<p class="hint">Scanning this barcode later takes you straight here.</p>
 		</div>
 	{:else}
-		<input type="hidden" name="description" value={values.description ?? ''} />
 		<input type="hidden" name="barcode" value={values.barcode ?? ''} />
-		<button type="button" class="text-sm text-accent" onclick={() => (showMore = true)}>
-			+ Description and barcode
+		<button type="button" class="text-sm text-accent" onclick={() => (showBarcode = true)}>
+			+ Barcode
 		</button>
 	{/if}
 

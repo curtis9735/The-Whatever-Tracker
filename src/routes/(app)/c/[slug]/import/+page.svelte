@@ -184,10 +184,11 @@
 	const BASICS = [
 		['basic:name', 'Name'],
 		['basic:subtitle', 'Subtitle'],
-		['basic:notes', 'Notes'],
+		['basic:description', 'Description (shared text)'],
+		['basic:notes', 'Notes (saved on a log)'],
 		['basic:barcode', 'Barcode'],
 		['basic:status', 'Status'],
-		['basic:rating', 'Rating'],
+		['basic:rating', 'Rating (saved on a log)'],
 		['basic:tags', 'Tags'],
 		['basic:image', 'Photo link']
 	];
@@ -391,7 +392,7 @@
 									bind:checked={mapping.ratingNotes}
 									class="h-4 w-4 accent-[var(--accent)]"
 								/>
-								Text after the rating goes into notes
+								Text after the rating goes into the log's notes
 							</label>
 						</div>
 						<p class="hint">
@@ -399,6 +400,13 @@
 							number out of 10.
 						</p>
 					</div>
+				{/if}
+
+				{#if mapping.targets.includes('basic:rating') || mapping.targets.includes('basic:notes')}
+					<p class="hint">
+						Ratings and notes are saved on a log: dated by the Date column, or today when there isn't one. A
+						day that already has a log gets them only if its own are empty.
+					</p>
 				{/if}
 
 				{#if problem}<p class="error-box">{problem}</p>{/if}
@@ -443,9 +451,6 @@
 												<option value="log:date" disabled={taken('log:date', j)}>Date</option>
 												<option value="log:where" disabled={!hasDateCol || taken('log:where', j)}
 													>Where</option
-												>
-												<option value="log:notes" disabled={!hasDateCol || taken('log:notes', j)}
-													>Log notes</option
 												>
 												{#each ctx.logFields as f (f.key)}
 													<option

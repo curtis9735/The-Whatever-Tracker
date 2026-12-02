@@ -4,6 +4,8 @@ import { db, rawDb, schema } from '../db';
 import { reindexItem } from '../search/local';
 import { createCategory, createCategoryFromTemplate, listCategories } from '../services/categories';
 import { findExisting } from '../services/provider-items';
+import { localDay, refreshAverageRating } from '../services/items';
+import { wantedLogs } from './plan';
 import { insertWatches, watchedEpisodes } from '../services/episodes';
 import { isTrackedShow, PROGRESS_KEYS, validEpisode } from '$lib/episodes';
 import { TEMPLATE_BY_KEY } from '../templates';
@@ -369,8 +371,6 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 					.update(schema.items)
 					.set({
 						status,
-						rating: p.rating ?? cur.rating,
-						notes: cur.notes || p.notes,
 						custom,
 						updatedAt: new Date()
 					})
@@ -391,8 +391,6 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 						categoryId,
 						title: p.title,
 						status,
-						rating: p.rating,
-						notes: p.notes,
 						custom,
 						provider: p.provider,
 						providerKind: p.providerKind,
@@ -413,10 +411,18 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 				}
 			}
 
-			// The importer's own logs (on a list they share, others have theirs on the same items)
-			for (const l of p.logs) {
-				const dup = db()
-					.select({ id: schema.itemLogs.id, notes: schema.itemLogs.notes })
+			// The importer's own logs (on a list they share, others have theirs on the same items). The
+			// item's rating and notes live on a log too: see wantedLogs. A log that is already there (same
+			// day and notes) is kept, and only its empty rating is filled in.
+			const hadUndated = !!rawDb()
+				.prepare(
+					"SELECT 1 FROM item_logs WHERE item_id = ? AND user_id = ? AND json_extract(external, '$.undated') IS NOT NULL"
+				)
+				.get(itemId, userId);
+			for (const l of wantedLogs(p, localDay(Date.now()))) {
+				if (l.undated && hadUndated) continue;
+				const sameDay = db()
+					.select()
 					.from(schema.itemLogs)
 					.where(
 						and(
@@ -425,12 +431,27 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 							eq(schema.itemLogs.date, l.date)
 						)
 					)
-					.all()
-					.some((x) => (x.notes ?? null) === (l.notes ?? null));
-				if (dup) continue;
+					.all();
+				const dup =
+					sameDay.find((x) => (x.notes ?? null) === (l.notes ?? null)) ?? (l.notes ? undefined : sameDay[0]);
+				if (dup) {
+					const notes = l.notes && !dup.notes ? l.notes : dup.notes;
+					const rating = dup.rating ?? l.rating;
+					if (rating !== dup.rating || notes !== dup.notes) {
+						db().update(schema.itemLogs).set({ rating, notes }).where(eq(schema.itemLogs.id, dup.id)).run();
+					}
+					continue;
+				}
 				db()
 					.insert(schema.itemLogs)
-					.values({ itemId, userId, date: l.date, rating: l.rating, notes: l.notes })
+					.values({
+						itemId,
+						userId,
+						date: l.date,
+						rating: l.rating,
+						notes: l.notes,
+						external: l.undated ? { undated: true } : null
+					})
 					.run();
 				logsAdded++;
 			}
@@ -440,6 +461,7 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 					'UPDATE items SET last_logged_at = (SELECT MAX(date) FROM item_logs WHERE item_id = ? AND user_id = ?) WHERE id = ?'
 				)
 				.run(itemId, userId, itemId);
+			refreshAverageRating(itemId, userId);
 			touched.push(itemId);
 		}
 	});

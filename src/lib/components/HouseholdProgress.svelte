@@ -14,7 +14,6 @@
 		status: string | null;
 		rating: number | null;
 		favorite: boolean;
-		notes: string | null;
 		lastLoggedAt: string | null;
 		/** Their last.fm plays of it (0 when none) */
 		plays: number;
@@ -125,7 +124,6 @@
 						{watched(p)}
 					</p>
 				{/if}
-				{#if p.notes}<p class="mt-2 text-sm whitespace-pre-line">{p.notes}</p>{/if}
 				{#if p.logs.length}
 					<details class="mt-3">
 						<summary class="cursor-pointer text-sm font-medium text-accent">

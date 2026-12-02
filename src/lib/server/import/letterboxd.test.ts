@@ -256,7 +256,8 @@ describe('importing a Letterboxd plan', () => {
 		const dune = items.find((i) => i.providerId === '438631')!;
 		expect(dune.categoryId).toBe(movies.id);
 		expect(dune.status).toBe('completed');
-		expect(dune.rating).toBe(90);
+		// The average of its two rated logs (90 and 100)
+		expect(dune.rating).toBe(95);
 		expect(dune.lastLoggedAt).toBe('2024-03-01');
 		expect(dune.externalUrl).toBe('https://www.themoviedb.org/movie/438631');
 		const logs = logsOf(userId, dune.id);
@@ -269,7 +270,10 @@ describe('importing a Letterboxd plan', () => {
 		const seen = items.find((i) => i.providerId === '9001')!;
 		expect(seen.status).toBe('completed');
 		expect(logsOf(userId, seen.id)).toEqual([]);
-		expect(items.find((i) => i.providerId === '670')!.notes).toBe('Great.');
+		// A review with no watched date goes on a log; item notes are no longer written
+		const oldboy = items.find((i) => i.providerId === '670')!;
+		expect(oldboy.notes).toBeNull();
+		expect(logsOf(userId, oldboy.id).map((l) => l.notes)).toContain('Great.');
 		const tags = db()
 			.select({ name: schema.tags.name })
 			.from(schema.itemTags)
@@ -292,7 +296,7 @@ describe('importing a Letterboxd plan', () => {
 		expect(previewPlan(userId, plan).kinds[0]).toMatchObject({ newItems: 0, existingItems: 4, logsAdded: 0 });
 	});
 
-	it('keeps a rating and a status you already have, and watched beats planned', async () => {
+	it('keeps a status you already have, and watched beats planned', async () => {
 		const userId = newUser();
 		const movies = createCategoryFromTemplate(userId, 'movies');
 		db()
@@ -327,9 +331,42 @@ describe('importing a Letterboxd plan', () => {
 		const items = itemsOf(userId);
 		const dune = items.find((i) => i.providerId === '438631')!;
 		expect(dune.status).toBe('dropped');
-		expect(dune.rating).toBe(20);
+		// The rating is now the average of the logs the import added (90 and 100), not the old cached 20
+		expect(dune.rating).toBe(95);
 		expect(logsOf(userId, dune.id)).toHaveLength(2);
 		expect(items.find((i) => i.providerId === '9001')!.status).toBe('completed');
+	});
+
+	it('fills the empty rating of a log already on that day instead of adding another', async () => {
+		const userId = newUser();
+		const movies = createCategoryFromTemplate(userId, 'movies');
+		const dune = db()
+			.insert(schema.items)
+			.values({
+				userId,
+				categoryId: movies.id,
+				title: 'Dune',
+				status: 'completed',
+				custom: {},
+				provider: 'tmdb',
+				providerKind: 'movie',
+				providerId: '438631'
+			})
+			.returning()
+			.get();
+		// A log from the same day as the export's first watch, with nothing on it
+		db().insert(schema.itemLogs).values({ itemId: dune.id, userId, date: '2021-10-22' }).run();
+		const plan = await resolveLetterboxd(parsedExport());
+		await applyPlan(userId, plan, resolveOptions(userId, kindsOf(plan), {}, false));
+		const logs = logsOf(userId, dune.id);
+		// The existing day got the export's rating; only the second watch is new
+		expect(logs.map((l) => [l.date, l.rating])).toEqual([
+			['2021-10-22', 90],
+			['2024-03-01', 100]
+		]);
+		expect(logs[0].external).toBeNull();
+		const after = db().select().from(schema.items).where(eq(schema.items.id, dune.id)).get()!;
+		expect(after.rating).toBe(95);
 	});
 
 	it('can add the films that were not found as plain items, once', async () => {

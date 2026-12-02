@@ -32,10 +32,8 @@ export interface ItemInput {
 	subtitle?: string | null;
 	description?: string | null;
 	status?: string | null;
-	rating?: number | null;
 	favorite?: boolean;
 	barcode?: string | null;
-	notes?: string | null;
 	custom?: Record<string, unknown>;
 	provider?: string | null;
 	providerKind?: string | null;
@@ -44,12 +42,16 @@ export interface ItemInput {
 	metadata?: Record<string, unknown> | null;
 }
 
-/** Each person's own: kept on the item for the list's owner, in item_progress for everyone else */
-const PERSONAL = ['status', 'rating', 'favorite', 'notes'] as const;
+/**
+ * Each person's own: kept on the item for the list's owner, in item_progress for everyone else. (A
+ * person's rating isn't set here: it is the average of their logs, see refreshAverageRating. Item
+ * notes are gone: thoughts go in log notes, and the item's text is its shared description.)
+ */
+const PERSONAL = ['status', 'favorite'] as const;
 export type Progress = Partial<Pick<Item, (typeof PERSONAL)[number]>>;
 
 /**
- * An item as the viewer sees it: the status, rating, favorite, notes and last logged date are theirs
+ * An item as the viewer sees it: the status, rating (their logs' average), favorite and last logged date are theirs
  * (on a list shared with them, never the owner's). `userId` is the list owner's; `access` the viewer's.
  */
 export type ViewItem = Item & { access: ListAccess };
@@ -79,7 +81,7 @@ export function getItem(userId: number, itemId: number, need: ListAccess = 'view
 	};
 }
 
-/** Saves the viewer's own status, rating, favorite or notes, and marks the item as just changed for them */
+/** Saves the viewer's own status or favorite, and marks the item as just changed for them */
 export function setProgress(userId: number, item: Pick<Item, 'id' | 'userId'>, patch: Progress) {
 	const updatedAt = new Date();
 	if (item.userId === userId) {
@@ -179,7 +181,7 @@ function remapStatuses(
 export function createItem(userId: number, input: ItemInput, tagNames: string[] = []): ViewItem {
 	// 404 if the list isn't the viewer's, 403 if it's shared with them only to view
 	const { category } = getCategoryById(userId, input.categoryId, 'edit');
-	// Items belong to the list's owner; someone else adding one keeps their own status and rating
+	// Items belong to the list's owner; someone else adding one keeps their own status
 	const ownerId = category.userId;
 	const theirs = ownerId === userId;
 	const now = new Date();
@@ -192,10 +194,8 @@ export function createItem(userId: number, input: ItemInput, tagNames: string[] 
 			subtitle: input.subtitle || null,
 			description: input.description || null,
 			status: theirs ? input.status || null : null,
-			rating: theirs ? (input.rating ?? null) : null,
 			favorite: theirs ? (input.favorite ?? false) : false,
 			barcode: input.barcode || null,
-			notes: theirs ? input.notes || null : null,
 			custom:
 				theirs || !ownersProgressFields(input, category.providerKinds)
 					? (input.custom ?? {})
@@ -213,9 +213,7 @@ export function createItem(userId: number, input: ItemInput, tagNames: string[] 
 	if (!theirs) {
 		setProgress(userId, item, {
 			status: input.status || null,
-			rating: input.rating ?? null,
-			favorite: input.favorite ?? false,
-			notes: input.notes || null
+			favorite: input.favorite ?? false
 		});
 	}
 	setTags(ownerId, item.id, tagNames);
@@ -223,8 +221,7 @@ export function createItem(userId: number, input: ItemInput, tagNames: string[] 
 }
 
 /**
- * Status, rating, favorite and notes are the viewer's own (anyone the list is shared with can change
- * theirs); anything else, tags included, changes the item for everyone and needs edit access.
+ * Status and favorite are the viewer's own (anyone the list is shared with can change theirs); anything else, tags included, changes the item for everyone and needs edit access.
  */
 export function updateItem(userId: number, itemId: number, patch: Partial<ItemInput>, tagNames?: string[]) {
 	const item = getItem(userId, itemId);
@@ -278,16 +275,16 @@ export function updateItem(userId: number, itemId: number, patch: Partial<ItemIn
 	else reindexItem(itemId);
 }
 
-/** Whether anyone but `userId` has tracked the item: a status, rating, note, favorite, log or episode */
+/** Whether anyone but `userId` has tracked the item: a status, rating, favorite, log or episode */
 function othersTracked(itemId: number, userId: number) {
 	return !!rawDb()
 		.prepare(
 			`SELECT 1 FROM items i WHERE i.id = @item AND (
-				(i.user_id != @user AND (i.status IS NOT NULL OR i.rating IS NOT NULL OR i.favorite = 1 OR i.notes IS NOT NULL))
+				(i.user_id != @user AND (i.status IS NOT NULL OR i.rating IS NOT NULL OR i.favorite = 1))
 				OR EXISTS (SELECT 1 FROM item_logs WHERE item_id = @item AND user_id != @user)
 				OR EXISTS (SELECT 1 FROM episode_watches WHERE item_id = @item AND user_id != @user)
 				OR EXISTS (SELECT 1 FROM item_progress WHERE item_id = @item AND user_id != @user
-					AND (status IS NOT NULL OR rating IS NOT NULL OR favorite = 1 OR notes IS NOT NULL)))`
+					AND (status IS NOT NULL OR rating IS NOT NULL OR favorite = 1)))`
 		)
 		.get({ item: itemId, user: userId });
 }
@@ -492,7 +489,6 @@ export interface HouseholdProgress {
 	status: string | null;
 	rating: number | null;
 	favorite: boolean;
-	notes: string | null;
 	lastLoggedAt: string | null;
 	/** Their last.fm plays of it (0 when they haven't imported any) */
 	plays: number;
@@ -530,7 +526,6 @@ export function householdProgress(
 			`SELECT u.id AS userId, u.display_name AS name, u.id = @owner AS owner,
 				IIF(u.id = @owner, i.status, p.status) AS status, IIF(u.id = @owner, i.rating, p.rating) AS rating,
 				IIF(u.id = @owner, i.favorite, COALESCE(p.favorite, 0)) AS favorite,
-				IIF(u.id = @owner, i.notes, p.notes) AS notes,
 				IIF(u.id = @owner, i.last_logged_at, p.last_logged_at) AS lastLoggedAt
 			 FROM users u JOIN items i ON i.id = @item
 			 LEFT JOIN item_progress p ON p.item_id = i.id AND p.user_id = u.id
@@ -577,7 +572,7 @@ export function householdProgress(
 		const w = watched.get(item.id, p.userId) as { n: number; furthest: number | null };
 		const watching = (live.get(item.id, p.userId, now) as HouseholdWatching | undefined) ?? null;
 		const plays = (playsOf.get(item.id, p.userId) as { n: number }).n;
-		const tracked = p.status || p.rating !== null || p.favorite || p.notes || logs.length || w.n || watching;
+		const tracked = p.status || p.rating !== null || p.favorite || logs.length || w.n || watching;
 		if (!tracked) continue;
 		out.push({
 			...p,
@@ -792,6 +787,7 @@ export function addLog(
 	}
 	setProgress(userId, item, patch);
 	refreshLastLogged(itemId, userId);
+	refreshAverageRating(itemId, userId);
 	reindexItem(itemId);
 	return log;
 }
@@ -820,6 +816,7 @@ export function updateLog(
 		withLog?.(logId);
 	});
 	refreshLastLogged(log.itemId, userId);
+	refreshAverageRating(log.itemId, userId);
 	reindexItem(log.itemId);
 	return log;
 }
@@ -830,6 +827,7 @@ export async function deleteLog(userId: number, logId: number) {
 	db().delete(schema.itemLogs).where(eq(schema.itemLogs.id, logId)).run();
 	for (const img of imgs) await deleteStoredFiles(img);
 	refreshLastLogged(log.itemId, userId);
+	refreshAverageRating(log.itemId, userId);
 	reindexItem(log.itemId);
 	return log;
 }
@@ -863,6 +861,40 @@ export function refreshLastLogged(itemId: number, userId: number) {
 		sqlite
 			.prepare('INSERT INTO item_progress (item_id, user_id, last_logged_at, updated_at) VALUES (?, ?, ?, ?)')
 			.run(itemId, userId, last, Date.now());
+	}
+}
+
+/**
+ * A person's rating of an item is the average of their own rated logs (logs without a rating, and
+ * everyone else's logs, don't count), rounded to a whole number on the 0–100 scale: logs rated 10 and
+ * 100 give 55, shown as 5.5/10. It is kept on the item for the list's owner and in item_progress for
+ * everyone else, so lists, sorting, filters and Compare can read it without working it out. Call it
+ * whenever one of the person's logs on the item is added, changed, deleted or moved.
+ */
+export function refreshAverageRating(itemId: number, userId: number) {
+	const sqlite = rawDb();
+	const item = sqlite.prepare('SELECT user_id AS ownerId FROM items WHERE id = ?').get(itemId) as
+		{ ownerId: number } | undefined;
+	if (!item) return;
+	const avg = (
+		sqlite
+			.prepare(
+				'SELECT AVG(rating) AS a FROM item_logs WHERE item_id = ? AND user_id = ? AND rating IS NOT NULL'
+			)
+			.get(itemId, userId) as { a: number | null }
+	).a;
+	const rating = avg === null ? null : Math.round(avg);
+	if (item.ownerId === userId) {
+		sqlite.prepare('UPDATE items SET rating = ? WHERE id = ?').run(rating, itemId);
+		return;
+	}
+	const r = sqlite
+		.prepare('UPDATE item_progress SET rating = ? WHERE item_id = ? AND user_id = ?')
+		.run(rating, itemId, userId);
+	if (!r.changes && rating !== null) {
+		sqlite
+			.prepare('INSERT INTO item_progress (item_id, user_id, rating, updated_at) VALUES (?, ?, ?, ?)')
+			.run(itemId, userId, rating, Date.now());
 	}
 }
 

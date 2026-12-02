@@ -8,6 +8,7 @@ import {
 	tagSuggestions
 } from '$lib/server/services/items';
 import { firstLogDate, parseEpisodePick, parseItemForm, parseLogForm, todayIso } from '$lib/server/forms';
+import { parseRatingInput } from '$lib/ratings';
 import {
 	applySavedProgressNow,
 	episodeGuide,
@@ -89,9 +90,12 @@ export const actions: Actions = {
 
 		const parsed = parseItemForm(form, category, itemFields);
 		if (!parsed.ok) return fail(400, { message: parsed.error });
-		// A finished status (Completed, Tasted, Seen…) records when it happened as the first log
+		// A rating or a note lives on a log. A finished status (Completed, Tasted, Seen…) records when it
+		// happened as the first log; otherwise a rating or note makes one dated today (the status stays as chosen).
+		const rating = parseRatingInput(form.get('rating'));
 		const when = firstLogDate(form, category.statuses, parsed.data.status ?? null);
-		const log = when ? parseLogForm(form, category, logFields) : null;
+		const parsedLog = parseLogForm(form, category, logFields);
+		const log = when || rating !== null || (parsedLog.ok && parsedLog.data.notes) ? parsedLog : null;
 		if (log && !log.ok) return fail(400, { message: log.error });
 
 		// A match picked from TMDB etc.: refuse duplicates before creating anything
@@ -149,12 +153,15 @@ export const actions: Actions = {
 			}
 		}
 		if (log?.ok) {
-			// One rating on the form: the item's rating is also this first log's rating.
+			// The form's one rating is this first log's rating.
 			// Concerts: the setlist.fm show from that day is attached when there's exactly one.
-			const first = await addLogWithShow(userId, item.id, category, {
-				...log.data,
-				rating: parsed.data.rating
-			});
+			const first = await addLogWithShow(
+				userId,
+				item.id,
+				category,
+				{ ...log.data, date: when ?? todayIso(), rating },
+				{ promote: false }
+			);
 			for (const src of imageSourcesFromForm(form, 'logimg_')) {
 				try {
 					await addImage(userId, { logId: first.log.id }, src);

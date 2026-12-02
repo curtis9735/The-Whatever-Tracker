@@ -1084,7 +1084,13 @@ describe('disconnect and delete', () => {
 		expect(items.getItem(w.user.id, planned.id).lastLoggedAt).not.toBeNull();
 
 		// Someone rates one; the friend logs another
-		items.updateItem(w.user.id, itemByTitle(w.list.id, 'Rated')!.id, { rating: 80 });
+		// (a rating is on a log, one of their own that isn't from last.fm)
+		items.addLog(
+			w.user.id,
+			itemByTitle(w.list.id, 'Rated')!.id,
+			{ date: '2024-01-01', rating: 80 },
+			categories.getCategoryById(w.user.id, w.list.id).category.statuses
+		);
 		items.addLog(
 			friend.id,
 			itemByTitle(w.list.id, 'Friends')!.id,

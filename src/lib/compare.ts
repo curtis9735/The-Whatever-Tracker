@@ -17,7 +17,7 @@ export interface ComparePerson {
 /** One person's say on one item: null status = they haven't tracked it */
 export interface CompareEntry {
 	status: string | null;
-	/** 0-100 in tens, null = not rated */
+	/** 0-100 (a person's average of their rated logs), null = not rated */
 	rating: number | null;
 }
 
@@ -57,7 +57,8 @@ function points(item: CompareItem): number[] {
 /** Highest minus lowest rating, in points out of 10; null unless at least two people rated it */
 export function gapOf(item: CompareItem): number | null {
 	const p = points(item);
-	return p.length < 2 ? null : Math.max(...p) - Math.min(...p);
+	// Averages can have a decimal: round away floating-point noise (8.3 - 5.7)
+	return p.length < 2 ? null : Math.round((Math.max(...p) - Math.min(...p)) * 10) / 10;
 }
 
 export const isBigGap = (gap: number | null) => gap !== null && gap >= DISAGREE_AT;
@@ -145,7 +146,7 @@ export function summarize(items: CompareItem[], people: ComparePerson[]): Compar
 				const rb = i.entries[y].rating;
 				if (ra === null || rb === null) continue;
 				shared++;
-				if (Math.abs(toDisplay(ra)! - toDisplay(rb)!) <= AGREE_WITHIN) agree++;
+				if (Math.round(Math.abs(toDisplay(ra)! - toDisplay(rb)!) * 10) / 10 <= AGREE_WITHIN) agree++;
 			}
 			pairs.push({
 				a: people[x],

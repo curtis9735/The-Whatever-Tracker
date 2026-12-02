@@ -247,7 +247,7 @@ describe('importing a Goodreads plan', () => {
 			status: 'read',
 			rating: 100,
 			subtitle: 'Frank Herbert',
-			notes: 'Lent to Sam',
+			notes: null, // personal notes live on logs now
 			provider: 'openlibrary',
 			providerKind: 'book',
 			lastLoggedAt: '2021-03-04'
@@ -264,6 +264,8 @@ describe('importing a Goodreads plan', () => {
 		expect(logs).toHaveLength(1);
 		expect(logs[0]).toMatchObject({ date: '2021-03-04', rating: 100 });
 		expect(logs[0].notes).toContain('A & B');
+		// The private note goes on the same log, under the review
+		expect(logs[0].notes).toContain('Lent to Sam');
 		expect(logs[0].external).toEqual({ imported: 'goodreads' });
 		const tags = db()
 			.select({ name: schema.tags.name })
@@ -318,7 +320,8 @@ describe('importing a Goodreads plan', () => {
 		const items = itemsOf(userId);
 		const dune = items.find((i) => i.providerId === 'OL893415W')!;
 		expect(dune.status).toBe('did-not-finish');
-		expect(dune.rating).toBe(20);
+		// Its rating is now the average of its logs: the imported one (the old cached 20 had no log behind it)
+		expect(dune.rating).toBe(100);
 		expect(logsOf(userId, dune.id)).toHaveLength(1);
 		expect(items.find((i) => i.providerId === 'OL2W')!.status).toBe('reading');
 		expect(items).toHaveLength(5);
@@ -336,9 +339,10 @@ describe('importing a Goodreads plan', () => {
 			subtitle: 'Nobody Known',
 			status: 'read',
 			rating: 80,
-			notes: 'Short.'
+			notes: null
 		});
 		expect(manual[0].custom).toEqual({ format: 'Paperback' });
+		expect(logsOf(userId, manual[0].id)).toMatchObject([{ rating: 80, notes: 'Short.' }]);
 		await applyPlan(userId, plan, resolveOptions(userId, kindsOf(plan), {}, true));
 		expect(itemsOf(userId).filter((i) => !i.provider)).toHaveLength(1);
 	});

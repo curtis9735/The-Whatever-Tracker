@@ -36,10 +36,8 @@ export function parseItemForm(
 			subtitle: str(form, 'subtitle', 300),
 			description: str(form, 'description', 20000),
 			status: status && category.statuses.some((s) => s.key === status) ? status : null,
-			rating: parseRatingInput(form.get('rating')),
 			favorite: form.get('favorite') === 'on',
 			barcode: str(form, 'barcode', 40)?.replace(/\s/g, '') ?? null,
-			notes: str(form, 'notes', 20000),
 			custom: custom.values
 		},
 		tags: parseTagInput(String(form.get('tags') ?? ''))

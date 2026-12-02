@@ -16,13 +16,12 @@ interface SharedItemRow {
 	status: string | null;
 	rating: number | null;
 	favorite: number;
-	notes: string | null;
 	lastLoggedAt: string | null;
 }
 
 /**
  * The user's own progress on lists others share with them: for each list, the items they've tracked,
- * with their status, rating, favorite, notes, logs (and log photos) and TV episodes. The lists and
+ * with their status, rating (the average of their logs), favorite, logs (and log photos) and TV episodes. The lists and
  * items themselves are in their owners' exports.
  */
 function sharedProgress<E extends { itemId: number }>(
@@ -42,7 +41,7 @@ function sharedProgress<E extends { itemId: number }>(
 		.all(userId) as { id: number; name: string; owner: string; access: ShareRole }[];
 	const itemsOf = sqlite.prepare(
 		`SELECT i.id, i.title, i.subtitle, i.provider, i.provider_kind AS providerKind,
-			i.provider_id AS providerId, p.status, p.rating, COALESCE(p.favorite, 0) AS favorite, p.notes,
+			i.provider_id AS providerId, p.status, p.rating, COALESCE(p.favorite, 0) AS favorite,
 			p.last_logged_at AS lastLoggedAt
 		 FROM items i LEFT JOIN item_progress p ON p.item_id = i.id AND p.user_id = ?
 		 WHERE i.category_id = ? ORDER BY i.title COLLATE NOCASE`
@@ -61,12 +60,7 @@ function sharedProgress<E extends { itemId: number }>(
 			// Only what they've tracked
 			.filter(
 				(i) =>
-					i.status !== null ||
-					i.rating !== null ||
-					i.favorite ||
-					i.notes !== null ||
-					i.logs.length > 0 ||
-					i.episodes.length > 0
+					i.status !== null || i.rating !== null || i.favorite || i.logs.length > 0 || i.episodes.length > 0
 			)
 	}));
 }

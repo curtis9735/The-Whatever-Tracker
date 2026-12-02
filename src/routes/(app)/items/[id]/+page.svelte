@@ -11,7 +11,6 @@
 	import ImagePicker from '$lib/components/ImagePicker.svelte';
 	import LogFields from '$lib/components/LogFields.svelte';
 	import Rating from '$lib/components/Rating.svelte';
-	import RatingInput from '$lib/components/RatingInput.svelte';
 	import SetlistPicker from '$lib/components/SetlistPicker.svelte';
 	import MetadataMatch from '$lib/components/MetadataMatch.svelte';
 	import EpisodeSelect from '$lib/components/EpisodeSelect.svelte';
@@ -32,12 +31,13 @@
 	const meta = $derived(
 		(item.metadata ?? null) as {
 			genres?: string[];
+			providerDescription?: string | null;
 			facts?: MetadataFact[];
 			url?: string;
 			year?: string;
 		} | null
 	);
-	// Shared lists: anyone with access keeps their own status, rating, notes, logs and episodes;
+	// Shared lists: anyone with access keeps their own status, logs (and the rating they average to) and episodes;
 	// changing the item itself (details, photos, links) takes edit access
 	const canEdit = $derived(item.access !== 'view');
 	const shared = $derived(cat.access !== 'owner' || cat.sharedWith > 0);
@@ -63,10 +63,16 @@
 	const isMovie = $derived(watchKindOf(item) === 'movie');
 	const liveHere = $derived(data.watching.live?.itemId === item.id ? data.watching.live : null);
 	const finishedHere = $derived(data.watching.finished?.itemId === item.id ? data.watching.finished : null);
-	const avgLogRating = $derived.by(() => {
-		const r = data.logs.map((l) => l.rating).filter((x): x is number => x !== null);
-		return r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : null;
-	});
+	// The rating shown is the average of the viewer's own rated logs (kept up to date by the server)
+	const ratedLogs = $derived(data.logs.filter((l) => l.rating !== null).length);
+	// The description is still the source's own text (not one written by hand)
+	const descriptionFromSource = $derived(
+		!!item.provider &&
+			!!PROVIDER_LABELS[item.provider] &&
+			(!item.description ||
+				meta?.providerDescription === undefined ||
+				meta.providerDescription === item.description)
+	);
 
 	let logOpen = $state(false);
 	let logFormKey = $state(0);
@@ -145,7 +151,6 @@
 		logLocation = undefined;
 		logFormKey++;
 	}
-	let editingRating = $state(false);
 	let showGallery = $state(false);
 	let lightbox = $state<string | null>(null);
 
@@ -256,7 +261,7 @@
 					<Icon name="heart" filled={item.favorite} />
 				</button>
 			</form>
-			<!-- View only: the edit page has just their own status, rating, favorite and notes -->
+			<!-- View only: the edit page has just their own status and favorite -->
 			<a
 				href="/items/{item.id}/edit"
 				class="btn btn-ghost btn-icon"
@@ -279,20 +284,18 @@
 					{#if !item.status}<option value="" selected disabled>No status</option>{/if}
 				</select>
 			</form>
-			<button
-				type="button"
-				class="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-sm hover:bg-surface-2"
-				onclick={() => (editingRating = !editingRating)}
+			<!-- Not editable: it is the average of the ratings on the viewer's own logs -->
+			<span
+				class="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm"
+				title="Rating comes from your logs: it is the average of the ratings on them"
 			>
 				{#if item.rating !== null}
 					<Rating value={item.rating} />
+					<span class="text-xs text-muted">{ratedLogs > 1 ? `· avg of ${ratedLogs}` : '· 1 rating'}</span>
 				{:else}
-					<span class="text-muted">Rate it</span>
+					<span class="text-muted">No rating yet</span>
 				{/if}
-			</button>
-			{#if avgLogRating !== null && data.logs.length > 1}
-				<span class="text-xs text-muted">avg of logs: <Rating value={avgLogRating} /></span>
-			{/if}
+			</span>
 			<span class="text-sm text-muted">{data.logs.length} {data.logs.length === 1 ? 'log' : 'logs'}</span>
 			{#if isMovie && !liveHere}
 				<CheckInButton
@@ -317,22 +320,6 @@
 			<div class="mt-4">
 				<WatchCard live={liveHere} finished={finishedHere} serverNow={data.watching.now} />
 			</div>
-		{/if}
-
-		{#if editingRating}
-			<form
-				method="POST"
-				action="?/rate"
-				class="card mt-3 space-y-3 p-4"
-				use:enhance={() =>
-					async ({ update }) => {
-						await update();
-						editingRating = false;
-					}}
-			>
-				<RatingInput value={item.rating} label="Your rating" />
-				<button class="btn btn-primary btn-sm">Save rating</button>
-			</form>
 		{/if}
 
 		{#if data.tracked}
@@ -381,13 +368,6 @@
 					</div>
 				{/each}
 			</dl>
-		{/if}
-
-		{#if item.notes}
-			<div class="mt-5">
-				<h2 class="section-title mb-1">{shared ? 'Your notes' : 'Notes'}</h2>
-				<p class="text-sm whitespace-pre-line">{item.notes}</p>
-			</div>
 		{/if}
 
 		{#if canLink && canEdit}
@@ -442,9 +422,14 @@
 		{/if}
 
 		{#if item.description || meta?.facts?.length}
-			<details class="card mt-5 p-4" open={!data.logs.length}>
+			<!-- Open when there's nothing else to read yet, or when it's a short hand-written description;
+			     long text from a source (a film's plot, an artist's bio) starts folded once there are logs -->
+			<details
+				class="card mt-5 p-4"
+				open={!data.logs.length || (!descriptionFromSource && (item.description?.length ?? 0) <= 400)}
+			>
 				<summary class="cursor-pointer text-sm font-medium">
-					About{item.provider && PROVIDER_LABELS[item.provider]
+					Description{descriptionFromSource && item.provider
 						? ` · from ${PROVIDER_LABELS[item.provider]}`
 						: ''}
 				</summary>
@@ -469,6 +454,11 @@
 					</dl>
 				{/if}
 				<div class="mt-4 flex flex-wrap gap-2">
+					{#if canEdit}
+						<a class="btn btn-sm" href="/items/{item.id}/edit#description">
+							<Icon name="edit" size={14} /> Edit description
+						</a>
+					{/if}
 					{#if item.externalUrl}
 						<a class="btn btn-sm" href={item.externalUrl} target="_blank" rel="noopener noreferrer">
 							<Icon name="external" size={14} /> Open source page
@@ -493,6 +483,12 @@
 					{/if}
 				</div>
 			</details>
+		{/if}
+
+		{#if !item.description && !meta?.facts?.length && canEdit}
+			<p class="mt-5 text-sm">
+				<a class="text-accent underline" href="/items/{item.id}/edit#description">Add a description</a>
+			</p>
 		{/if}
 
 		{#if showGallery}
@@ -564,7 +560,7 @@
 		{/if}
 
 		{#if data.household.length}
-			<!-- Everyone else with this list who has tracked it: their own status, rating, notes and logs -->
+			<!-- Everyone else with this list who has tracked it: their own status, rating (the average of their logs) and logs -->
 			<HouseholdProgress
 				people={data.household}
 				statuses={cat.statuses}

@@ -9,9 +9,9 @@ vi.mock('$env/dynamic/private', async () => {
 	return { env: { DATA_DIR: dir, MIGRATIONS_DIR: path.resolve('drizzle') } };
 });
 
-const { db, schema } = await import('./db');
+const { db, rawDb, schema } = await import('./db');
 const { createCategoryFromTemplate, getCategoryById } = await import('./services/categories');
-const { getItemDetail } = await import('./services/items');
+const { getItemDetail, localDay } = await import('./services/items');
 const { applySheetImport, applySheetTable, listContext, previewSheetImport } = await import('./import/sheet');
 const { guessMapping } = await import('$lib/import/sheet');
 const { parseTable } = await import('$lib/import/table');
@@ -34,6 +34,8 @@ function run(s: { userId: number; categoryId: number }, text: string, skipped: n
 	return applySheetImport(s.userId, s.categoryId, text, mapping, skipped);
 }
 
+const logCount = () => (rawDb().prepare('SELECT COUNT(*) AS n FROM item_logs').get() as { n: number }).n;
+
 function items(s: { userId: number; categoryId: number }) {
 	return db()
 		.select()
@@ -50,20 +52,31 @@ const SHEET = [
 ].join('\n');
 
 describe('spreadsheet import', () => {
-	it('creates items with fields, status, rating, notes and a new field for the extra column', () => {
+	it('creates items with fields and status, puts rating and notes on logs, and adds a new field for the extra column', () => {
 		const s = setup();
 		const r = run(s, SHEET);
-		expect(r).toMatchObject({ created: 3, updated: 0, logs: 0, newFields: ['Shelf'] });
+		// The two rated rows have no date, so each gets a log dated today holding its rating and notes
+		expect(r).toMatchObject({ created: 3, updated: 0, logs: 2, newFields: ['Shelf'] });
 
 		const rows = Object.fromEntries(items(s).map((i) => [i.title, i]));
 		const accord = rows['Accord Stone'];
 		expect(accord.status).toBe('tasted');
+		// The rating is the average of the log it was saved on; item notes aren't written any more
 		expect(accord.rating).toBe(50);
-		expect(accord.notes).toBe('Really good');
+		expect(accord.notes).toBeNull();
 		expect(accord.custom).toEqual({ price: 9, shelf: 'Top' });
+		const accordLogs = getItemDetail(s.userId, accord.id).logs;
+		expect(accordLogs).toHaveLength(1);
+		expect(accordLogs[0]).toMatchObject({ rating: 50, notes: 'Really good' });
+		expect(accordLogs[0].date).toBe(localDay(Date.now()));
 		expect(rows['Black Adder Raw Cask'].status).toBe('wishlist');
 		expect(rows['Black Adder Raw Cask'].rating).toBeNull();
+		expect(getItemDetail(s.userId, rows['Black Adder Raw Cask'].id).logs).toHaveLength(0);
 		expect(rows['Boann Madeira Cask Finish'].rating).toBe(90);
+		expect(getItemDetail(s.userId, rows['Boann Madeira Cask Finish'].id).logs[0]).toMatchObject({
+			rating: 90,
+			notes: 'Madeira finish'
+		});
 
 		// The new field exists on the list, ready to use
 		const { itemFields } = getCategoryById(s.userId, s.categoryId);
@@ -76,9 +89,12 @@ describe('spreadsheet import', () => {
 		const s = setup();
 		run(s, SHEET);
 		const before = items(s).map((i) => [i.title, i.status, i.rating, i.notes, JSON.stringify(i.custom)]);
+		const logsBefore = logCount();
 		const r = run(s, SHEET);
-		expect(r).toMatchObject({ created: 0, updated: 3, newFields: [] });
+		// The undated rating/notes logs aren't added a second time
+		expect(r).toMatchObject({ created: 0, updated: 3, logs: 0, newFields: [] });
 		expect(items(s)).toHaveLength(3);
+		expect(logCount()).toBe(logsBefore);
 		expect(items(s).map((i) => [i.title, i.status, i.rating, i.notes, JSON.stringify(i.custom)])).toEqual(
 			before
 		);
@@ -99,13 +115,33 @@ describe('spreadsheet import', () => {
 		expect(rows['Black Adder Raw Cask'].status).toBe('tasted'); // a ✓ does update it
 	});
 
-	it('newer values win, and notes are added rather than replaced', () => {
+	it('newer values win; notes go on a log, once, and the description is shared text', () => {
 		const s = setup();
-		run(s, 'Whiskey Name\tCost\tNotes\nAccord Stone\t$9\tfirst thoughts');
-		run(s, 'Whiskey Name\tCost\tNotes\nAccord Stone\t$12\tsecond thoughts');
+		run(s, 'Whiskey Name\tCost\tNotes\tDescription\nAccord Stone\t$9\tfirst thoughts\tPeaty');
+		const r = run(
+			s,
+			'Whiskey Name\tCost\tNotes\tDescription\nAccord Stone\t$12\tsecond thoughts\tVery peaty'
+		);
+		// The notes have no date, so the second import doesn't add another log
+		expect(r.logs).toBe(0);
 		const [item] = items(s);
 		expect(item.custom).toMatchObject({ price: 12 });
-		expect(item.notes).toBe('first thoughts\n\nsecond thoughts');
+		expect(item.notes).toBeNull();
+		expect(item.description).toBe('Very peaty');
+		const logs = getItemDetail(s.userId, item.id).logs;
+		expect(logs.map((l) => l.notes)).toEqual(['first thoughts']);
+	});
+
+	it('a dated row with a rating and notes fills a log that is already on that day, without a second one', () => {
+		const s = setup();
+		run(s, 'Whiskey Name\tDate\nAccord Stone\t2026-03-04');
+		const r = run(s, 'Whiskey Name\tDate\tRating\tNotes\nAccord Stone\t2026-03-04\t4/5\tLovely');
+		expect(r.logs).toBe(0);
+		const [item] = items(s);
+		const logs = getItemDetail(s.userId, item.id).logs;
+		expect(logs).toHaveLength(1);
+		expect(logs[0]).toMatchObject({ date: '2026-03-04', rating: 80, notes: 'Lovely' });
+		expect(item.rating).toBe(80);
 	});
 
 	it('rows can be left out, and names match without caring about case or punctuation', () => {
