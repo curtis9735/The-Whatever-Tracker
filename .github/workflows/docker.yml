@@ -87,15 +87,20 @@ jobs:
           # The previous release, never this version's own tag (which may already exist)
           prev="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$version" 2>/dev/null || true)"
           range="${prev:+$prev..}HEAD"
+          # Each commit: its first line as a heading, the rest below. Done by hand rather than with %s,
+          # because %s joins the whole first paragraph when there's no blank line after the subject
+          messages() { git log --no-merges --format='%B%x1e' "$range" | grep -v '^Co-Authored-By:' || true; }
           {
-            git log --no-merges --format='### %s%n%n%b%n' "$range" | grep -v '^Co-Authored-By:' || true
+            messages | awk 'BEGIN { RS = "\036" } { sub(/^\n+/, ""); if ($0 == "") next
+              n = index($0, "\n"); head = n ? substr($0, 1, n - 1) : $0; body = n ? substr($0, n + 1) : ""
+              sub(/^\n+/, "", body); print "### " head "\n"; if (body != "") print body; print "" }'
             if [ -n "$prev" ]; then
               echo "**Full changelog**: https://github.com/${{ github.repository }}/compare/$prev...$version"
             fi
           } > notes.md
           echo "Notes: $(wc -c < notes.md) bytes, range $range"
           # The version commit's subject is the title, even when a later commit (say, a fix) is newer
-          title="$(git log --format=%s "$range" | grep -m1 "^$version:" || true)"
+          title="$(messages | awk 'BEGIN { RS = "\036" } { sub(/^\n+/, ""); n = index($0, "\n"); print (n ? substr($0, 1, n - 1) : $0) }' | grep -m1 "^$version:" | cut -c1-250 || true)"
           [ -n "$title" ] || title="$version"
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
             gh release create "$version" --verify-tag --title "$title" --notes-file notes.md
