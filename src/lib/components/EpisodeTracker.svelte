@@ -330,7 +330,7 @@
 				{@render watchCard()}
 			{:else if t.next}
 				<div class="flex flex-wrap items-center gap-3">
-					<div class="min-w-0 flex-1">
+					<div class="min-w-0 flex-[1_1_10rem]">
 						<p class="text-xs text-muted">
 							{t.next.watchedBefore ? 'Next (watched before)' : 'Next episode'}
 						</p>

@@ -61,7 +61,7 @@
 						aria-hidden="true">{c.icon}</span
 					>
 					<span class="min-w-0">
-						<span class="block truncate font-medium">{c.name}</span>
+						<span class="line-clamp-2 leading-snug font-medium break-words">{c.name}</span>
 						<span class="block truncate text-xs text-muted"
 							>{c.ownerName ? `${c.ownerName}'s · ` : ''}{c.itemCount}
 							{c.itemCount === 1 ? 'item' : 'items'}</span

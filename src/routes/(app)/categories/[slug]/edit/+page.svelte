@@ -343,17 +343,17 @@
 					<p class="hint mb-3 mt-0">
 						The group decides what counts as “up next” and what a new log marks as done.
 					</p>
-					<div class="space-y-2">
+					<div class="space-y-4 sm:space-y-2">
 						{#each statuses as s, i (i)}
 							<div class="flex flex-wrap gap-2 sm:flex-nowrap">
 								<input
-									class="input min-w-0 flex-1"
+									class="input min-w-0 flex-[1_1_8rem]"
 									bind:value={s.label}
 									aria-label="Status name"
 									maxlength="60"
 								/>
 								<select
-									class="input w-auto flex-1 sm:flex-none"
+									class="input min-w-0 flex-[1_1_12rem] sm:w-auto sm:flex-none"
 									bind:value={s.group}
 									aria-label="Status group"
 								>

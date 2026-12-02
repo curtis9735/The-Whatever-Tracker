@@ -189,7 +189,7 @@
 					<span class="h-px flex-1 bg-border"></span>
 					<span class="text-xs text-muted">{g.entries.length}</span>
 				</div>
-				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					{#each g.entries as e (e.id)}
 						{#if e.kind === 'listening'}
 							<a
@@ -264,7 +264,7 @@
 											<Icon name="music" size={12} /> Setlist · {e.setlistSongs} songs
 										</p>
 									{/if}
-									{#if e.notes}<p class="line-clamp-2 text-xs text-muted">{e.notes}</p>{/if}
+									{#if e.notes}<p class="line-clamp-2 text-xs break-words text-muted">{e.notes}</p>{/if}
 								</div>
 							</a>
 						{/if}
