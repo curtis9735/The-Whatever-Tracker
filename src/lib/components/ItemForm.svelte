@@ -85,7 +85,7 @@
 		/>
 	</div>
 
-	<div class="grid gap-4 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 		<div>
 			<label class="label" for="status">Status</label>
 			<select class="input" id="status" name="status" bind:value={status}>
@@ -120,7 +120,7 @@
 	{/if}
 
 	{#if itemFields.length}
-		<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			{#each itemFields as def (def.key)}
 				<div class={def.type === 'longtext' || def.type === 'multiselect' ? 'sm:col-span-2' : ''}>
 					<FieldInput {def} prefix="cf_" value={values.custom?.[def.key]} />

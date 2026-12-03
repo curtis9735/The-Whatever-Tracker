@@ -147,7 +147,7 @@
 					{#if finished}
 						<!-- A finished status means it already happened: record when as the first log -->
 						<div class="space-y-3 rounded-xl border border-border bg-surface-2/50 p-3">
-							<div class="grid gap-3 sm:grid-cols-2 sm:items-end">
+							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
 								<div>
 									<label class="label" for="log_date">When</label>
 									<input class="input" id="log_date" name="log_date" type="date" value={data.today} />

@@ -98,7 +98,7 @@
 			}}
 		>
 			{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
-			<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div>
 					<label class="label" for="status">Status</label>
 					<select class="input" id="status" name="status" value={data.item.status ?? ''}>

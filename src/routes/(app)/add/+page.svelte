@@ -12,7 +12,7 @@
 
 <h1 class="mb-5 text-2xl font-semibold tracking-tight">Add something</h1>
 
-<div class="mb-8 grid gap-3 sm:grid-cols-2">
+<div class="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
 	<button class="card flex items-center gap-4 p-4 text-left hover:bg-surface-2" onclick={openSearch}>
 		<span class="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
 			<Icon name="search" size={24} />

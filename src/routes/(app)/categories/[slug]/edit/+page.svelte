@@ -495,7 +495,7 @@
 
 						<fieldset>
 							<legend class="sr-only">What this list holds</legend>
-							<div class="grid gap-2 sm:grid-cols-2">
+							<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 								{#each data.kinds.filter((k) => !k.hidden) as k (k.key)}
 									{@render choice(k.key, k.icon, k.label, k.provider, k.gives, k.enabled)}
 								{/each}
@@ -513,7 +513,7 @@
 						{#if extras.length}
 							<fieldset>
 								<legend class="section-title mb-2">Add to each log</legend>
-								<div class="grid gap-2 sm:grid-cols-2">
+								<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 									{#each extras as s (s.key)}
 										{@render choice(s.key, '🎟️', s.label, s.provider, s.gives, s.enabled)}
 									{/each}
@@ -568,7 +568,7 @@
 													{#if f.showOnCard}<span class="badge">on card</span>{/if}
 													<Icon name="chevron-down" size={16} class="text-muted" />
 												</summary>
-												<div class="mt-3 grid gap-3 sm:grid-cols-2">
+												<div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
 													<div>
 														<label class="label" for="fl-{f.uid}">Name</label>
 														<input class="input" id="fl-{f.uid}" bind:value={f.label} maxlength="60" />
@@ -647,7 +647,7 @@
 				<!-- Not submitted directly: "Add field" puts it in the list above, saved with everything else -->
 				<div class="space-y-3 rounded-xl border border-dashed border-border p-3">
 					<h3 class="text-sm font-medium">Add a field</h3>
-					<div class="grid gap-3 sm:grid-cols-3">
+					<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 						<input
 							class="input sm:col-span-1"
 							bind:value={adding.label}

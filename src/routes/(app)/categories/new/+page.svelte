@@ -60,7 +60,7 @@
 	</section>
 
 	<h2 class="section-title mb-3">Or use a template</h2>
-	<div class="grid gap-3 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 		{#each data.templates as t (t.key)}
 			<form method="POST" action="?/template">
 				<input type="hidden" name="template" value={t.key} />

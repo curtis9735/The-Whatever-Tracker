@@ -171,7 +171,7 @@
 				method="POST"
 				action="?/password"
 				use:enhance
-				class="grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+				class="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
 			>
 				<div>
 					<label class="label" for="current">Current password</label>

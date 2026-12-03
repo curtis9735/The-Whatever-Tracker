@@ -15,7 +15,7 @@
 	</div>
 
 	<form method="POST">
-		<div class="grid gap-3 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			{#each data.templates as t (t.key)}
 				<label
 					class="card flex cursor-pointer items-start gap-3 p-4 has-[:checked]:border-accent has-[:checked]:bg-accent-soft"

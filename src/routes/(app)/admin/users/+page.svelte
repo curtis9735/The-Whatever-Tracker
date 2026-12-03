@@ -89,7 +89,7 @@
 
 	<section class="card p-4 sm:p-5">
 		<h2 class="mb-3 font-semibold">Add someone</h2>
-		<form method="POST" action="?/create" use:enhance class="grid gap-3 sm:grid-cols-2">
+		<form method="POST" action="?/create" use:enhance class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			<div>
 				<label class="label" for="nu-username">Username</label>
 				<input

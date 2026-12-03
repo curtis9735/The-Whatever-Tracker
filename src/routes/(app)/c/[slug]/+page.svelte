@@ -428,7 +428,7 @@
 </div>
 
 {#if showFilters && filtersAvailable}
-	<div class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="card mb-5 grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
 		{#if data.tags.length}
 			<div>
 				<label class="label" for="flt-tag">Tag</label>

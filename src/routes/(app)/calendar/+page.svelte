@@ -240,7 +240,7 @@
 								{#if relative(d)}<span class="badge">{relative(d)}</span>{/if}
 								<span class="h-px flex-1 bg-border"></span>
 							</div>
-							<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+							<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 								{#each byDay.get(d) ?? [] as e (e.id)}
 									<a
 										href="/items/{e.itemId}"

@@ -283,7 +283,7 @@
 					{/each}
 				</div>
 
-				<div class="mt-6 grid gap-6 sm:grid-cols-2">
+				<div class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
 					<div>
 						<h3 class="section-title mb-2">Top artists</h3>
 						<ol class="card divide-y divide-border">
@@ -336,7 +336,7 @@
 					{/if}
 				</div>
 
-				<div class="mt-6 grid gap-3 sm:grid-cols-2">
+				<div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<div class="card p-3">
 						<p class="section-title">Biggest listening day</p>
 						<p class="text-lg font-semibold">{formatDate(m.biggestDay.date)}</p>
@@ -356,7 +356,7 @@
 		<section class="rounded-3xl border p-5 sm:p-8" style={bg(ROSE)}>
 			<p class="text-3xl" aria-hidden="true">✨</p>
 			<h2 class="mt-1 text-2xl font-bold tracking-tight">Highlights</h2>
-			<div class="mt-5 grid gap-3 sm:grid-cols-2">
+			<div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
 				{#if h.longestStreak}
 					<div class="card p-3">
 						<p class="section-title">Longest streak</p>

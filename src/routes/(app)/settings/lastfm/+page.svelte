@@ -284,7 +284,7 @@
 					{#if saveWarning}<p class="warn-box mt-2" role="status">{saveWarning}</p>{/if}
 					<p class="hint">Albums already in a list stay where they are.</p>
 				</div>
-				<div class="grid gap-4 sm:grid-cols-2">
+				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					<div>
 						<label class="label" for="syncEvery">Sync</label>
 						<select class="input" id="syncEvery" name="syncEvery" value={a.syncEvery}>

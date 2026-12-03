@@ -347,7 +347,7 @@
 	</p>
 {/if}
 
-<div class="grid gap-6 md:grid-cols-[minmax(0,280px)_1fr] lg:gap-10">
+<div class="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,280px)_minmax(0,1fr)] lg:gap-10">
 	<!-- Cover (a compact poster on phones so the title stays above the fold) -->
 	<div class="mx-auto w-40 sm:w-52 md:w-full">
 		<button

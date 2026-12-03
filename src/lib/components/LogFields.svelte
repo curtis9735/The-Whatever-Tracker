@@ -40,7 +40,7 @@
 </script>
 
 <div class="space-y-4">
-	<div class="grid gap-4 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 		{#if showDate}
 			<div>
 				<label class="label" for="log_date">Date</label>
@@ -62,7 +62,7 @@
 		<RatingInput name="log_rating" id="log_rating" value={values.rating ?? null} label="Rating this time" />
 	{/if}
 	{#if logFields.length}
-		<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			{#each logFields as def (def.key)}
 				<div class={def.type === 'longtext' || def.type === 'multiselect' ? 'sm:col-span-2' : ''}>
 					<FieldInput {def} prefix="lf_" value={values.custom?.[def.key]} />

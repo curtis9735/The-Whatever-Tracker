@@ -91,7 +91,7 @@
 			<button type="button" class="btn btn-sm" onclick={() => pick(null)}>Change</button>
 		</div>
 	{:else}
-		<div class="grid gap-2 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 			<input class="input" type="date" bind:value={date} onkeydown={onEnter} aria-label="Show date" />
 			<input
 				class="input"

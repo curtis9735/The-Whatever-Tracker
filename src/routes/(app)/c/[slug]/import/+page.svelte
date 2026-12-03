@@ -341,7 +341,7 @@
 						<p class="mb-2 text-sm font-medium">
 							Status: what does each value in “{table.headers[statusCol]}” mean?
 						</p>
-						<div class="grid gap-2 sm:grid-cols-2">
+						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 							{#each statusCells as k (k)}
 								<label class="flex items-center gap-2 text-sm">
 									<span
