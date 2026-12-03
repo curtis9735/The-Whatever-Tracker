@@ -61,8 +61,14 @@
 	// svelte-ignore state_referenced_locally
 	let showInCalendar = $state(data.category.showInCalendar);
 	// svelte-ignore state_referenced_locally
+	let compareEnabled = $state(data.category.compareEnabled);
+	// svelte-ignore state_referenced_locally
 	let defaultView = $state<ListView>(
-		usableView(data.category.defaultView, data.concerts, data.category.sharedWith > 0)
+		usableView(
+			data.category.defaultView,
+			data.concerts,
+			data.category.sharedWith > 0 && data.category.compareEnabled
+		)
 	);
 	// Who the list is shared with: person id → none, view or edit
 	const rolesFrom = (people: typeof data.people) =>
@@ -79,7 +85,12 @@
 		color = data.category.color;
 		showUpNext = data.category.showUpNext;
 		showInCalendar = data.category.showInCalendar;
-		defaultView = usableView(data.category.defaultView, data.concerts, data.category.sharedWith > 0);
+		compareEnabled = data.category.compareEnabled;
+		defaultView = usableView(
+			data.category.defaultView,
+			data.concerts,
+			data.category.sharedWith > 0 && data.category.compareEnabled
+		);
 		shareRoles = rolesFrom(data.people);
 	});
 
@@ -408,6 +419,24 @@
 						</span>
 					</span>
 				</label>
+
+				{#if data.category.sharedWith > 0}
+					<input type="hidden" name="compare_setting" value="1" />
+					<label class="flex items-start gap-3 text-sm">
+						<input
+							type="checkbox"
+							name="compareEnabled"
+							bind:checked={compareEnabled}
+							class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+						/>
+						<span>
+							<span class="font-medium">Compare view</span>
+							<span class="block text-xs text-muted">
+								Show a Compare view of everyone's ratings on this list.
+							</span>
+						</span>
+					</label>
+				{/if}
 
 				{@render defaultViewControl()}
 			</section>
@@ -835,7 +864,9 @@
 		{ value: 'grid', label: 'Grid', icon: 'grid' },
 		{ value: 'list', label: 'List', icon: 'list' },
 		...(data.concerts ? [{ value: 'shows', label: 'Shows', icon: 'ticket' }] : []),
-		...(data.category.sharedWith > 0 ? [{ value: 'compare', label: 'Compare', icon: 'users' }] : [])
+		...(data.category.sharedWith > 0 && compareEnabled
+			? [{ value: 'compare', label: 'Compare', icon: 'users' }]
+			: [])
 	] as const}
 	<fieldset class="space-y-2 border-t border-border pt-4">
 		<legend class="sr-only">Default view</legend>

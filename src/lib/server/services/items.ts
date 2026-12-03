@@ -429,6 +429,8 @@ export function getItemDetail(userId: number, itemId: number) {
 				.all(itemId, userId) as { id: number; ep: string }[]
 		).map((r) => [r.id, parseLogEpisodes(r.ep)])
 	);
+	const members = householdProgress(userId, item, Date.now(), true);
+	const household = members.filter((m) => m.tracked);
 	return {
 		item,
 		...cat,
@@ -441,7 +443,9 @@ export function getItemDetail(userId: number, itemId: number) {
 			episodes: episodes.get(l.id) ?? null
 		})),
 		listening: listeningOf(userId, itemId),
-		household: householdProgress(userId, item),
+		household,
+		/** Everyone else on the list, tracked or not (for the comparison on the item page) */
+		members,
 		canDelete: canDeleteItem(userId, item)
 	};
 }
@@ -500,6 +504,8 @@ export interface HouseholdProgress {
 	furthest: { season: number; episode: number } | null;
 	/** Their live check-in on it ("Watching now"), if they have one running or paused */
 	watching: HouseholdWatching | null;
+	/** They have a status, rating, favorite, logs, watched episodes or a live check-in on it */
+	tracked: boolean;
 }
 
 export interface HouseholdWatching {
@@ -513,12 +519,13 @@ export interface HouseholdWatching {
 
 /**
  * Everyone else who has the item's list (its owner, and who it's shared with) and has tracked the
- * item, or is watching it right now
+ * item, or is watching it right now; with `all`, the ones who haven't tracked it too
  */
 export function householdProgress(
 	viewerId: number,
 	item: Pick<Item, 'id' | 'userId' | 'categoryId'>,
-	now = Date.now()
+	now = Date.now(),
+	all = false
 ) {
 	const sqlite = rawDb();
 	const people = sqlite
@@ -534,7 +541,15 @@ export function householdProgress(
 		)
 		.all({ owner: item.userId, item: item.id, viewer: viewerId, list: item.categoryId }) as (Omit<
 		HouseholdProgress,
-		'logs' | 'logCount' | 'episodesWatched' | 'furthest' | 'owner' | 'favorite' | 'watching' | 'plays'
+		| 'logs'
+		| 'logCount'
+		| 'episodesWatched'
+		| 'furthest'
+		| 'owner'
+		| 'favorite'
+		| 'watching'
+		| 'plays'
+		| 'tracked'
 	> & { owner: number; favorite: number })[];
 	const logsOf = sqlite.prepare(
 		`SELECT l.id, l.date, l.rating, l.notes, l.location, l.custom, ${logEpisodesSql('l')} AS ep,
@@ -572,12 +587,13 @@ export function householdProgress(
 		const w = watched.get(item.id, p.userId) as { n: number; furthest: number | null };
 		const watching = (live.get(item.id, p.userId, now) as HouseholdWatching | undefined) ?? null;
 		const plays = (playsOf.get(item.id, p.userId) as { n: number }).n;
-		const tracked = p.status || p.rating !== null || p.favorite || logs.length || w.n || watching;
-		if (!tracked) continue;
+		const tracked = !!(p.status || p.rating !== null || p.favorite || logs.length || w.n || watching);
+		if (!tracked && !all) continue;
 		out.push({
 			...p,
 			owner: !!p.owner,
 			favorite: !!p.favorite,
+			tracked,
 			plays,
 			logs,
 			logCount: (logCount.get(item.id, p.userId) as { n: number }).n,

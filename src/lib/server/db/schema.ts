@@ -56,6 +56,8 @@ export const categories = sqliteTable(
 		showInCalendar: integer('show_in_calendar', { mode: 'boolean' }).notNull().default(true),
 		/** The view this list opens in for its owner: 'grid', 'list' or (concert lists) 'shows' */
 		defaultView: text('default_view').$type<ListView>().notNull().default('grid'),
+		/** A shared list offers the Compare view of everyone's ratings (on unless its owner turns it off) */
+		compareEnabled: integer('compare_enabled', { mode: 'boolean' }).notNull().default(true),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: createdAt()
 	},

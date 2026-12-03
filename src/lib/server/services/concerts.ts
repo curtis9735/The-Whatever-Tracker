@@ -25,6 +25,14 @@ export function isSharedList(categoryId: number): boolean {
 	return !!rawDb().prepare('SELECT 1 FROM list_shares WHERE category_id = ? LIMIT 1').get(categoryId);
 }
 
+/** The list is shared and its owner hasn't turned the Compare view off */
+export function comparable(categoryId: number): boolean {
+	return (
+		isSharedList(categoryId) &&
+		!!rawDb().prepare('SELECT 1 FROM categories WHERE id = ? AND compare_enabled = 1').get(categoryId)
+	);
+}
+
 /** A list opts in to setlist lookups under List settings → Sources (on by default for Concerts). */
 export function listUsesSetlists(category: Pick<Category, 'providerKinds'>) {
 	return category.providerKinds.includes(SETLIST_SOURCE);
@@ -235,12 +243,12 @@ export function listShows(userId: number, categoryId: number, f: ShowFilters = {
 
 /**
  * A "default view" choice from a form, or undefined to leave the saved one as it is: anything that isn't
- * a view is ignored, 'shows' only counts on a concert list, and 'compare' on a list that is shared.
+ * a view is ignored, 'shows' only counts on a concert list, and 'compare' on a shared list that still has it on.
  */
 export function cleanDefaultView(userId: number, categoryId: number, raw: unknown): ListView | undefined {
 	const view = parseListView(raw);
 	if (!view) return undefined;
 	if (view === 'shows' && !isConcertList(userId, categoryId)) return undefined;
-	if (view === 'compare' && !isSharedList(categoryId)) return undefined;
+	if (view === 'compare' && !comparable(categoryId)) return undefined;
 	return view;
 }

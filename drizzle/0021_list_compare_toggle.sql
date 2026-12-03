@@ -1,0 +1,1 @@
+ALTER TABLE `categories` ADD `compare_enabled` integer DEFAULT true NOT NULL;

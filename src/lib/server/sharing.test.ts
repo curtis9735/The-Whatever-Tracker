@@ -589,6 +589,23 @@ describe('logs', () => {
 		).toEqual(['Daniel', 'Erin']);
 	});
 
+	it('the item page lists everyone else on the list for the comparison, even those who haven’t tracked it', () => {
+		const h = household();
+		items.addLog(h.editor.id, h.item.id, { date: '2026-10-05', rating: 90 }, h.statuses);
+
+		const forOwner = items.getItemDetail(h.owner.id, h.item.id);
+		expect(forOwner.household.map((p) => p.name)).toEqual(['Erin']);
+		const viewer = forOwner.members.find((p) => p.userId === h.viewer.id);
+		expect(forOwner.members.map((p) => p.userId).sort()).toEqual([h.editor.id, h.viewer.id].sort());
+		expect(viewer).toMatchObject({ tracked: false, status: null, rating: null, logCount: 0, logs: [] });
+		expect(forOwner.members.find((p) => p.userId === h.editor.id)).toMatchObject({
+			tracked: true,
+			logCount: 1
+		});
+		// Never the viewer themself
+		expect(forOwner.members.some((p) => p.userId === h.owner.id)).toBe(false);
+	});
+
 	it('the journal and recent activity show only the viewer’s logs, on lists still shared with them', () => {
 		const h = household();
 		items.addLog(h.editor.id, h.item.id, { date: '2026-10-05' }, h.statuses);
@@ -1149,5 +1166,30 @@ describe('compare view', () => {
 		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'compare')).toBe('compare');
 		expect(cleanDefaultView(h.viewer.id, h.whiskey.id, 'compare')).toBe('compare');
 		expect(cleanDefaultView(h.owner.id, solo.id, 'compare')).toBeUndefined();
+	});
+
+	it('the owner can turn the Compare view off for a shared list', () => {
+		const h = household();
+		expect(getCategoryBySlug(h.owner.id, h.whiskey.slug).category.compareEnabled).toBe(true);
+		const { category } = getCategoryBySlug(h.owner.id, h.whiskey.slug);
+		const input = {
+			name: category.name,
+			icon: category.icon,
+			color: category.color,
+			statuses: category.statuses,
+			providerKinds: category.providerKinds
+		};
+		// Absent: left as it is
+		updateCategory(h.owner.id, h.whiskey.id, input);
+		expect(getCategoryBySlug(h.owner.id, h.whiskey.slug).category.compareEnabled).toBe(true);
+		updateCategory(h.owner.id, h.whiskey.id, { ...input, compareEnabled: false });
+		expect(getCategoryBySlug(h.owner.id, h.whiskey.slug).category.compareEnabled).toBe(false);
+		// Viewers see the owner's choice, and the Compare default is no longer a choice
+		expect(
+			getCategoryBySlug(h.viewer.id, `${h.whiskey.slug}@${h.owner.username}`).category.compareEnabled
+		).toBe(false);
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'compare')).toBeUndefined();
+		updateCategory(h.owner.id, h.whiskey.id, { ...input, compareEnabled: true });
+		expect(cleanDefaultView(h.owner.id, h.whiskey.id, 'compare')).toBe('compare');
 	});
 });

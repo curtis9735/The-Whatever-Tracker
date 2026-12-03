@@ -1,7 +1,15 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { logEpisodeLabel, ownersProgressFields, PROGRESS_KEYS, type TrackerView } from '$lib/episodes';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import {
+		episodeCode,
+		logEpisodeLabel,
+		ownersProgressFields,
+		PROGRESS_KEYS,
+		type TrackerView
+	} from '$lib/episodes';
 	import { formatFieldValue } from '$lib/fields';
 	import { imageSrc } from '$lib/images';
 	import { categoryColor, PROVIDER_LABELS } from '$lib/kinds';
@@ -17,10 +25,11 @@
 	import EpisodeTracker from '$lib/components/EpisodeTracker.svelte';
 	import AlbumTracks from '$lib/components/AlbumTracks.svelte';
 	import LogTracks from '$lib/components/LogTracks.svelte';
-	import HouseholdProgress from '$lib/components/HouseholdProgress.svelte';
 	import CheckInButton from '$lib/components/CheckInButton.svelte';
 	import WatchCard from '$lib/components/WatchCard.svelte';
-	import { runtimeFromFacts, watchKindOf } from '$lib/watching';
+	import { formatLength, runtimeFromFacts, timeLeft, watchKindOf } from '$lib/watching';
+	import { clockNow, keepTicking } from '$lib/watching-ui.svelte';
+	import { formatPoints, formatRating, toDisplay } from '$lib/ratings';
 	import { entryFromForm, newEntryId, unsavedNote, unsavedParts } from '$lib/offline/helpers';
 	import { offlineUi, queueLog } from '$lib/offline/runtime.svelte';
 
@@ -170,6 +179,133 @@
 		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
 	}
 
+	// --- Shared lists: comparison card and merged history ---
+	const statusLabelOf = (key: string | null) =>
+		key ? (cat.statuses.find((s) => s.key === key)?.label ?? key) : null;
+
+	/** One column per person: the viewer first, then everyone else on the list (tracked or not) */
+	const people = $derived([
+		{
+			key: 'me',
+			userId: null as number | null,
+			name: 'You',
+			status: item.status as string | null,
+			rating: item.rating as number | null,
+			favorite: !!item.favorite,
+			logCount: data.logs.length
+		},
+		...data.members.map((m) => ({
+			key: String(m.userId),
+			userId: m.userId as number | null,
+			name: m.name,
+			status: m.status,
+			rating: m.rating,
+			favorite: m.favorite,
+			logCount: m.logCount
+		}))
+	]);
+	/** Exactly two people with ratings: how far apart they are, in points out of 10 */
+	const gap = $derived.by(() => {
+		const [a, b] = people;
+		if (people.length !== 2 || a.rating === null || b.rating === null) return null;
+		return Math.abs(toDisplay(a.rating)! - toDisplay(b.rating)!);
+	});
+	const personLine = (p: (typeof people)[number]) => {
+		const label = statusLabelOf(p.status);
+		if (!label && p.logCount === 0) return 'Not tried yet';
+		return [label, `${p.logCount} ${p.logCount === 1 ? 'log' : 'logs'}`].filter(Boolean).join(' · ');
+	};
+
+	// Someone else's live check-in: their countdown ticks along, until it runs out
+	const now = $derived(clockNow(data.watching.now));
+	type Watching = NonNullable<(typeof data.members)[number]['watching']>;
+	const stillWatching = (w: Watching | null) => !!w && (w.pausedAt !== null || w.endsAt > now);
+	keepTicking(() =>
+		data.members.some((m) => m.watching && m.watching.pausedAt === null && m.watching.endsAt > now)
+	);
+	function watchingNow(w: Watching) {
+		const code = w.season !== null && w.episode !== null ? episodeCode(w.season, w.episode) : null;
+		const when = w.pausedAt !== null ? 'Paused' : `${formatLength(timeLeft(w, now))} left`;
+		return ['Watching now', code, when].filter(Boolean).join(' · ');
+	}
+	function watchedLine(m: (typeof data.members)[number]) {
+		const n = m.episodesWatched;
+		const upTo = m.furthest ? ` · up to ${episodeCode(m.furthest.season, m.furthest.episode)}` : '';
+		return `Watched ${n} ${n === 1 ? 'episode' : 'episodes'}${upTo}`;
+	}
+	const extras = $derived(
+		data.members.filter(
+			(m) => stillWatching(m.watching) || (data.tracked && m.episodesWatched > 0) || m.plays > 0
+		)
+	);
+
+	/** History filter, kept in the URL: everyone | me | <userId> */
+	const historyChips = $derived([
+		{ key: 'everyone', label: 'Everyone' },
+		{ key: 'me', label: 'You' },
+		...data.members.filter((m) => m.logs.length).map((m) => ({ key: String(m.userId), label: m.name }))
+	]);
+	const historyParam = $derived(page.url.searchParams.get('history') ?? 'everyone');
+	const historyFilter = $derived(
+		historyChips.some((c) => c.key === historyParam) ? historyParam : 'everyone'
+	);
+	function setHistory(key: string) {
+		const url = new URL(page.url);
+		url.searchParams.set('history', key);
+		void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+	}
+	type Entry =
+		| {
+				key: string;
+				mine: true;
+				name: string;
+				date: string;
+				id: number;
+				log: (typeof data.logs)[number];
+				own: number;
+		  }
+		| {
+				key: string;
+				mine: false;
+				name: string;
+				date: string;
+				id: number;
+				log: (typeof data.members)[number]['logs'][number];
+				own: number;
+		  };
+	/** The viewer's logs and everyone else's, newest first (same day: latest added first) */
+	const entries = $derived.by(() => {
+		const all: Entry[] = [];
+		if (!shared || historyFilter === 'everyone' || historyFilter === 'me') {
+			data.logs.forEach((log, own) =>
+				all.push({ key: `me-${log.id}`, mine: true, name: 'You', date: log.date, id: log.id, log, own })
+			);
+		}
+		if (shared && historyFilter !== 'me') {
+			for (const m of data.members) {
+				if (historyFilter !== 'everyone' && historyFilter !== String(m.userId)) continue;
+				for (const log of m.logs) {
+					all.push({
+						key: `${m.userId}-${log.id}`,
+						mine: false,
+						name: m.name,
+						date: log.date,
+						id: log.id,
+						log,
+						own: -1
+					});
+				}
+			}
+		}
+		return all.sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1));
+	});
+	const cappedHints = $derived(
+		data.members
+			.filter((m) => m.logCount > m.logs.length)
+			.filter((m) => historyFilter === 'everyone' || historyFilter === String(m.userId))
+			.map((m) => `${m.name}: the latest ${m.logs.length} of ${m.logCount}.`)
+	);
+
 	/** "Mon, Oct 20", with the year when it isn't this one */
 	function weekdayDate(d: string) {
 		const date = new Date(`${d}T00:00:00`);
@@ -305,6 +441,66 @@
 				/>
 			{/if}
 		</div>
+
+		{#if shared}
+			<!-- Everyone on the list side by side: each person's rating is the average of their logs -->
+			<section class="card mt-4 p-4" aria-label="Comparison">
+				<div class="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-x-3 gap-y-4">
+					{#each people as p (p.key)}
+						<div class="min-w-0">
+							<p class="flex items-center gap-1 text-xs break-words text-muted">
+								<span class="min-w-0 break-words">{p.name}</span>
+								{#if p.favorite}
+									<span class="shrink-0 text-rose-500" title="Favorite">
+										<Icon name="heart" size={12} filled />
+										<span class="sr-only">Favorite</span>
+									</span>
+								{/if}
+							</p>
+							<p class="text-2xl font-semibold tabular-nums">
+								{#if p.rating !== null}{formatRating(p.rating)}{:else}<span class="text-muted">—</span>{/if}
+							</p>
+							<p class="text-xs break-words text-muted">{personLine(p)}</p>
+						</div>
+					{/each}
+					{#if gap !== null}
+						<div class="min-w-0">
+							<p class="text-xs text-muted">Gap</p>
+							<p class="text-2xl font-semibold tabular-nums {gap >= 3 ? 'text-amber-500' : ''}">
+								{formatPoints(gap)}
+							</p>
+							<p class="text-xs text-muted">{gap >= 3 ? 'Far apart' : 'Close'}</p>
+						</div>
+					{/if}
+				</div>
+				{#if extras.length}
+					<ul class="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
+						{#each extras as m (m.userId)}
+							<li class="min-w-0 break-words">
+								<span class="font-medium">{m.name}</span>
+								{#if m.watching && stillWatching(m.watching)}
+									<p class="flex items-center gap-1 font-medium text-accent tabular-nums">
+										<Icon name={m.watching.pausedAt === null ? 'play' : 'pause'} size={14} class="shrink-0" />
+										{watchingNow(m.watching)}
+									</p>
+								{/if}
+								{#if data.tracked && m.episodesWatched > 0}
+									<p class="flex items-center gap-1 text-muted">
+										<Icon name="check" size={14} class="shrink-0 text-accent" />
+										{watchedLine(m)}
+									</p>
+								{/if}
+								{#if m.plays}
+									<p class="text-muted">
+										{`🎧 ${m.plays.toLocaleString()} ${m.plays === 1 ? 'play' : 'plays'}`}
+									</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/if}
 
 		{#if data.listening}
 			<p class="mt-3 text-sm">
@@ -559,21 +755,10 @@
 			</section>
 		{/if}
 
-		{#if data.household.length}
-			<!-- Everyone else with this list who has tracked it: their own status, rating (the average of their logs) and logs -->
-			<HouseholdProgress
-				people={data.household}
-				statuses={cat.statuses}
-				logFields={data.logFields}
-				tracked={data.tracked}
-				serverNow={data.watching.now}
-			/>
-		{/if}
-
 		<!-- Logs -->
 		<section class="mt-8">
 			<div class="mb-3 flex items-center justify-between">
-				<h2 class="text-lg font-semibold">{shared ? 'Your history' : 'History'}</h2>
+				<h2 class="text-lg font-semibold">History</h2>
 				<button
 					class="btn btn-primary btn-sm"
 					onclick={() => (logOpen ? (logOpen = false) : openLog())}
@@ -652,118 +837,188 @@
 			{#if form?.warning}<p class="error-box mb-3">{form.warning}</p>{/if}
 			{#if savedOffline}<p class="ok-box mb-3" role="status">{savedOffline}</p>{/if}
 
-			{#if data.logs.length === 0}
-				<p class="text-sm text-muted">No logs yet. Add one each time you watch, play, taste or meet it.</p>
+			{#if shared}
+				<div class="mb-3 flex flex-wrap gap-2" role="group" aria-label="Whose logs">
+					{#each historyChips as c (c.key)}
+						<button
+							type="button"
+							class="badge min-h-8 px-3 {historyFilter === c.key
+								? 'bg-accent text-accent-fg'
+								: 'hover:text-fg'}"
+							aria-pressed={historyFilter === c.key}
+							onclick={() => setHistory(c.key)}>{c.label}</button
+						>
+					{/each}
+				</div>
+			{/if}
+
+			{#if entries.length === 0}
+				<p class="text-sm text-muted">
+					{historyFilter === 'everyone' || historyFilter === 'me'
+						? 'No logs yet. Add one each time you watch, play, taste or meet it.'
+						: 'No logs here yet.'}
+				</p>
 			{:else}
 				<ol class="relative space-y-4 border-l-2 border-border pl-5">
-					{#each data.logs as log, li (log.id)}
-						{@const sl = (log.external as { setlist?: SetlistEvent } | null)?.setlist}
-						{@const lfm = (log.external as { lastfm?: { plays: number } } | null)?.lastfm}
-						<li class="relative scroll-mt-20" id="log-{log.id}">
-							<span class="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-bg bg-accent"
-							></span>
-							<div class="card p-4">
-								<div class="flex items-start gap-3">
-									<div class="min-w-0 flex-1">
-										<p class="font-medium">{pretty(log.date)}</p>
-										{#if log.episodes}
-											<p class="flex items-center gap-1 text-sm">
-												<Icon name="check" size={14} class="shrink-0 text-accent" />
-												<span>{logEpisodeLabel(log.episodes)}</span>
+					{#each entries as e (e.key)}
+						{#if !e.mine}
+							{@const other = e.log}
+							{@const episode = logEpisodeLabel(other.episodes)}
+							<li class="relative">
+								<span
+									class="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-bg bg-emerald-500"
+								></span>
+								<div class="card p-4">
+									<div class="flex items-start gap-3">
+										<div class="min-w-0 flex-1">
+											<p class="font-medium break-words">
+												{pretty(other.date)}{' · '}<span class="text-emerald-500">{e.name}</span>
 											</p>
-										{/if}
-										{#if lfm}
-											<div class="mt-0.5">
-												<LogTracks itemId={item.id} date={log.date} plays={lfm.plays} />
-											</div>
-										{/if}
-										{#if log.location}
-											<p class="flex items-center gap-1 text-sm text-muted">
-												<Icon name="pin" size={14} />
-												{log.location}
-											</p>
-										{/if}
-									</div>
-									<Rating value={log.rating} />
-									<a href="/logs/{log.id}/edit" class="btn btn-ghost btn-sm px-2" aria-label="Edit log"
-										><Icon name="edit" size={14} /></a
-									>
-								</div>
-								{#each data.logFields.filter((f) => log.custom[f.key] !== undefined && log.custom[f.key] !== '') as f (f.key)}
-									<p class="mt-2 text-sm">
-										<span class="text-muted">{f.label}:</span>
-										<span class="whitespace-pre-line">{formatFieldValue(f, log.custom[f.key])}</span>
-									</p>
-								{/each}
-								{#if log.notes}<p class="mt-2 text-sm whitespace-pre-line">{log.notes}</p>{/if}
-								{#if log.price !== null}<p class="mt-1 text-xs text-muted">Paid {log.price}</p>{/if}
-								{#if sl}
-									<!-- The newest show's setlist is open; older ones expand on tap -->
-									<details class="mt-3 rounded-lg bg-surface-2 p-3 text-sm" open={li === 0}>
-										<summary class="cursor-pointer font-medium">
-											<Icon name="music" size={14} class="inline" />
-											{sl.songs.length ? `Setlist · ${sl.songs.length} songs` : 'Setlist'}{sl.tour
-												? ` · ${sl.tour}`
-												: ''}
-										</summary>
-										{#each setlistSections(sl.songs) as sec, si (si)}
-											{#if sec.label}
-												<p class="mt-3 text-xs font-semibold tracking-wide text-muted uppercase">
-													{sec.label}
+											{#if episode}
+												<p class="flex items-center gap-1 text-sm">
+													<Icon name="check" size={14} class="shrink-0 text-accent" />
+													<span>{episode}</span>
 												</p>
 											{/if}
-											<ol class="mt-2 list-decimal space-y-0.5 pl-6" start={sec.songs[0].n}>
-												{#each sec.songs as s (s.n)}
-													<li>
-														{s.name}{#if s.cover}<span class="text-muted">
-																({s.cover} cover)</span
-															>{/if}{#if s.info}<span class="text-xs text-muted"> · {s.info}</span>{/if}
-													</li>
-												{/each}
-											</ol>
-										{/each}
-										{#if !sl.songs.length}
-											<p class="mt-2 text-muted">
-												setlist.fm has this show but no songs yet. Fans usually add them within a few days.
-											</p>
-										{/if}
-										<div class="mt-3 flex flex-wrap items-center gap-3">
-											{#if sl.url}<a
-													class="text-accent"
-													href={sl.url}
-													target="_blank"
-													rel="noopener noreferrer">View on setlist.fm</a
-												>{/if}
-											{#if data.canSetlist}
-												<form method="POST" action="?/refreshSetlist" use:enhance>
-													<input type="hidden" name="logId" value={log.id} />
-													<button class="text-accent hover:underline">Check for updates</button>
-												</form>
+											{#if other.external?.lastfm}
+												<p class="text-sm text-muted">
+													{`${other.external.lastfm.plays.toLocaleString()} ${other.external.lastfm.plays === 1 ? 'track' : 'tracks'} · last.fm`}
+												</p>
+											{/if}
+											{#if other.location}
+												<p class="flex items-center gap-1 text-sm text-muted">
+													<Icon name="pin" size={14} />
+													{other.location}
+												</p>
 											{/if}
 										</div>
-									</details>
-								{:else if data.canSetlist}
-									<a href="/logs/{log.id}/edit" class="btn btn-sm mt-3">
-										<Icon name="music" size={14} /> Find the setlist
-									</a>
-								{/if}
-								{#if log.images.length}
-									<div class="mt-3 flex flex-wrap gap-2">
-										{#each log.images as img (img.id)}
-											<button
-												type="button"
-												class="h-20 w-20 overflow-hidden rounded-lg bg-surface-2"
-												onclick={() => (lightbox = imageSrc(img, 'full'))}
-											>
-												<img src={imageSrc(img)} alt="" loading="lazy" class="h-full w-full object-cover" />
-											</button>
-										{/each}
+										<Rating value={other.rating} />
 									</div>
-								{/if}
-							</div>
-						</li>
+									{#each data.logFields.filter((f) => other.custom[f.key] !== undefined && other.custom[f.key] !== '') as f (f.key)}
+										<p class="mt-2 text-sm">
+											<span class="text-muted">{f.label}:</span>
+											<span class="whitespace-pre-line">{formatFieldValue(f, other.custom[f.key])}</span>
+										</p>
+									{/each}
+									{#if other.notes}<p class="mt-2 text-sm break-words whitespace-pre-line">
+											{other.notes}
+										</p>{/if}
+								</div>
+							</li>
+						{:else}
+							{@const log = e.log}
+							{@const li = e.own}
+							{@const sl = (log.external as { setlist?: SetlistEvent } | null)?.setlist}
+							{@const lfm = (log.external as { lastfm?: { plays: number } } | null)?.lastfm}
+							<li class="relative scroll-mt-20" id="log-{log.id}">
+								<span class="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-bg bg-accent"
+								></span>
+								<div class="card p-4">
+									<div class="flex items-start gap-3">
+										<div class="min-w-0 flex-1">
+											<p class="font-medium break-words">
+												{pretty(log.date)}{#if shared}{' · '}<span class="text-accent">You</span>{/if}
+											</p>
+											{#if log.episodes}
+												<p class="flex items-center gap-1 text-sm">
+													<Icon name="check" size={14} class="shrink-0 text-accent" />
+													<span>{logEpisodeLabel(log.episodes)}</span>
+												</p>
+											{/if}
+											{#if lfm}
+												<div class="mt-0.5">
+													<LogTracks itemId={item.id} date={log.date} plays={lfm.plays} />
+												</div>
+											{/if}
+											{#if log.location}
+												<p class="flex items-center gap-1 text-sm text-muted">
+													<Icon name="pin" size={14} />
+													{log.location}
+												</p>
+											{/if}
+										</div>
+										<Rating value={log.rating} />
+										<a href="/logs/{log.id}/edit" class="btn btn-ghost btn-sm px-2" aria-label="Edit log"
+											><Icon name="edit" size={14} /></a
+										>
+									</div>
+									{#each data.logFields.filter((f) => log.custom[f.key] !== undefined && log.custom[f.key] !== '') as f (f.key)}
+										<p class="mt-2 text-sm">
+											<span class="text-muted">{f.label}:</span>
+											<span class="whitespace-pre-line">{formatFieldValue(f, log.custom[f.key])}</span>
+										</p>
+									{/each}
+									{#if log.notes}<p class="mt-2 text-sm whitespace-pre-line">{log.notes}</p>{/if}
+									{#if log.price !== null}<p class="mt-1 text-xs text-muted">Paid {log.price}</p>{/if}
+									{#if sl}
+										<!-- The newest show's setlist is open; older ones expand on tap -->
+										<details class="mt-3 rounded-lg bg-surface-2 p-3 text-sm" open={li === 0}>
+											<summary class="cursor-pointer font-medium">
+												<Icon name="music" size={14} class="inline" />
+												{sl.songs.length ? `Setlist · ${sl.songs.length} songs` : 'Setlist'}{sl.tour
+													? ` · ${sl.tour}`
+													: ''}
+											</summary>
+											{#each setlistSections(sl.songs) as sec, si (si)}
+												{#if sec.label}
+													<p class="mt-3 text-xs font-semibold tracking-wide text-muted uppercase">
+														{sec.label}
+													</p>
+												{/if}
+												<ol class="mt-2 list-decimal space-y-0.5 pl-6" start={sec.songs[0].n}>
+													{#each sec.songs as s (s.n)}
+														<li>
+															{s.name}{#if s.cover}<span class="text-muted">
+																	({s.cover} cover)</span
+																>{/if}{#if s.info}<span class="text-xs text-muted"> · {s.info}</span>{/if}
+														</li>
+													{/each}
+												</ol>
+											{/each}
+											{#if !sl.songs.length}
+												<p class="mt-2 text-muted">
+													setlist.fm has this show but no songs yet. Fans usually add them within a few days.
+												</p>
+											{/if}
+											<div class="mt-3 flex flex-wrap items-center gap-3">
+												{#if sl.url}<a
+														class="text-accent"
+														href={sl.url}
+														target="_blank"
+														rel="noopener noreferrer">View on setlist.fm</a
+													>{/if}
+												{#if data.canSetlist}
+													<form method="POST" action="?/refreshSetlist" use:enhance>
+														<input type="hidden" name="logId" value={log.id} />
+														<button class="text-accent hover:underline">Check for updates</button>
+													</form>
+												{/if}
+											</div>
+										</details>
+									{:else if data.canSetlist}
+										<a href="/logs/{log.id}/edit" class="btn btn-sm mt-3">
+											<Icon name="music" size={14} /> Find the setlist
+										</a>
+									{/if}
+									{#if log.images.length}
+										<div class="mt-3 flex flex-wrap gap-2">
+											{#each log.images as img (img.id)}
+												<button
+													type="button"
+													class="h-20 w-20 overflow-hidden rounded-lg bg-surface-2"
+													onclick={() => (lightbox = imageSrc(img, 'full'))}
+												>
+													<img src={imageSrc(img)} alt="" loading="lazy" class="h-full w-full object-cover" />
+												</button>
+											{/each}
+										</div>
+									{/if}
+								</div>
+							</li>
+						{/if}
 					{/each}
 				</ol>
+				{#each cappedHints as h (h)}<p class="hint">{h}</p>{/each}
 			{/if}
 		</section>
 

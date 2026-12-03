@@ -29,7 +29,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	// Concert lists have a "Shows" view: one row per concert the viewer logged, not one per artist
 	const concerts = isConcertList(userId, category.id);
 	// The Compare view is for lists someone else has too
-	const shared = category.sharedWith > 0;
+	// (unless its owner turned that off: then a stale ?view=compare or saved default falls back to the grid)
+	const shared = category.sharedWith > 0 && category.compareEnabled;
 	const defaultView = resolveListView(null, category.defaultView, concerts, shared);
 	const requested = resolveListView(sp.get('view'), category.defaultView, concerts, shared);
 	const compare =

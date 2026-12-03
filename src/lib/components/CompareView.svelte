@@ -134,13 +134,15 @@
 					{@const gap = gapOf(item)}
 					<tr class="hover:bg-surface-2">
 						<td class="max-w-xs p-0">
-							<a href="/items/{item.id}" class="block truncate px-3 py-2 font-medium">{item.title}</a>
+							<a href="/items/{item.id}?history=everyone" class="block truncate px-3 py-2 font-medium"
+								>{item.title}</a
+							>
 						</td>
 						{#each item.entries as e, i (people[i].id)}
 							{@const n = points(e)}
 							{@const label = statusLabel(e.status)}
 							<td class="p-0">
-								<a href="/items/{item.id}" class="block px-3 py-2" tabindex="-1">
+								<a href="/items/{item.id}?history=everyone" class="block px-3 py-2" tabindex="-1">
 									{#if !e.status && n === null}
 										<span class="text-muted">—</span>
 									{:else}
@@ -151,7 +153,7 @@
 							</td>
 						{/each}
 						<td class="p-0">
-							<a href="/items/{item.id}" class="block px-3 py-2" tabindex="-1">
+							<a href="/items/{item.id}?history=everyone" class="block px-3 py-2" tabindex="-1">
 								{#if gap === null}
 									<span class="text-muted">—</span>
 								{:else}
@@ -174,7 +176,7 @@
 		{#each items as item (item.id)}
 			{@const gap = gapOf(item)}
 			<li>
-				<a href="/items/{item.id}" class="card block p-3 hover:bg-surface-2">
+				<a href="/items/{item.id}?history=everyone" class="card block p-3 hover:bg-surface-2">
 					<div class="flex items-start gap-2">
 						<span class="min-w-0 flex-1 font-medium break-words">{item.title}</span>
 						{#if gap !== null && isBigGap(gap)}

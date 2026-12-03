@@ -15,7 +15,7 @@ const clock = $state({
 	now: 0,
 	/** False until the layout's clock runs (on the server, and while the page hydrates) */
 	ready: false,
-	/** Components showing someone else's countdown (the Household card) */
+	/** Components showing someone else's countdown (the comparison card) */
 	extra: 0
 });
 

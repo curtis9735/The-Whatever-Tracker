@@ -220,6 +220,8 @@ export interface CategoryInput {
 	showInCalendar?: boolean;
 	/** The view the list opens in for its owner (left as it is when absent) */
 	defaultView?: ListView;
+	/** A shared list offers the Compare view (left as it is when absent) */
+	compareEnabled?: boolean;
 }
 
 export function createCategory(userId: number, input: CategoryInput, templateKey: string | null = null) {
@@ -420,7 +422,8 @@ export function updateCategory(userId: number, id: number, input: CategoryInput)
 			providerKinds: input.providerKinds,
 			...(input.showUpNext !== undefined ? { showUpNext: input.showUpNext } : {}),
 			...(input.showInCalendar !== undefined ? { showInCalendar: input.showInCalendar } : {}),
-			...(input.defaultView !== undefined ? { defaultView: input.defaultView } : {})
+			...(input.defaultView !== undefined ? { defaultView: input.defaultView } : {}),
+			...(input.compareEnabled !== undefined ? { compareEnabled: input.compareEnabled } : {})
 		})
 		.where(and(eq(schema.categories.id, id), eq(schema.categories.userId, userId)))
 		.run();

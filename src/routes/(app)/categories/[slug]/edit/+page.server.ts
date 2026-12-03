@@ -205,7 +205,9 @@ export const actions: Actions = {
 				showUpNext: form.get('showUpNext') === 'on',
 				defaultView: cleanDefaultView(userId, category.id, form.get('defaultView')),
 				// Only on the page for lists of shows, movies or games; otherwise left as it is
-				showInCalendar: form.has('calendar_setting') ? form.get('showInCalendar') === 'on' : undefined
+				showInCalendar: form.has('calendar_setting') ? form.get('showInCalendar') === 'on' : undefined,
+				// Only on the page for shared lists; otherwise left as it is
+				compareEnabled: form.has('compare_setting') ? form.get('compareEnabled') === 'on' : undefined
 			});
 			saveFieldChanges(category.id, fields);
 			saveShares(userId, category.id, shares);
