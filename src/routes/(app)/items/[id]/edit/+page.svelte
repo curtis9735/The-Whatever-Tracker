@@ -122,7 +122,7 @@
 				{cat.ownerName} shared this list with you to view, so only your own progress changes here.
 			</p>
 			<div class="flex gap-3">
-				<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+				<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
 				<a class="btn" href="/items/{data.item.id}">Cancel</a>
 			</div>
 		</form>

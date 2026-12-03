@@ -69,7 +69,7 @@
 	const unmatchedTotal = $derived(readyStatus?.preview.kinds.reduce((a, k) => a + k.unmatched, 0) ?? 0);
 </script>
 
-{#if failure}<p class="error-box">{failure}</p>{/if}
+{#if failure}<p class="error-box" role="alert">{failure}</p>{/if}
 
 {#if !status || status.state === 'matching'}
 	<div class="card space-y-3 p-5" aria-live="polite">
@@ -86,7 +86,7 @@
 	</div>
 {:else if status.state === 'error'}
 	<div class="card space-y-3 p-5">
-		<p class="error-box">{status.message}</p>
+		<p class="error-box" role="alert">{status.message}</p>
 		<div class="flex gap-2">
 			{#if status.message.startsWith('The import stopped')}
 				<button class="btn btn-primary" onclick={start} disabled={starting}>Run it again</button>
@@ -96,7 +96,7 @@
 	</div>
 {:else if status.state === 'expired'}
 	<div class="card space-y-3 p-5">
-		<p class="error-box">This upload expired. Choose the file again.</p>
+		<p class="error-box" role="alert">This upload expired. Choose the file again.</p>
 		<a class="btn" href="/settings/import">Start over</a>
 	</div>
 {:else if status.state === 'importing'}
@@ -110,7 +110,7 @@
 {:else if status.state === 'done'}
 	{@const r = status.result}
 	<div class="card space-y-3 p-5">
-		<p class="ok-box">Import finished.</p>
+		<p class="ok-box" role="status">Import finished.</p>
 		{#each r.kinds as k (k.kind)}
 			<div>
 				<p class="font-medium">{k.label}</p>
@@ -154,7 +154,7 @@
 		<p class="text-sm text-muted">
 			This is what the {label} import will do. Nothing has been imported yet.
 		</p>
-		{#each p.warnings as w (w)}<p class="error-box">{w}</p>{/each}
+		{#each p.warnings as w (w)}<p class="warn-box" role="status">{w}</p>{/each}
 
 		{#each p.kinds as k (k.kind)}
 			{@const lists = p.lists.find((l) => l.kind === k.kind)}

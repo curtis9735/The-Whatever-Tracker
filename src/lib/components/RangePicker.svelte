@@ -44,7 +44,7 @@
 			aria-label="Choose dates"
 		>
 			<div class="grid grid-cols-2 border-b border-border text-sm font-medium" role="tablist">
-				{#each [['preset', 'Predefined Ranges'], ['custom', 'Custom Range']] as const as [key, label] (key)}
+				{#each [['preset', 'Predefined ranges'], ['custom', 'Custom range']] as const as [key, label] (key)}
 					<button
 						type="button"
 						role="tab"

@@ -13,10 +13,10 @@
 
 <div class="mx-auto max-w-3xl">
 	<h1 class="mb-5 text-2xl font-semibold tracking-tight">New list</h1>
-	{#if form?.message}<p class="error-box mb-4">{form.message}</p>{/if}
+	{#if form?.message}<p class="error-box mb-4" role="alert">{form.message}</p>{/if}
 
 	<section class="card mb-8 p-4">
-		<h2 class="mb-1 font-medium">Start from scratch</h2>
+		<h2 class="mb-1 font-semibold">Start from scratch</h2>
 		<p class="mb-4 text-sm text-muted">
 			Anything at all: perfumes, hikes, coffee beans, ramen shops. You'll add your own fields next.
 		</p>

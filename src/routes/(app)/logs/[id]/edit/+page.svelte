@@ -49,7 +49,7 @@
 	}
 </script>
 
-<svelte:head><title>Edit log · {data.item.title}</title></svelte:head>
+<svelte:head><title>Edit log · {data.item.title} · The Whatever Tracker</title></svelte:head>
 
 <div class="mx-auto max-w-2xl">
 	<a
@@ -74,7 +74,7 @@
 			};
 		}}
 	>
-		{#if form?.message}<p class="error-box">{form.message}</p>{/if}
+		{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
 
 		{#if data.canSetlist}
 			{#if data.pick && !existing}
@@ -138,7 +138,7 @@
 		<ImagePicker prefix="logimg_" label="Add photos" />
 
 		<div class="flex gap-3">
-			<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+			<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
 			<a class="btn" href="/items/{data.item.id}">Cancel</a>
 		</div>
 	</form>

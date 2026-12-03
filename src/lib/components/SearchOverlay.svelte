@@ -341,7 +341,7 @@
 			{:else if mode === 'preview' && preview}
 				{@render previewPanel(preview)}
 			{:else}
-				{#if barcodeMessage}<p class="error-box mb-3">{barcodeMessage}</p>{/if}
+				{#if barcodeMessage}<p class="error-box mb-3" role="alert">{barcodeMessage}</p>{/if}
 				{#if term.length < 2}
 					<div class="px-1 py-6 text-sm text-muted">
 						<p class="mb-4">
@@ -519,7 +519,7 @@
 			</div>
 		</div>
 		{#if detailsError}
-			<p class="error-box">{detailsError}</p>
+			<p class="error-box" role="alert">{detailsError}</p>
 		{:else if !d}
 			<p class="text-sm text-muted">Loading details…</p>
 		{:else}
@@ -572,7 +572,7 @@
 						<p class="hint">Saved on a first log: dated above, or today. Your status stays as chosen.</p>
 					</form>
 				{/if}
-				{#if addError}<p class="error-box">{addError}</p>{/if}
+				{#if addError}<p class="error-box" role="alert">{addError}</p>{/if}
 				<button class="btn btn-primary w-full" onclick={add} disabled={adding || !addCategoryId}>
 					{adding ? 'Adding…' : `Add to ${addCategory?.name ?? 'library'}`}
 				</button>

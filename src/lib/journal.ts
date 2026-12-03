@@ -1,18 +1,20 @@
+import { formatDate } from './dates';
+
 // Journal: date ranges, activity stats and the heatmap. Dates are ISO "YYYY-MM-DD" strings (the
 // day something was logged), handled in UTC so no time zone can shift them.
 
 export const RANGES = [
 	{ key: 'today', label: 'Today' },
 	{ key: 'yesterday', label: 'Yesterday' },
-	{ key: 'this-week', label: 'This Week' },
-	{ key: 'last-7-days', label: 'Last 7 Days' },
-	{ key: 'this-month', label: 'This Month' },
-	{ key: 'last-30-days', label: 'Last 30 Days' },
-	{ key: 'last-90-days', label: 'Last 90 Days' },
-	{ key: 'this-year', label: 'This Year' },
-	{ key: 'last-6-months', label: 'Last 6 Months' },
-	{ key: 'last-12-months', label: 'Last 12 Months' },
-	{ key: 'all-time', label: 'All Time' }
+	{ key: 'this-week', label: 'This week' },
+	{ key: 'last-7-days', label: 'Last 7 days' },
+	{ key: 'this-month', label: 'This month' },
+	{ key: 'last-30-days', label: 'Last 30 days' },
+	{ key: 'last-90-days', label: 'Last 90 days' },
+	{ key: 'this-year', label: 'This year' },
+	{ key: 'last-6-months', label: 'Last 6 months' },
+	{ key: 'last-12-months', label: 'Last 12 months' },
+	{ key: 'all-time', label: 'All time' }
 ] as const;
 
 export type RangeKey = (typeof RANGES)[number]['key'];
@@ -104,10 +106,7 @@ export function rangeLabel(range: DateRange, format: (iso: string) => string = s
 }
 
 /** "Oct 10, 2026", the same on the server and in the browser */
-export function shortDate(iso: string) {
-	const [y, m, d] = iso.split('-').map(Number);
-	return `${MONTHS[m - 1]} ${d}, ${y}`;
-}
+export const shortDate = formatDate;
 
 // --- Stats ------------------------------------------------------------------------------
 

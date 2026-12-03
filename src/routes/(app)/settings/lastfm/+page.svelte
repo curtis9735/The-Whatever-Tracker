@@ -2,6 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { ago } from '$lib/time-ago';
 
 	let { data, form } = $props();
 
@@ -45,14 +47,6 @@
 
 	const n = (v: number) => v.toLocaleString();
 	const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
-
-	function ago(ms: number) {
-		const min = Math.max(0, Math.round((Date.now() - ms) / 60_000));
-		if (min < 1) return 'just now';
-		if (min < 60) return `${min} min ago`;
-		if (min < 60 * 24) return `${Math.round(min / 60)} h ago`;
-		return `${Math.round(min / 1440)} d ago`;
-	}
 
 	const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -115,7 +109,7 @@
 		}}
 		class="flex flex-wrap items-center gap-3"
 	>
-		<button class="btn btn-danger"><Icon name="trash" size={16} /> Delete imported listening…</button>
+		<button class="btn btn-danger"><Icon name="trash" size={16} /> Delete imported listening</button>
 		<span class="text-sm text-muted">
 			{data.deletePreview
 				? `${plural(data.deletePreview.logs, 'log', 'logs')} and ${plural(data.deletePreview.items, 'album', 'albums')} would go.`
@@ -127,10 +121,7 @@
 <svelte:head><title>Your last.fm · The Whatever Tracker</title></svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
-	<div>
-		<a class="text-sm text-muted hover:text-fg" href="/settings">← Settings</a>
-		<h1 class="mt-1 text-2xl font-semibold tracking-tight">Your last.fm</h1>
-	</div>
+	<PageHeader title="Your last.fm" back={{ href: '/settings', label: 'Settings' }} />
 
 	{#if form?.connected}<p class="ok-box" role="status">{form.connected}</p>{/if}
 	{#if form?.disconnected}<p class="ok-box" role="status">{form.disconnected}</p>{/if}
@@ -192,9 +183,7 @@
 						{/each}
 						<option value="new">+ Create a 'Music' list</option>
 					</select>
-					{#if connectWarning}<p class="mt-2 text-sm text-amber-700 dark:text-amber-300">
-							{connectWarning}
-						</p>{/if}
+					{#if connectWarning}<p class="warn-box mt-2" role="status">{connectWarning}</p>{/if}
 				</div>
 				{#if form?.connectError}<p class="error-box" role="alert">{form.connectError}</p>{/if}
 				<button class="btn btn-primary" disabled={busy === 'connect'}>
@@ -292,7 +281,7 @@
 							<option value={String(a.categoryId ?? '')} disabled>(no list)</option>
 						{/if}
 					</select>
-					{#if saveWarning}<p class="mt-2 text-sm text-amber-700 dark:text-amber-300">{saveWarning}</p>{/if}
+					{#if saveWarning}<p class="warn-box mt-2" role="status">{saveWarning}</p>{/if}
 					<p class="hint">Albums already in a list stay where they are.</p>
 				</div>
 				<div class="grid gap-4 sm:grid-cols-2">
@@ -314,7 +303,7 @@
 				</div>
 				{#if form?.saveError}<p class="error-box" role="alert">{form.saveError}</p>{/if}
 				{#if form?.saved}<p class="ok-box" role="status">Saved.</p>{/if}
-				<button class="btn">Save</button>
+				<button class="btn btn-primary">Save</button>
 			</form>
 		</section>
 

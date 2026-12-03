@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Icon from '$lib/components/Icon.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	import ImportFlow from './ImportFlow.svelte';
 
 	let { data, form } = $props();
@@ -20,24 +20,25 @@
 	const title = $derived(yamtrack ? 'Yamtrack' : (picked?.label ?? null));
 </script>
 
-<svelte:head><title>{title ? `Import from ${title}` : 'Import'} · The Whatever Tracker</title></svelte:head>
+<svelte:head
+	><title>{title ? `Import from ${title}` : 'Import from another app'} · The Whatever Tracker</title
+	></svelte:head
+>
 
 <div class="mx-auto max-w-2xl space-y-6">
-	<a
-		href={title && !form?.done && !data.token ? '/settings/import' : '/settings'}
-		class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
-	>
-		<Icon name="chevron-left" size={16} />
-		{title && !form?.done && !data.token ? 'All sources' : 'Settings'}
-	</a>
-	<h1 class="text-2xl font-semibold tracking-tight">{title ? `Import from ${title}` : 'Import'}</h1>
+	<PageHeader
+		title={title ? `Import from ${title}` : 'Import from another app'}
+		back={title && !form?.done && !data.token
+			? { href: '/settings/import', label: 'All sources' }
+			: { href: '/settings', label: 'Settings' }}
+	/>
 
-	{#if form?.message}<p class="error-box">{form.message}</p>{/if}
+	{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
 
 	{#if yamtrack}
 		{#if form?.done}
 			<div class="card space-y-3 p-5">
-				<p class="ok-box">Import finished.</p>
+				<p class="ok-box" role="status">Import finished.</p>
 				<ul class="text-sm">
 					<li><strong>{form.done.created}</strong> new items</li>
 					<li><strong>{form.done.updated}</strong> existing items updated</li>

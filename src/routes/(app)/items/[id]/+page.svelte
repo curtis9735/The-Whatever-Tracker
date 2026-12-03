@@ -10,6 +10,7 @@
 		PROGRESS_KEYS,
 		type TrackerView
 	} from '$lib/episodes';
+	import { formatDate, formatWeekdayDate } from '$lib/dates';
 	import { formatFieldValue } from '$lib/fields';
 	import { imageSrc } from '$lib/images';
 	import { categoryColor, PROVIDER_LABELS } from '$lib/kinds';
@@ -175,10 +176,6 @@
 		}
 	}
 
-	function pretty(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
-	}
-
 	// --- Shared lists: comparison card and merged history ---
 	const statusLabelOf = (key: string | null) =>
 		key ? (cat.statuses.find((s) => s.key === key)?.label ?? key) : null;
@@ -245,6 +242,7 @@
 		{ key: 'me', label: 'You' },
 		...data.members.filter((m) => m.logs.length).map((m) => ({ key: String(m.userId), label: m.name }))
 	]);
+	const othersHaveLogs = $derived(data.members.some((m) => m.logs.length > 0));
 	const historyParam = $derived(page.url.searchParams.get('history') ?? 'everyone');
 	const historyFilter = $derived(
 		historyChips.some((c) => c.key === historyParam) ? historyParam : 'everyone'
@@ -306,17 +304,6 @@
 			.map((m) => `${m.name}: the latest ${m.logs.length} of ${m.logCount}.`)
 	);
 
-	/** "Mon, Oct 20", with the year when it isn't this one */
-	function weekdayDate(d: string) {
-		const date = new Date(`${d}T00:00:00`);
-		return date.toLocaleDateString(undefined, {
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-			...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' })
-		});
-	}
-
 	const isUrl = (s: string) => /^https?:\/\//.test(s);
 
 	// Items added by hand in a list with a metadata source can be matched afterwards
@@ -350,9 +337,9 @@
 	{/if}
 </div>
 
-{#if data.warn}<p class="error-box mb-4">{data.warn}</p>{/if}
+{#if data.warn}<p class="error-box mb-4" role="alert">{data.warn}</p>{/if}
 {#if data.merged}<p class="ok-box mb-4" role="status">{data.merged}</p>{/if}
-{#if form?.message}<p class="error-box mb-4">{form.message}</p>{/if}
+{#if form?.message}<p class="error-box mb-4" role="alert">{form.message}</p>{/if}
 {#if !offlineUi.online}
 	<p class="mb-4 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent" role="status">
 		<span class="font-semibold">You're offline.</span> You can still add a log: it is saved on this phone and sent
@@ -420,19 +407,21 @@
 					{#if !item.status}<option value="" selected disabled>No status</option>{/if}
 				</select>
 			</form>
-			<!-- Not editable: it is the average of the ratings on the viewer's own logs -->
-			<span
-				class="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm"
-				title="Rating comes from your logs: it is the average of the ratings on them"
-			>
-				{#if item.rating !== null}
-					<Rating value={item.rating} />
-					<span class="text-xs text-muted">{ratedLogs > 1 ? `· avg of ${ratedLogs}` : '· 1 rating'}</span>
-				{:else}
-					<span class="text-muted">No rating yet</span>
-				{/if}
-			</span>
-			<span class="text-sm text-muted">{data.logs.length} {data.logs.length === 1 ? 'log' : 'logs'}</span>
+			{#if !shared}
+				<!-- Not editable: it is the average of the ratings on the viewer's own logs -->
+				<span
+					class="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm"
+					title="Rating comes from your logs: it is the average of the ratings on them"
+				>
+					{#if item.rating !== null}
+						<Rating value={item.rating} />
+						<span class="text-xs text-muted">{ratedLogs > 1 ? `· avg of ${ratedLogs}` : '· 1 rating'}</span>
+					{:else}
+						<span class="text-muted">No rating yet</span>
+					{/if}
+				</span>
+				<span class="text-sm text-muted">{data.logs.length} {data.logs.length === 1 ? 'log' : 'logs'}</span>
+			{/if}
 			{#if isMovie && !liveHere}
 				<CheckInButton
 					itemId={item.id}
@@ -466,7 +455,7 @@
 					{#if gap !== null}
 						<div class="min-w-0">
 							<p class="text-xs text-muted">Gap</p>
-							<p class="text-2xl font-semibold tabular-nums {gap >= 3 ? 'text-amber-500' : ''}">
+							<p class="text-2xl font-semibold tabular-nums {gap >= 3 ? 'text-warn' : ''}">
 								{formatPoints(gap)}
 							</p>
 							<p class="text-xs text-muted">{gap >= 3 ? 'Far apart' : 'Close'}</p>
@@ -507,7 +496,9 @@
 				<span aria-hidden="true">🎧</span>
 				{'Your plays: ' + data.listening.plays.toLocaleString()}
 				{#if data.listening.lastPlayed}
-					<span class="text-muted">{' · last played ' + weekdayDate(data.listening.lastPlayed)}</span>
+					<span class="text-muted"
+						>{' · last played ' + formatWeekdayDate(data.listening.lastPlayed, { year: 'auto' })}</span
+					>
 				{/if}
 			</p>
 		{/if}
@@ -603,7 +594,7 @@
 					</form>
 				{/if}
 				{#if form?.linkError}
-					<p class="error-box mt-3">
+					<p class="error-box mt-3" role="alert">
 						{form.linkError}
 						{#if 'existingId' in form && form.existingId}
 							<a class="font-medium underline" href="/items/{form.existingId}">Open it</a>
@@ -689,7 +680,7 @@
 
 		{#if showGallery}
 			<section class="card mt-5 p-4">
-				<h2 class="section-title mb-3">Photos</h2>
+				<h2 class="mb-3 text-lg font-semibold">Photos</h2>
 				{#if data.images.length}
 					<div class="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-4">
 						{#each data.images as img (img.id)}
@@ -745,7 +736,7 @@
 							};
 						}}
 					>
-						{#if form?.imageError}<p class="error-box">{form.imageError}</p>{/if}
+						{#if form?.imageError}<p class="error-box" role="alert">{form.imageError}</p>{/if}
 						<ImagePicker prefix="img_" label="Add photos" />
 						<button class="btn btn-primary btn-sm" disabled={busy}
 							>{busy ? 'Uploading…' : 'Save photos'}</button
@@ -804,7 +795,7 @@
 							};
 						}}
 					>
-						{#if form?.logError}<p class="error-box">{form.logError}</p>{/if}
+						{#if form?.logError}<p class="error-box" role="alert">{form.logError}</p>{/if}
 						{#if data.tracked}
 							<EpisodeSelect
 								seasons={trackerSeasons}
@@ -834,17 +825,15 @@
 					</form>
 				{/key}
 			{/if}
-			{#if form?.warning}<p class="error-box mb-3">{form.warning}</p>{/if}
+			{#if form?.warning}<p class="error-box mb-3" role="alert">{form.warning}</p>{/if}
 			{#if savedOffline}<p class="ok-box mb-3" role="status">{savedOffline}</p>{/if}
 
-			{#if shared}
+			{#if shared && othersHaveLogs}
 				<div class="mb-3 flex flex-wrap gap-2" role="group" aria-label="Whose logs">
 					{#each historyChips as c (c.key)}
 						<button
 							type="button"
-							class="badge min-h-8 px-3 {historyFilter === c.key
-								? 'bg-accent text-accent-fg'
-								: 'hover:text-fg'}"
+							class="chip {historyFilter === c.key ? 'chip-active' : ''}"
 							aria-pressed={historyFilter === c.key}
 							onclick={() => setHistory(c.key)}>{c.label}</button
 						>
@@ -865,14 +854,13 @@
 							{@const other = e.log}
 							{@const episode = logEpisodeLabel(other.episodes)}
 							<li class="relative">
-								<span
-									class="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-bg bg-emerald-500"
+								<span class="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-bg bg-ok"
 								></span>
 								<div class="card p-4">
 									<div class="flex items-start gap-3">
 										<div class="min-w-0 flex-1">
 											<p class="font-medium break-words">
-												{pretty(other.date)}{' · '}<span class="text-emerald-500">{e.name}</span>
+												{formatDate(other.date)}{' · '}<span class="text-ok">{e.name}</span>
 											</p>
 											{#if episode}
 												<p class="flex items-center gap-1 text-sm">
@@ -917,7 +905,7 @@
 									<div class="flex items-start gap-3">
 										<div class="min-w-0 flex-1">
 											<p class="font-medium break-words">
-												{pretty(log.date)}{#if shared}{' · '}<span class="text-accent">You</span>{/if}
+												{formatDate(log.date)}{#if shared}{' · '}<span class="text-accent">You</span>{/if}
 											</p>
 											{#if log.episodes}
 												<p class="flex items-center gap-1 text-sm">
@@ -949,7 +937,7 @@
 										</p>
 									{/each}
 									{#if log.notes}<p class="mt-2 text-sm whitespace-pre-line">{log.notes}</p>{/if}
-									{#if log.price !== null}<p class="mt-1 text-xs text-muted">Paid {log.price}</p>{/if}
+									{#if log.price !== null}<p class="mt-1 text-xs text-muted">Price paid: {log.price}</p>{/if}
 									{#if sl}
 										<!-- The newest show's setlist is open; older ones expand on tap -->
 										<details class="mt-3 rounded-lg bg-surface-2 p-3 text-sm" open={li === 0}>
@@ -1022,34 +1010,36 @@
 			{/if}
 		</section>
 
-		{#if cat.access === 'owner'}
-			<div class="mt-12 border-t border-border pt-6">
-				<a class="btn btn-ghost btn-sm" href="/items/{item.id}/merge"
-					><Icon name="link" size={14} /> Merge with…</a
-				>
+		{#if cat.access === 'owner' || canEdit}
+			<div class="mt-12 flex flex-wrap items-center gap-2 border-t border-border pt-6">
+				{#if cat.access === 'owner'}
+					<a class="btn btn-ghost btn-sm" href="/items/{item.id}/merge"
+						><Icon name="link" size={14} /> Merge with…</a
+					>
+				{/if}
+				{#if data.canDelete}
+					<form
+						method="POST"
+						action="?/delete"
+						use:enhance={({ cancel }) => {
+							// Others who tracked it lose their progress too
+							const what = data.household.length
+								? 'its photos and everyone’s logs and progress'
+								: 'all its logs and photos';
+							if (!confirm(`Delete “${item.title}” and ${what}? This cannot be undone.`)) cancel();
+						}}
+					>
+						<button class="btn btn-ghost btn-sm text-danger"
+							><Icon name="trash" size={14} /> Delete item</button
+						>
+					</form>
+				{:else}
+					<p class="w-full text-sm text-muted">
+						{data.household.length ? 'Others have' : 'Someone this list was shared with before has'} tracked this,
+						so only {cat.ownerName} can delete it.
+					</p>
+				{/if}
 			</div>
-		{/if}
-
-		{#if data.canDelete}
-			<form
-				method="POST"
-				action="?/delete"
-				class={cat.access === 'owner' ? 'mt-3' : 'mt-12 border-t border-border pt-6'}
-				use:enhance={({ cancel }) => {
-					// Others who tracked it lose their progress too
-					const what = data.household.length
-						? 'its photos and everyone’s logs and progress'
-						: 'all its logs and photos';
-					if (!confirm(`Delete “${item.title}” and ${what}? This cannot be undone.`)) cancel();
-				}}
-			>
-				<button class="btn btn-ghost btn-sm text-danger"><Icon name="trash" size={14} /> Delete item</button>
-			</form>
-		{:else if canEdit}
-			<p class="mt-12 border-t border-border pt-6 text-sm text-muted">
-				{data.household.length ? 'Others have' : 'Someone this list was shared with before has'} tracked this, so
-				only {cat.ownerName} can delete it.
-			</p>
 		{/if}
 	</div>
 </div>

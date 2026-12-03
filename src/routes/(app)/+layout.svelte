@@ -88,7 +88,7 @@
 				</a>
 			{/each}
 			<a href="/categories" class="nav-link text-muted" class:nav-active={isActive('/categories')}>
-				<Icon name="settings" size={18} /> Manage lists
+				<Icon name="list" size={18} /> Manage lists
 			</a>
 		</nav>
 		<div class="border-t border-border p-3">

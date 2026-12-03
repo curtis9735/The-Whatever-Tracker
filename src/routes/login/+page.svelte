@@ -47,4 +47,7 @@
 		</div>
 		<button class="btn btn-primary w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
 	</form>
+	<p class="mt-4 text-center text-xs text-muted">
+		Forgot your password? Ask someone in your household with admin access to reset it.
+	</p>
 </AuthShell>

@@ -234,7 +234,7 @@
 							<p class="mt-1 text-xs text-muted">It is added to the list when the log is sent.</p>
 						</div>
 					{/if}
-					{#if problem}<p class="error-box">{problem}</p>{/if}
+					{#if problem}<p class="error-box" role="alert">{problem}</p>{/if}
 					<LogFields logFields={[]} dateDefault={today} />
 					<div class="flex gap-2">
 						<button class="btn btn-primary">Save log</button>

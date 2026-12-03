@@ -37,7 +37,7 @@
 		</a>
 		<h1 class="text-2xl font-semibold tracking-tight">Find duplicates in {cat.icon} {cat.name}</h1>
 		<p class="mt-1 text-sm text-muted">
-			Items with the same name. Ones linked to different entries (say, two films called Dune) aren't offered.
+			Items with the same name. Ones linked to different matches (say, two films called Dune) aren't offered.
 		</p>
 	</div>
 
@@ -108,8 +108,8 @@
 					{/each}
 				</fieldset>
 				<p class="text-xs text-muted">
-					Keep the selected one. Its details win; the other’s logs, photos, tags, check-ins and everyone’s
-					ratings move over. Blank details get filled in.
+					Keep the selected one. Its details win; the other’s logs, photos, tags and everyone’s ratings move
+					over. Blank details get filled in.
 				</p>
 				<div class="flex flex-wrap gap-2">
 					<button class="btn btn-primary" disabled={busy}>

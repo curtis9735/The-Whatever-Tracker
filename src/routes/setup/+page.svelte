@@ -35,7 +35,7 @@
 				spellcheck="false"
 				required
 			/>
-			<p class="hint">Printed in the container logs when the app starts with no accounts.</p>
+			<p class="hint">Shown in the server's startup log the first time the app runs.</p>
 		</div>
 		<div>
 			<label class="label" for="username">Username</label>

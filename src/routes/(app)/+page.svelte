@@ -4,6 +4,7 @@
 	import Rating from '$lib/components/Rating.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { weekday } from '$lib/journal';
+	import { formatDate } from '$lib/dates';
 	import { logEpisodeLabel, parseLogEpisodes } from '$lib/episodes';
 
 	let { data } = $props();
@@ -18,11 +19,6 @@
 		return r.img_kind
 			? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
 			: null;
-	}
-
-	function prettyDate(d: string) {
-		const date = new Date(`${d}T00:00:00`);
-		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 	}
 
 	/** " · S2 E5 · Title" for an episode check-in */
@@ -159,7 +155,7 @@
 							<p class="truncate font-medium">{a.title}</p>
 							<p class="truncate text-xs text-muted">
 								{a.category_icon}
-								{prettyDate(a.date)}{episodeLabel(a.ep)}{a.location ? ` · ${a.location}` : ''}{a.notes
+								{formatDate(a.date)}{episodeLabel(a.ep)}{a.location ? ` · ${a.location}` : ''}{a.notes
 									? ` · ${a.notes}`
 									: ''}
 							</p>

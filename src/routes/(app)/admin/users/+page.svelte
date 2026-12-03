@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 
 	let { data, form } = $props();
 </script>
@@ -7,18 +8,16 @@
 <svelte:head><title>Household · The Whatever Tracker</title></svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
-	<div>
-		<h1 class="text-2xl font-semibold tracking-tight">Household accounts</h1>
-		<p class="mt-1 text-sm text-muted">
-			Everyone gets their own lists, ratings and photos. Nobody sees anyone else's lists unless they're shared
-			with them.
-		</p>
-	</div>
+	<PageHeader
+		title="Household"
+		back={{ href: '/settings', label: 'Settings' }}
+		subtitle="Everyone gets their own lists, ratings and photos. Nobody sees anyone else's lists unless they're shared with them."
+	/>
 
-	{#if form?.message}<p class="error-box">{form.message}</p>{/if}
-	{#if form?.created}<p class="ok-box">Created {form.created}. They can sign in now.</p>{/if}
-	{#if form?.deleted}<p class="ok-box">Deleted {form.deleted}.</p>{/if}
-	{#if form?.reset}<p class="ok-box">Password reset.</p>{/if}
+	{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
+	{#if form?.created}<p class="ok-box" role="status">Created {form.created}. They can sign in now.</p>{/if}
+	{#if form?.deleted}<p class="ok-box" role="status">Deleted {form.deleted}.</p>{/if}
+	{#if form?.reset}<p class="ok-box" role="status">Password reset.</p>{/if}
 
 	<ul class="card divide-y divide-border">
 		{#each data.users as u (u.id)}
@@ -33,7 +32,15 @@
 				<details class="mt-2">
 					<summary class="cursor-pointer text-sm text-accent">Manage</summary>
 					<div class="mt-3 space-y-3">
-						<form method="POST" action="?/reset" use:enhance class="flex flex-wrap gap-2">
+						<form
+							method="POST"
+							action="?/reset"
+							use:enhance={({ cancel }) => {
+								if (!confirm(`Reset the password for ${u.displayName}? They'll be signed out everywhere.`))
+									cancel();
+							}}
+							class="flex flex-wrap gap-2"
+						>
 							<input type="hidden" name="id" value={u.id} />
 							<input
 								class="input min-w-0 flex-1"
@@ -47,7 +54,13 @@
 							/>
 							<button class="btn">Reset password</button>
 						</form>
-						<form method="POST" action="?/toggleAdmin" use:enhance>
+						<form
+							method="POST"
+							action="?/toggleAdmin"
+							use:enhance={({ cancel }) => {
+								if (u.isAdmin && !confirm(`Remove admin access from ${u.displayName}?`)) cancel();
+							}}
+						>
 							<input type="hidden" name="id" value={u.id} />
 							<button class="btn btn-sm">{u.isAdmin ? 'Remove admin' : 'Make admin'}</button>
 						</form>
@@ -108,7 +121,7 @@
 			<label class="flex items-end gap-2 pb-3 text-sm">
 				<input type="checkbox" name="isAdmin" class="h-4 w-4 accent-[var(--accent)]" /> Admin (can manage accounts)
 			</label>
-			<div class="sm:col-span-2"><button class="btn btn-primary">Create account</button></div>
+			<div class="sm:col-span-2"><button class="btn btn-primary">Add person</button></div>
 		</form>
 	</section>
 </div>

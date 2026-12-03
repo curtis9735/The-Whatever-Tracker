@@ -240,7 +240,7 @@
 	{#if form?.done}
 		{@const d = form.done}
 		<div class="card space-y-3 p-5">
-			<p class="ok-box">Import finished.</p>
+			<p class="ok-box" role="status">Import finished.</p>
 			<ul class="text-sm">
 				<li><strong>{d.created}</strong> added</li>
 				<li><strong>{d.updated}</strong> already in the list, updated</li>
@@ -286,7 +286,7 @@
 					{/if}
 				</div>
 				{#if grid.length}{@render headerToggle()}{/if}
-				{#if fileError}<p class="error-box">{fileError}</p>{/if}
+				{#if fileError}<p class="error-box" role="alert">{fileError}</p>{/if}
 				{#if ownLists.length > 1}
 					<div class="flex items-center gap-2 text-sm">
 						<label for="into" class="text-muted">Import into</label>
@@ -409,7 +409,7 @@
 					</p>
 				{/if}
 
-				{#if problem}<p class="error-box">{problem}</p>{/if}
+				{#if problem}<p class="error-box" role="alert">{problem}</p>{/if}
 
 				<!-- The table -->
 				<div class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">

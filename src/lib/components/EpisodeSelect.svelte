@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '$lib/dates';
 	import { seasonLabel } from '$lib/episodes';
 
 	interface Episode {
@@ -88,10 +89,6 @@
 		}
 	}
 
-	function pretty(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
-	}
-
 	function onSeason(e: Event) {
 		const v = (e.currentTarget as HTMLSelectElement).value;
 		episode = null;
@@ -144,7 +141,7 @@
 								>E{e.number}{e.name ? ` · ${e.name}` : ''}{e.aired
 									? ''
 									: e.airDate
-										? ` · airs ${pretty(e.airDate)}`
+										? ` · airs ${formatDate(e.airDate)}`
 										: ' · not out yet'}{e.plays?.length ? ' ✓' : ''}</option
 							>
 						{/each}

@@ -70,7 +70,7 @@ describe('ranges', () => {
 	});
 
 	it('have readable labels', () => {
-		expect(rangeLabel(range('last-90-days'))).toBe('Last 90 Days');
+		expect(rangeLabel(range('last-90-days'))).toBe('Last 90 days');
 		expect(rangeLabel({ key: 'custom', from: '2026-09-01', to: '2026-10-10' })).toBe(
 			'Sep 1, 2026 – Oct 10, 2026'
 		);

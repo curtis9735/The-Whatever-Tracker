@@ -1,16 +1,18 @@
 <script lang="ts">
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	let { data } = $props();
 	const defaults = new Set(['movies', 'tv-shows', 'video-games', 'board-games', 'concerts', 'whiskey']);
 </script>
 
 <svelte:head><title>Pick your lists · The Whatever Tracker</title></svelte:head>
 
-<div class="mx-auto max-w-3xl">
-	<h1 class="text-2xl font-semibold tracking-tight">What do you want to track?</h1>
-	<p class="mt-1 mb-6 text-sm text-muted">
-		Pick some starting lists. Everything is editable later: rename them, change fields, or make your own from
-		scratch.
-	</p>
+<div class="mx-auto max-w-3xl pb-24 md:pb-20">
+	<div class="mb-6">
+		<PageHeader
+			title="What do you want to track?"
+			subtitle="Pick some starting lists. Everything is editable later: rename them, change fields, or make your own from scratch."
+		/>
+	</div>
 
 	<form method="POST">
 		<div class="grid gap-3 sm:grid-cols-2">
@@ -36,7 +38,7 @@
 							</span>
 						{/if}
 						{#if t.needsSource && !t.sourceReady}
-							<span class="mt-1 block text-xs text-amber-600 dark:text-amber-400">
+							<span class="warn-box mt-2 block px-2 py-1 text-xs">
 								Metadata search needs an API key (see Settings → Online lookups). You can still add items by
 								hand.
 							</span>
@@ -47,6 +49,7 @@
 		</div>
 		<div class="sticky bottom-[calc(5rem+var(--watch-bar,0px))] mt-6 flex gap-3 md:bottom-4">
 			<button class="btn btn-primary flex-1 shadow-lg sm:flex-none">Create selected lists</button>
+			<a href="/" class="btn shadow-lg">Skip for now</a>
 		</div>
 	</form>
 </div>

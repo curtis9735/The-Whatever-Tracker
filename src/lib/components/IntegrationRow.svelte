@@ -44,20 +44,18 @@
 	const sourceText = $derived.by(() => {
 		if (!i.fields.length) return 'Always on';
 		if (!i.enabled) return 'Not set up';
-		if (i.fields.every((f) => f.source === 'stack')) return 'Connected · from the Portainer stack';
+		if (i.fields.every((f) => f.source === 'stack')) return 'Connected · set on the server';
 		return 'Connected · saved in the app';
 	});
 
 	function sourceBadge(s: Field['source']) {
-		return s === 'app' ? 'Saved in app' : s === 'stack' ? 'From stack' : 'Not set';
+		return s === 'app' ? 'Saved in app' : s === 'stack' ? 'Set on server' : 'Not set';
 	}
 </script>
 
 <li class="py-3">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-		<span
-			class="h-2.5 w-2.5 shrink-0 rounded-full {i.enabled ? 'bg-emerald-500' : 'bg-border'}"
-			aria-hidden="true"
+		<span class="h-2.5 w-2.5 shrink-0 rounded-full {i.enabled ? 'bg-ok' : 'bg-border'}" aria-hidden="true"
 		></span>
 		<span class="font-medium">{i.label}</span>
 		<span class="text-sm text-muted">{i.gives}</span>
@@ -85,7 +83,7 @@
 			class="mt-3 space-y-3 rounded-xl border border-border bg-surface-2/50 p-3"
 			use:enhance={({ action, cancel }) => {
 				if (action.search.includes('clearIntegration')) {
-					const msg = `Remove the ${i.label} key saved in the app? If the Portainer stack has one, that is used instead.`;
+					const msg = `Remove the ${i.label} key saved in the app? If the server has one set, that is used instead.`;
 					if (!confirm(msg)) return cancel();
 				}
 				busy = action.search.includes('test') ? 'test' : action.search.includes('clear') ? 'clear' : 'save';
@@ -127,7 +125,7 @@
 
 			<div class="flex flex-wrap gap-2">
 				<button class="btn btn-primary btn-sm" disabled={!!busy}>
-					{busy === 'save' ? 'Saving and testing…' : 'Save & test'}
+					{busy === 'save' ? 'Saving and testing…' : 'Save and test'}
 				</button>
 				{#if i.testable && i.enabled}
 					<button class="btn btn-sm" formaction="?/testIntegration" formnovalidate disabled={!!busy}>
@@ -154,11 +152,7 @@
 		</form>
 	{/if}
 
-	{#if result?.success}<p class="ok-box mt-2">{result.success}</p>{/if}
-	{#if result?.warning}<p
-			class="error-box mt-2 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-		>
-			{result.warning}
-		</p>{/if}
+	{#if result?.success}<p class="ok-box mt-2" role="status">{result.success}</p>{/if}
+	{#if result?.warning}<p class="warn-box mt-2" role="status">{result.warning}</p>{/if}
 	{#if result?.error}<p class="error-box mt-2" role="alert">{result.error}</p>{/if}
 </li>

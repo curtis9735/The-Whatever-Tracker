@@ -41,7 +41,7 @@
 <div class="mx-auto max-w-md">
 	<h1 class="mb-1 text-2xl font-semibold tracking-tight">Scan a barcode</h1>
 	<p class="mb-5 text-sm text-muted">Finds it in your lists first, then looks it up on Open Food Facts.</p>
-	{#if message}<p class="error-box mb-4">{message}</p>{/if}
+	{#if message}<p class="error-box mb-4" role="alert">{message}</p>{/if}
 	{#if matches.length}
 		<p class="mb-2 text-sm">You already have this in several places:</p>
 		<ul class="card mb-4 divide-y divide-border">

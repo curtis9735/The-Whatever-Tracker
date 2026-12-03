@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import Rating from '$lib/components/Rating.svelte';
-	import { shortDate } from '$lib/journal';
+	import { formatDate } from '$lib/dates';
 	import { categoryColor } from '$lib/kinds';
 
 	let { data } = $props();
@@ -29,7 +29,7 @@
 	const count = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 	const monthMax = $derived(Math.max(1, ...r.months));
 	const range = (from: string, to: string) =>
-		from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`;
+		from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
 
 	// Each section has its own color; headline numbers are mixed toward the text color so they stay readable
 	const SKY = categoryColor('sky');
@@ -46,40 +46,42 @@
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<!-- Year switcher -->
-	<div class="flex items-center justify-between gap-2">
-		<a
-			class="btn btn-icon"
-			class:pointer-events-none={data.older === null}
-			class:opacity-40={data.older === null}
-			aria-disabled={data.older === null}
-			tabindex={data.older === null ? -1 : undefined}
-			href={data.older === null ? undefined : `/year/${data.older}`}
-			aria-label="Previous year"
-		>
-			<Icon name="chevron-left" size={18} />
-		</a>
-		<select
-			class="input min-h-10 w-auto"
-			aria-label="Year"
-			value={String(data.year)}
-			onchange={(e) => goto(`/year/${(e.currentTarget as HTMLSelectElement).value}`)}
-		>
-			{#each data.years as y (y)}
-				<option value={String(y)}>{y}</option>
-			{/each}
-		</select>
-		<a
-			class="btn btn-icon"
-			class:pointer-events-none={data.newer === null}
-			class:opacity-40={data.newer === null}
-			aria-disabled={data.newer === null}
-			tabindex={data.newer === null ? -1 : undefined}
-			href={data.newer === null ? undefined : `/year/${data.newer}`}
-			aria-label="Next year"
-		>
-			<Icon name="chevron-right" size={18} />
-		</a>
-	</div>
+	{#if data.years.length > 1}
+		<div class="flex items-center justify-between gap-2">
+			<a
+				class="btn btn-icon"
+				class:pointer-events-none={data.older === null}
+				class:opacity-40={data.older === null}
+				aria-disabled={data.older === null}
+				tabindex={data.older === null ? -1 : undefined}
+				href={data.older === null ? undefined : `/year/${data.older}`}
+				aria-label="Previous year"
+			>
+				<Icon name="chevron-left" size={18} />
+			</a>
+			<select
+				class="input min-h-10 w-auto"
+				aria-label="Year"
+				value={String(data.year)}
+				onchange={(e) => goto(`/year/${(e.currentTarget as HTMLSelectElement).value}`)}
+			>
+				{#each data.years as y (y)}
+					<option value={String(y)}>{y}</option>
+				{/each}
+			</select>
+			<a
+				class="btn btn-icon"
+				class:pointer-events-none={data.newer === null}
+				class:opacity-40={data.newer === null}
+				aria-disabled={data.newer === null}
+				tabindex={data.newer === null ? -1 : undefined}
+				href={data.newer === null ? undefined : `/year/${data.newer}`}
+				aria-label="Next year"
+			>
+				<Icon name="chevron-right" size={18} />
+			</a>
+		</div>
+	{/if}
 
 	{#if data.empty}
 		<div class="card p-8 text-center text-sm text-muted">
@@ -102,7 +104,7 @@
 				{r.headline.soFar ? 'Your year so far, in numbers.' : 'Your year, in numbers.'}
 			</p>
 			<dl class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-				{@render big(num(r.headline.logged), 'things logged', 'var(--accent)')}
+				{@render big(num(r.headline.logged), r.headline.logged === 1 ? 'log' : 'logs', 'var(--accent)')}
 				{@render big(
 					num(r.headline.activeDays),
 					r.headline.activeDays === 1 ? 'active day' : 'active days',
@@ -122,11 +124,11 @@
 
 			<!-- Month by month -->
 			<h2 class="section-title mt-8 mb-3">Month by month</h2>
-			<ol class="flex h-36 items-end gap-1 sm:gap-2" aria-label="Things logged in each month of {data.year}">
+			<ol class="flex h-36 items-end gap-1 sm:gap-2" aria-label="Logs in each month of {data.year}">
 				{#each r.months as n, i (i)}
 					<li
 						class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-						aria-label="{MONTHS[i]}: {count(n, 'thing logged', 'things logged')}"
+						aria-label="{MONTHS[i]}: {count(n, 'log', 'logs')}"
 					>
 						<span class="text-[10px] leading-none text-muted tabular-nums" aria-hidden="true">{n || ''}</span>
 						<span
@@ -229,7 +231,7 @@
 						<span class="text-muted">Busiest watching day</span>
 						<span class="font-semibold">
 							{' · ' +
-								shortDate(w.busiestDay.date) +
+								formatDate(w.busiestDay.date) +
 								' · ' +
 								w.busiestDay.count +
 								(w.busiestDay.count === 1 ? ' watch' : ' watches')}
@@ -337,7 +339,7 @@
 				<div class="mt-6 grid gap-3 sm:grid-cols-2">
 					<div class="card p-3">
 						<p class="section-title">Biggest listening day</p>
-						<p class="text-lg font-semibold">{shortDate(m.biggestDay.date)}</p>
+						<p class="text-lg font-semibold">{formatDate(m.biggestDay.date)}</p>
 						<p class="text-sm text-muted">{count(m.biggestDay.plays, 'play', 'plays')}</p>
 					</div>
 					<div class="card p-3">
@@ -368,14 +370,14 @@
 					<div class="card p-3">
 						<p class="section-title">Busiest month</p>
 						<p class="text-lg font-semibold" style={ink(ROSE)}>{MONTHS[h.busiestMonth.month - 1]}</p>
-						<p class="text-sm text-muted">{count(h.busiestMonth.count, 'thing logged', 'things logged')}</p>
+						<p class="text-sm text-muted">{count(h.busiestMonth.count, 'log', 'logs')}</p>
 					</div>
 				{/if}
 				{#if h.busiestDay}
 					<div class="card p-3">
 						<p class="section-title">Busiest day</p>
-						<p class="text-lg font-semibold" style={ink(ROSE)}>{shortDate(h.busiestDay.date)}</p>
-						<p class="text-sm text-muted">{count(h.busiestDay.count, 'thing logged', 'things logged')}</p>
+						<p class="text-lg font-semibold" style={ink(ROSE)}>{formatDate(h.busiestDay.date)}</p>
+						<p class="text-sm text-muted">{count(h.busiestDay.count, 'log', 'logs')}</p>
 					</div>
 				{/if}
 				{#if h.newPlaces}
@@ -410,17 +412,17 @@
 							<p class="section-title">Highest rated</p>
 							<p class="truncate text-lg font-semibold">{h.topRated.title}</p>
 							<p class="truncate text-sm text-muted">
-								{h.topRated.listIcon + ' ' + h.topRated.listName + ' · ' + shortDate(h.topRated.date)}
+								{h.topRated.listIcon + ' ' + h.topRated.listName + ' · ' + formatDate(h.topRated.date)}
 							</p>
 							<Rating value={h.topRated.rating} class="text-sm" />
 						</div>
 					</a>
 				{/if}
 				{#if h.first}
-					{@render logCard('First thing you logged', h.first)}
+					{@render logCard('First log', h.first)}
 				{/if}
 				{#if h.last}
-					{@render logCard(r.headline.soFar ? 'Latest thing you logged' : 'Last thing you logged', h.last)}
+					{@render logCard(r.headline.soFar ? 'Latest log' : 'Last log', h.last)}
 				{/if}
 			</div>
 		</section>
@@ -471,6 +473,6 @@
 	<a href="/items/{e.itemId}" class="card block p-3 hover:bg-surface-2">
 		<p class="section-title">{label}</p>
 		<p class="truncate text-lg font-semibold">{e.title}</p>
-		<p class="truncate text-sm text-muted">{e.listIcon + ' ' + e.listName + ' · ' + shortDate(e.date)}</p>
+		<p class="truncate text-sm text-muted">{e.listIcon + ' ' + e.listName + ' · ' + formatDate(e.date)}</p>
 	</a>
 {/snippet}

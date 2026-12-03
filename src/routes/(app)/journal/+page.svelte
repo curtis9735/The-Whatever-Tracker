@@ -4,7 +4,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import RangePicker from '$lib/components/RangePicker.svelte';
 	import Rating from '$lib/components/Rating.svelte';
-	import { shortDate, WEEKDAYS, weekday } from '$lib/journal';
+	import { formatDate, formatWeekdayDate } from '$lib/dates';
 	import { categoryColor } from '$lib/kinds';
 
 	let { data } = $props();
@@ -40,7 +40,6 @@
 		return out;
 	});
 
-	const longDate = (iso: string) => `${WEEKDAYS[weekday(iso)]}, ${shortDate(iso)}`;
 	const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 	/** The day, with every album shown (what a listening row opens) */
 	const listeningDayHref = (date: string) =>
@@ -75,27 +74,17 @@
 
 	<div class="flex flex-wrap items-center gap-2">
 		<RangePicker range={data.range} today={data.today} {keep} />
-		<select
-			class="input min-h-10 w-auto"
-			aria-label="Which lists"
-			value={data.list?.slug ?? ''}
-			onchange={(e) => goto(hrefWith({ list: (e.currentTarget as HTMLSelectElement).value || null }))}
-		>
-			<option value="">All lists</option>
-			{#each page.data.categories as c (c.id)}
-				<option value={c.slug}>{c.icon} {c.name}{c.ownerName ? ` (${c.ownerName}'s)` : ''}</option>
-			{/each}
-		</select>
-		{#if data.hasListening}
+		{#if page.data.categories.length >= 2}
 			<select
 				class="input min-h-10 w-auto"
-				aria-label="Listening from last.fm"
-				value={data.listening}
-				onchange={(e) => goto(hrefWith({ listening: (e.currentTarget as HTMLSelectElement).value }))}
+				aria-label="Which lists"
+				value={data.list?.slug ?? ''}
+				onchange={(e) => goto(hrefWith({ list: (e.currentTarget as HTMLSelectElement).value || null }))}
 			>
-				<option value="group">Listening: grouped by day</option>
-				<option value="all">Listening: every album</option>
-				<option value="hide">Listening: hidden</option>
+				<option value="">All lists</option>
+				{#each page.data.categories as c (c.id)}
+					<option value={c.slug}>{c.icon} {c.name}{c.ownerName ? ` (${c.ownerName}'s)` : ''}</option>
+				{/each}
 			</select>
 		{/if}
 	</div>
@@ -105,7 +94,7 @@
 		{@render stat(
 			'activity',
 			'var(--accent)',
-			'Tracked activities',
+			'Logs',
 			data.stats.total.toLocaleString(),
 			data.stats.total ? `on ${days(data.stats.activeDays)}` : 'Nothing logged in this range'
 		)}
@@ -113,7 +102,7 @@
 			'calendar',
 			'#10b981',
 			'Most active day',
-			data.stats.busiestDay?.name ?? '–',
+			data.stats.busiestDay?.name ?? '—',
 			data.stats.busiestDay ? `${data.stats.busiestDay.percent}% of activity` : ''
 		)}
 		{@render stat(
@@ -121,7 +110,7 @@
 			'#f43f5e',
 			'Current streak',
 			days(data.stats.currentStreak),
-			`Longest in this range: ${days(data.stats.longestStreak)}`
+			`Any date, not just this range · longest here: ${days(data.stats.longestStreak)}`
 		)}
 	</div>
 
@@ -145,8 +134,8 @@
 									tabindex={cell.count ? undefined : -1}
 									class="block h-[13px] w-[13px] rounded-[3px] outline-offset-1 hover:outline hover:outline-2 hover:outline-accent"
 									style="background: {shade(cell.level)}"
-									title="{shortDate(cell.date)}: {cell.count} {cell.count === 1 ? 'activity' : 'activities'}"
-									aria-label="{shortDate(cell.date)}: {cell.count} {cell.count === 1
+									title="{formatDate(cell.date)}: {cell.count} {cell.count === 1 ? 'activity' : 'activities'}"
+									aria-label="{formatDate(cell.date)}: {cell.count} {cell.count === 1
 										? 'activity'
 										: 'activities'}"
 								></a>
@@ -185,7 +174,7 @@
 		{#each groups as g (g.date)}
 			<section>
 				<div class="mb-3 flex items-center gap-3">
-					<h2 class="text-sm font-semibold">{longDate(g.date)}</h2>
+					<h2 class="text-sm font-semibold">{formatWeekdayDate(g.date, { year: 'always' })}</h2>
 					<span class="h-px flex-1 bg-border"></span>
 					<span class="text-xs text-muted">{g.entries.length}</span>
 				</div>
@@ -293,7 +282,7 @@
 		<div class="min-w-0">
 			<p class="text-sm text-muted">{label}</p>
 			<p class="text-2xl font-semibold tracking-tight">{value}</p>
-			{#if sub}<p class="truncate text-xs text-muted">{sub}</p>{/if}
+			{#if sub}<p class="text-xs text-muted">{sub}</p>{/if}
 		</div>
 	</div>
 {/snippet}

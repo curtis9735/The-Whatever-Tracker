@@ -37,7 +37,7 @@
 	const base = $derived(`/s/${data.token}`);
 </script>
 
-<svelte:head><title>{list.owner}'s {list.name}</title></svelte:head>
+<svelte:head><title>{list.owner}'s {list.name} · The Whatever Tracker</title></svelte:head>
 
 <header class="mb-6 flex items-center gap-3">
 	<span
@@ -52,7 +52,7 @@
 </header>
 
 {#if list.itemCount === 0}
-	<p class="text-sm text-muted">Nothing in this list yet.</p>
+	<div class="card p-4"><p class="text-sm text-muted">Nothing here yet.</p></div>
 {:else}
 	<div class="mb-6 flex flex-col gap-2 sm:flex-row">
 		<div class="relative flex-1">

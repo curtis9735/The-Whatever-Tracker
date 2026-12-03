@@ -153,7 +153,7 @@
 									<input class="input" id="log_date" name="log_date" type="date" value={data.today} />
 								</div>
 								<p class="hint sm:mb-3">
-									Saved as the first entry in its history, with your rating below. Clear the date to skip.
+									Saved as its first log, with your rating below. Clear the date to skip.
 								</p>
 							</div>
 							{#if setlistShow}

@@ -27,7 +27,7 @@
 		`${sl.songs.length ? `Setlist · ${sl.songs.length} songs` : 'Setlist'}${sl.tour ? ` · ${sl.tour}` : ''}`;
 </script>
 
-<svelte:head><title>{item.title} · {whose}</title></svelte:head>
+<svelte:head><title>{item.title} · {whose} · The Whatever Tracker</title></svelte:head>
 
 <a href={base} class="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
 	<Icon name="chevron-left" size={16} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '$lib/dates';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -163,10 +164,6 @@
 		return `${what} ${c.status.group === 'done' ? 'That was the last episode: marked' : 'Now'} ${c.status.label}.`;
 	}
 
-	function pretty(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
-	}
-
 	const pct = $derived(
 		tracker?.ok && tracker.aired ? Math.round((tracker.watched / tracker.aired) * 100) : 0
 	);
@@ -283,14 +280,14 @@
 <section class="card mt-5 overflow-hidden" aria-label="Episodes">
 	{#if !tracker}
 		<div class="p-4">
-			<h2 class="section-title">Episodes</h2>
+			<h2 class="text-lg font-semibold">Episodes</h2>
 			<p class="mt-2 text-sm text-muted">Loading episodes from TMDB…</p>
 			<div class="mt-3 h-2 animate-pulse rounded-full bg-surface-2"></div>
 			{#if liveHere || finishedHere}<div class="mt-4">{@render watchCard()}</div>{/if}
 		</div>
 	{:else if !tracker.ok}
 		<div class="p-4">
-			<h2 class="section-title">Episodes</h2>
+			<h2 class="text-lg font-semibold">Episodes</h2>
 			<p class="mt-2 text-sm text-muted">
 				{tracker.error}, so the episode list isn't available right now. You've watched {tracker.watched}
 				episode{tracker.watched === 1 ? '' : 's'}. You can still add a log for an episode below.
@@ -309,7 +306,7 @@
 		<div class="space-y-4 p-4">
 			<div>
 				<div class="flex items-baseline justify-between gap-3">
-					<h2 class="section-title">Episodes</h2>
+					<h2 class="text-lg font-semibold">Episodes</h2>
 					<span class="text-sm text-muted">{t.watched} of {t.aired} watched</span>
 				</div>
 				<div
@@ -337,7 +334,7 @@
 						<p class="font-medium">
 							{episodeCode(t.next.season, t.next.episode)}{t.next.title ? ` · ${t.next.title}` : ''}
 						</p>
-						{#if t.next.airDate}<p class="text-xs text-muted">Aired {pretty(t.next.airDate)}</p>{/if}
+						{#if t.next.airDate}<p class="text-xs text-muted">Aired {formatDate(t.next.airDate)}</p>{/if}
 					</div>
 					<!-- Check in: live, for the episode's length; Mark watched: right away -->
 					<CheckInButton
@@ -374,7 +371,7 @@
 							: 'No episodes are out yet.'}
 					{#if t.nextAiring}
 						<span class="text-muted"
-							>{` ${episodeCode(t.nextAiring.season, t.nextAiring.episode)} airs ${pretty(t.nextAiring.airDate)}.`}</span
+							>{` ${episodeCode(t.nextAiring.season, t.nextAiring.episode)} airs ${formatDate(t.nextAiring.airDate)}.`}</span
 						>
 					{/if}
 				</p>
@@ -414,7 +411,7 @@
 					s.aired
 						? `${s.watched}/${s.aired}${s.aired < s.episodeCount ? ` · ${s.episodeCount - s.aired} to come` : ''}`
 						: s.airDate && s.airDate > today
-							? `Airs ${pretty(s.airDate)}`
+							? `Airs ${formatDate(s.airDate)}`
 							: 'Not out yet',
 					s.aired > 0 && s.watched === s.aired
 				)}

@@ -17,7 +17,10 @@
 </div>
 
 {#if own.length === 0}
-	<p class="text-sm text-muted">No lists yet.</p>
+	<div class="card p-8 text-center">
+		<p class="mb-4 text-sm text-muted">No lists yet.</p>
+		<a href="/categories/new" class="btn btn-primary"><Icon name="plus" size={18} /> New list</a>
+	</div>
 {:else}
 	<ul class="card divide-y divide-border">
 		{#each own as c, i (c.id)}
@@ -60,7 +63,7 @@
 						<Icon name="chevron-down" size={18} />
 					</button>
 				</form>
-				<a href="/categories/{c.slug}/edit" class="btn btn-sm">Edit</a>
+				<a href="/categories/{c.slug}/edit" class="btn btn-sm">List settings</a>
 			</li>
 		{/each}
 	</ul>
@@ -80,7 +83,7 @@
 						</span>
 					</span>
 				</a>
-				<a href="/categories/{c.slug}/edit" class="btn btn-sm">Settings</a>
+				<a href="/categories/{c.slug}/edit" class="btn btn-sm">List settings</a>
 			</li>
 		{/each}
 	</ul>

@@ -12,6 +12,9 @@
 	--color-accent-soft: var(--accent-soft);
 	--color-danger: var(--danger);
 	--color-star: var(--star);
+	--color-ok: var(--ok);
+	--color-warn: var(--warn);
+	--color-danger-fg: var(--danger-fg);
 	--font-sans:
 		ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
@@ -29,6 +32,10 @@
 	--accent-soft: #eef0ff;
 	--danger: #dc2626;
 	--star: #f59e0b;
+	/* Success and warning text (also used tinted for their message boxes) */
+	--ok: #047857;
+	--warn: #b45309;
+	--danger-fg: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -44,6 +51,9 @@
 		--accent-soft: #23243d;
 		--danger: #f87171;
 		--star: #fbbf24;
+		--ok: #6ee7b7;
+		--warn: #fcd34d;
+		--danger-fg: #1a0505;
 	}
 }
 
@@ -67,13 +77,14 @@ body {
 		@apply border-transparent bg-accent text-accent-fg hover:bg-accent hover:brightness-110;
 	}
 	.btn-danger {
-		@apply border-transparent bg-danger text-white hover:bg-danger hover:brightness-110;
+		@apply border-transparent bg-danger text-danger-fg hover:bg-danger hover:brightness-110;
 	}
 	.btn-ghost {
 		@apply border-transparent bg-transparent hover:bg-surface-2;
 	}
 	.btn-sm {
-		@apply min-h-8 rounded-lg px-3 text-xs;
+		/* 36px tall on phones, so they are easy to tap */
+		@apply min-h-9 rounded-lg px-3 text-xs md:min-h-8;
 	}
 	.btn-icon {
 		@apply min-h-10 w-10 px-0;
@@ -97,7 +108,7 @@ body {
 		@apply rounded-2xl border border-border bg-surface;
 	}
 	.chip {
-		@apply inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-surface px-3 text-xs font-medium whitespace-nowrap text-fg hover:bg-surface-2;
+		@apply inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-surface px-3 text-xs md:min-h-8 font-medium whitespace-nowrap text-fg hover:bg-surface-2;
 	}
 	.badge {
 		@apply inline-flex items-center rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted;
@@ -106,7 +117,10 @@ body {
 		@apply rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger;
 	}
 	.ok-box {
-		@apply rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300;
+		@apply rounded-xl border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok;
+	}
+	.warn-box {
+		@apply rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn;
 	}
 	.section-title {
 		@apply text-xs font-semibold tracking-wide text-muted uppercase;

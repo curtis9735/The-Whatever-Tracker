@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -116,6 +116,14 @@
 	];
 	const typeLabel = (t: string) => FIELD_TYPES.find((x) => x.value === t)?.label ?? t;
 	const hasChoices = (t: FieldType) => t === 'select' || t === 'multiselect';
+	// "Looks up: Movies, TV shows" or "Off"; the pickers are open while nothing is set yet
+	const lookupSummary = $derived.by(() => {
+		const names = data.kinds.filter((k) => !k.hidden && picked.includes(k.key)).map((k) => k.label);
+		return names.length ? `Looks up: ${names.join(', ')}` : 'Off';
+	});
+	let lookupOpen = $state(
+		untrack(() => !data.kinds.some((k) => data.category.providerKinds.includes(k.key)))
+	);
 	const saved = $derived(page.url.searchParams.get('saved') === '1');
 
 	// --- Fields ---------------------------------------------------------------------------
@@ -277,7 +285,7 @@
 
 	// --- Someone the list is shared with: only their own choices ------------------------------
 	let savingMine = $state(false);
-	const title = $derived(member ? `Your settings for ${c.name}` : `Edit ${c.name}`);
+	const title = $derived(`List settings · ${c.name}`);
 </script>
 
 <svelte:head><title>{title} · The Whatever Tracker</title></svelte:head>
@@ -295,16 +303,17 @@
 			<h1 class="text-2xl font-semibold tracking-tight">List settings</h1>
 			{#if data.isNew}
 				<p class="mt-1 text-sm text-muted">
-					Your list is ready. Add the fields you want to track for each entry below, then press Save.
+					Your list is ready. Add the fields you want to track for each item below, then press Save.
 				</p>
 			{/if}
 		</div>
 
-		{#if saved && !dirty}<p class="ok-box">Saved.</p>{/if}
+		{#if saved && !dirty}<p class="ok-box" role="status">Saved.</p>{/if}
 
 		<form
 			method="POST"
 			action="?/save"
+			id="list-settings-form"
 			class="space-y-8"
 			bind:this={formEl}
 			oninput={changed}
@@ -401,25 +410,11 @@
 						value={JSON.stringify(statuses.filter((s) => s.label.trim()))}
 					/>
 				</fieldset>
+			</section>
 
-				<label class="flex items-start gap-3 text-sm">
-					<input
-						type="checkbox"
-						name="showUpNext"
-						bind:checked={showUpNext}
-						class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
-					/>
-					<span>
-						<span class="font-medium">Show in Up next on the home page</span>
-						<span class="block text-xs text-muted">
-							{plannedLabels
-								? `Items marked ${plannedLabels} appear there.`
-								: 'Items in a planned status appear there.'} Turn it off for long wish lists you don't want on the
-							home page. They're still in the list itself.
-						</span>
-					</span>
-				</label>
-
+			<!-- Views -->
+			<section class="card space-y-4 p-4 sm:p-5">
+				<h2 class="font-semibold">Views</h2>
 				{#if data.category.sharedWith > 0}
 					<input type="hidden" name="compare_setting" value="1" />
 					<label class="flex items-start gap-3 text-sm">
@@ -441,32 +436,26 @@
 				{@render defaultViewControl()}
 			</section>
 
-			<!-- What the list holds decides where new entries are looked up -->
+			<!-- Where this list shows up -->
 			<section class="card space-y-4 p-4 sm:p-5">
-				<div>
-					<h2 class="font-semibold">Fill in details automatically</h2>
-					<p class="mt-1 text-sm text-muted">
-						Pick what {nameDraft || 'this list'} holds. When you add something, it's looked up online so the picture
-						and details fill themselves in, and the search bar suggests matches for this list.
-					</p>
-				</div>
-
-				<fieldset>
-					<legend class="sr-only">What this list holds</legend>
-					<div class="grid gap-2 sm:grid-cols-2">
-						{#each data.kinds.filter((k) => !k.hidden) as k (k.key)}
-							{@render choice(k.key, k.icon, k.label, k.provider, k.gives, k.enabled)}
-						{/each}
-					</div>
-					<p class="hint">
-						{#if picked.some((k) => data.kinds.some((x) => x.key === k))}
-							Tick more than one for a mixed list, like movies and TV shows together.
-						{:else}
-							Nothing ticked: you fill in the details yourself. That's right for things like whiskey, cheese
-							or cats.
-						{/if}
-					</p>
-				</fieldset>
+				<h2 class="font-semibold">Where this list shows up</h2>
+				<label class="flex items-start gap-3 text-sm">
+					<input
+						type="checkbox"
+						name="showUpNext"
+						bind:checked={showUpNext}
+						class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+					/>
+					<span>
+						<span class="font-medium">Show in Up next on the home page</span>
+						<span class="block text-xs text-muted">
+							{plannedLabels
+								? `Items marked ${plannedLabels} appear there.`
+								: 'Items in a planned status appear there.'} Turn it off for long wish lists you don't want on the
+							home page. They're still in the list itself.
+						</span>
+					</span>
+				</label>
 
 				{#if holdsReleases}
 					<input type="hidden" name="calendar_setting" value="1" />
@@ -486,17 +475,53 @@
 						</span>
 					</label>
 				{/if}
+			</section>
 
-				{#if extras.length}
-					<fieldset>
-						<legend class="section-title mb-2">Add to each log</legend>
-						<div class="grid gap-2 sm:grid-cols-2">
-							{#each extras as s (s.key)}
-								{@render choice(s.key, '🎟️', s.label, s.provider, s.gives, s.enabled)}
-							{/each}
-						</div>
-					</fieldset>
-				{/if}
+			<!-- What the list holds decides where new items are looked up -->
+			<section class="card space-y-4 p-4 sm:p-5">
+				<details bind:open={lookupOpen}>
+					<summary class="flex cursor-pointer list-none items-center gap-3">
+						<span class="min-w-0 flex-1">
+							<h2 class="font-semibold">Fill in details automatically</h2>
+							<span class="block text-sm text-muted">{lookupSummary}</span>
+						</span>
+						<span class="btn btn-sm">{lookupOpen ? 'Hide' : 'Edit'}</span>
+					</summary>
+					<div class="mt-4 space-y-4">
+						<p class="text-sm text-muted">
+							Pick what {nameDraft || 'this list'} holds. When you add something, it's looked up online so the picture
+							and details fill themselves in, and the search bar suggests matches for this list.
+						</p>
+
+						<fieldset>
+							<legend class="sr-only">What this list holds</legend>
+							<div class="grid gap-2 sm:grid-cols-2">
+								{#each data.kinds.filter((k) => !k.hidden) as k (k.key)}
+									{@render choice(k.key, k.icon, k.label, k.provider, k.gives, k.enabled)}
+								{/each}
+							</div>
+							<p class="hint">
+								{#if picked.some((k) => data.kinds.some((x) => x.key === k))}
+									Tick more than one for a mixed list, like movies and TV shows together.
+								{:else}
+									Nothing ticked: you fill in the details yourself. That's right for things like whiskey,
+									cheese or cats.
+								{/if}
+							</p>
+						</fieldset>
+
+						{#if extras.length}
+							<fieldset>
+								<legend class="section-title mb-2">Add to each log</legend>
+								<div class="grid gap-2 sm:grid-cols-2">
+									{#each extras as s (s.key)}
+										{@render choice(s.key, '🎟️', s.label, s.provider, s.gives, s.enabled)}
+									{/each}
+								</div>
+							</fieldset>
+						{/if}
+					</div>
+				</details>
 			</section>
 
 			<!-- Fields -->
@@ -664,7 +689,7 @@
 						<input type="checkbox" bind:checked={adding.showOnCard} class="h-4 w-4 accent-[var(--accent)]" /> Show
 						on cards
 					</label>
-					{#if addError}<p class="error-box">{addError}</p>{/if}
+					{#if addError}<p class="error-box" role="alert">{addError}</p>{/if}
 					<div class="flex flex-wrap items-center gap-3">
 						<button type="button" class="btn btn-sm" onclick={addField}>
 							<Icon name="plus" size={14} /> Add field
@@ -676,9 +701,11 @@
 				</div>
 				<input type="hidden" name="fields_json" value={fieldsJson} />
 			</section>
+		</form>
 
-			<!-- Sharing with the rest of the household -->
-			<section class="card space-y-4 p-4 sm:p-5">
+		<!-- Sharing: people first (saved with the form above), then the link -->
+		<section class="card space-y-5 p-4 sm:p-5">
+			<div class="space-y-4">
 				<div>
 					<h2 class="font-semibold">Sharing</h2>
 					<p class="mt-1 text-sm text-muted">
@@ -698,7 +725,9 @@
 									class="input w-auto"
 									id="share-{p.id}"
 									name="share_{p.id}"
+									form="list-settings-form"
 									bind:value={shareRoles[p.id]}
+									onchange={changed}
 								>
 									<option value="none">Not shared</option>
 									<option value="view">Can view</option>
@@ -720,117 +749,105 @@
 						{/if}
 					</p>
 				{/if}
-			</section>
-
-			<!-- One Save for the whole page, always in reach -->
-			<div class="sticky bottom-[calc(5rem+var(--watch-bar,0px))] z-10 md:bottom-4">
-				<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
-					<button class="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
-					{#if form?.message}
-						<p class="text-sm text-danger" role="alert">{form.message}</p>
-					{:else if dirty}
-						<p class="text-sm text-muted">You have unsaved changes.</p>
-					{:else if saved}
-						<p class="text-sm text-emerald-700 dark:text-emerald-400">All changes saved.</p>
-					{/if}
-				</div>
 			</div>
-		</form>
-
-		<!-- Share with a link -->
-		<section class="card space-y-4 p-4 sm:p-5">
-			<div>
-				<h2 class="font-semibold">Share with a link</h2>
-				<p class="mt-1 text-sm text-muted">
-					Anyone with the link can see this list, its notes, places and prices, without an account. They can't
-					change anything.
-				</p>
-			</div>
-			{#if form?.shareMessage}<p class="error-box" role="alert">{form.shareMessage}</p>{/if}
-			{#if !link}
-				<form method="POST" action="?/shareOn" use:enhance={linkAction}>
-					<button class="btn btn-primary" disabled={linkBusy}>
-						<Icon name="link" size={16} /> Create link
-					</button>
-				</form>
-			{:else}
-				{#if link.expired}
-					<p class="error-box">
-						This link has expired and shows nothing. Set a new date below, or make a new link.
+			<div class="space-y-4 border-t border-border pt-5">
+				<div>
+					<h3 class="font-semibold">Share with a link</h3>
+					<p class="mt-1 text-sm text-muted">
+						Anyone with the link can see this list, its notes, places and prices, without an account. They
+						can't change anything.
 					</p>
-				{/if}
-				<div class="flex gap-2">
-					<input
-						class="input min-w-0 flex-1"
-						readonly
-						value={link.url}
-						aria-label="Share link"
-						bind:this={linkInput}
-						onfocus={() => linkInput?.select()}
-					/>
-					<button type="button" class="btn" onclick={copyLink}>
-						<Icon name={copied ? 'check' : 'link'} size={16} />
-						{copied ? 'Copied' : 'Copy'}
-					</button>
 				</div>
-				<p class="text-xs text-muted">
-					{`Created ${when(link.createdAt)} · ${views}`}
-				</p>
-
-				<form
-					method="POST"
-					action="?/shareExpiry"
-					class="flex flex-wrap items-end gap-2"
-					use:enhance={linkAction}
-				>
-					<div>
-						<label class="label" for="share-expiry">Expires</label>
-						<select class="input w-auto" id="share-expiry" name="expiry" bind:value={expiryChoice}>
-							<option value="none">Never</option>
-							<option value="7">In 7 days</option>
-							<option value="30">In 30 days</option>
-							<option value="custom">On a date…</option>
-						</select>
-					</div>
-					{#if expiryChoice === 'custom'}
-						<div>
-							<label class="label" for="share-expiry-date">Last day</label>
-							<input
-								class="input w-auto"
-								id="share-expiry-date"
-								name="expiry_date"
-								type="date"
-								min={localDate(Date.now())}
-								bind:value={expiryDate}
-							/>
-						</div>
-					{/if}
-					<button class="btn" disabled={linkBusy}>Set expiry</button>
-					{#if link.expiresAt && !link.expired}
-						<span class="pb-2 text-sm text-muted">{`Works until the end of ${when(link.expiresAt)}`}</span>
-					{/if}
-				</form>
-
-				<div class="flex flex-wrap gap-2">
+				{#if form?.shareMessage}<p class="error-box" role="alert">{form.shareMessage}</p>{/if}
+				{#if !link}
 					<form method="POST" action="?/shareOn" use:enhance={linkAction}>
-						<button class="btn" disabled={linkBusy}><Icon name="refresh" size={16} /> Make a new link</button>
+						<button class="btn btn-primary" disabled={linkBusy}>
+							<Icon name="link" size={16} /> Create link
+						</button>
 					</form>
-					<form method="POST" action="?/shareOff" use:enhance={linkAction}>
-						<button class="btn btn-danger" disabled={linkBusy}>Turn off</button>
+				{:else}
+					{#if link.expired}
+						<p class="error-box" role="alert">
+							This link has expired and shows nothing. Set a new date below, or make a new link.
+						</p>
+					{/if}
+					<div class="flex gap-2">
+						<input
+							class="input min-w-0 flex-1"
+							readonly
+							value={link.url}
+							aria-label="Share link"
+							bind:this={linkInput}
+							onfocus={() => linkInput?.select()}
+						/>
+						<button type="button" class="btn" onclick={copyLink}>
+							<Icon name={copied ? 'check' : 'link'} size={16} />
+							{copied ? 'Copied' : 'Copy'}
+						</button>
+					</div>
+					<p class="text-xs text-muted">
+						{`Created ${when(link.createdAt)} · ${views}`}
+					</p>
+
+					<form
+						method="POST"
+						action="?/shareExpiry"
+						class="flex flex-wrap items-end gap-2"
+						use:enhance={linkAction}
+					>
+						<div>
+							<label class="label" for="share-expiry">Expires</label>
+							<select class="input w-auto" id="share-expiry" name="expiry" bind:value={expiryChoice}>
+								<option value="none">Never</option>
+								<option value="7">In 7 days</option>
+								<option value="30">In 30 days</option>
+								<option value="custom">On a date…</option>
+							</select>
+						</div>
+						{#if expiryChoice === 'custom'}
+							<div>
+								<label class="label" for="share-expiry-date">Last day</label>
+								<input
+									class="input w-auto"
+									id="share-expiry-date"
+									name="expiry_date"
+									type="date"
+									min={localDate(Date.now())}
+									bind:value={expiryDate}
+								/>
+							</div>
+						{/if}
+						<button class="btn" disabled={linkBusy}>Set expiry</button>
+						{#if link.expiresAt && !link.expired}
+							<span class="pb-2 text-sm text-muted">{`Works until the end of ${when(link.expiresAt)}`}</span>
+						{/if}
 					</form>
-				</div>
-			{/if}
+
+					<div class="flex flex-wrap gap-2">
+						<form method="POST" action="?/shareOn" use:enhance={linkAction}>
+							<button class="btn" disabled={linkBusy}
+								><Icon name="refresh" size={16} /> Make a new link</button
+							>
+						</form>
+						<form method="POST" action="?/shareOff" use:enhance={linkAction}>
+							<button class="btn btn-danger" disabled={linkBusy}>Turn off</button>
+						</form>
+					</div>
+				{/if}
+			</div>
 		</section>
 
-		<!-- Tidying up -->
-		<section class="card flex flex-wrap items-center gap-3 p-4 sm:p-5">
-			<div class="min-w-0 flex-1">
-				<h2 class="font-semibold">Find duplicates</h2>
-				<p class="mt-1 text-sm text-muted">
-					Look for items added twice and merge them into one, keeping the logs, photos and ratings of both.
-				</p>
+		<!-- Tools -->
+		<section class="card space-y-3 p-4 sm:p-5">
+			<h2 class="font-semibold">Tools</h2>
+			<div class="flex flex-wrap items-center gap-3">
+				<a class="btn" href="/c/{c.slug}/duplicates"><Icon name="search" size={16} /> Find duplicates</a>
+				<a class="btn" href="/c/{c.slug}/import"><Icon name="upload" size={16} /> Import a spreadsheet</a>
 			</div>
-			<a class="btn" href="/c/{c.slug}/duplicates"><Icon name="search" size={16} /> Find duplicates</a>
+			<p class="text-sm text-muted">
+				Find duplicates merges items added twice, keeping the logs, photos and ratings of both. Import adds
+				items from a spreadsheet.
+			</p>
 		</section>
 
 		<!-- Danger zone -->
@@ -844,7 +861,7 @@
 				{/if}
 				This cannot be undone.
 			</p>
-			{#if form?.deleteMessage}<p class="error-box mb-3">{form.deleteMessage}</p>{/if}
+			{#if form?.deleteMessage}<p class="error-box mb-3" role="alert">{form.deleteMessage}</p>{/if}
 			<form method="POST" action="?/delete" class="flex flex-wrap gap-2">
 				<input
 					class="input min-w-0 flex-1"
@@ -855,6 +872,22 @@
 				<button class="btn btn-danger">Delete list</button>
 			</form>
 		</section>
+
+		<!-- One Save for the whole page, always in reach -->
+		<div class="sticky bottom-[calc(5rem+var(--watch-bar,0px))] z-10 md:bottom-4">
+			<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
+				<button class="btn btn-primary" form="list-settings-form" disabled={saving}
+					>{saving ? 'Saving…' : 'Save settings'}</button
+				>
+				{#if form?.message}
+					<p class="text-sm text-danger" role="alert">{form.message}</p>
+				{:else if dirty}
+					<p class="text-sm text-muted">You have unsaved changes.</p>
+				{:else if saved}
+					<p class="text-sm text-ok" role="status">All changes saved.</p>
+				{/if}
+			</div>
+		</div>
 	</div>
 {/if}
 
@@ -971,7 +1004,7 @@
 			{@render defaultViewControl()}
 			<div class="flex flex-wrap items-center gap-3">
 				<button class="btn btn-primary" disabled={savingMine}>{savingMine ? 'Saving…' : 'Save'}</button>
-				{#if form?.mineSaved}<p class="text-sm text-emerald-700 dark:text-emerald-400">Saved.</p>{/if}
+				{#if form?.mineSaved}<p class="ok-box" role="status">Saved.</p>{/if}
 			</div>
 		</form>
 
@@ -980,12 +1013,12 @@
 			<p class="mb-3 text-sm text-muted">
 				You'll stop seeing it. Your ratings and logs are kept, and come back if {c.ownerName} shares it again.
 			</p>
-			{#if form?.leaveMessage}<p class="error-box mb-3">{form.leaveMessage}</p>{/if}
+			{#if form?.leaveMessage}<p class="error-box mb-3" role="alert">{form.leaveMessage}</p>{/if}
 			<form
 				method="POST"
 				action="?/leave"
 				onsubmit={(e) => {
-					if (!confirm(`Leave ${c.name}?`)) e.preventDefault();
+					if (!confirm(`Leave ${c.name}? You will stop seeing this list.`)) e.preventDefault();
 				}}
 			>
 				<button class="btn btn-danger">Leave list</button>

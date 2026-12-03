@@ -68,6 +68,23 @@ function adminIntegration(locals: App.Locals, id: string) {
 }
 
 export const actions: Actions = {
+	/** The Plex username and the "plays come in through" choice, saved together. */
+	plexSettings: async ({ request, locals }) => {
+		const form = await request.formData();
+		const name = String(form.get('plexUsername') ?? '');
+		const hasVia = form.has('via');
+		const raw = String(form.get('via') ?? '');
+		const via = /^\d+$/.test(raw) ? Number(raw) : null;
+		try {
+			if (hasVia) setPlexVia(locals.user!.id, via);
+			setPlexUsername(locals.user!.id, name);
+		} catch (e) {
+			if (e instanceof PlexUserError) return fail(400, { plexSettingsError: e.message });
+			throw e;
+		}
+		return { plexSettingsSaved: 'Plex settings saved.' };
+	},
+
 	plexUsername: async ({ request, locals }) => {
 		const name = String((await request.formData()).get('plexUsername') ?? '');
 		try {
@@ -81,7 +98,7 @@ export const actions: Actions = {
 
 	plexVia: async ({ request, locals }) => {
 		const raw = String((await request.formData()).get('via') ?? '');
-		const via = /^d+$/.test(raw) ? Number(raw) : null;
+		const via = /^\d+$/.test(raw) ? Number(raw) : null;
 		try {
 			setPlexVia(locals.user!.id, via);
 		} catch (e) {
@@ -214,7 +231,7 @@ export const actions: Actions = {
 		return {
 			integration: id,
 			success: fallback
-				? 'Removed. Using the value from the Portainer stack again.'
+				? 'Removed. Using the value set on the server again.'
 				: `Removed. ${integration.label} is now switched off.`
 		};
 	}

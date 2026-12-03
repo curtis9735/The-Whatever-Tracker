@@ -113,8 +113,8 @@
 		<div>
 			<RatingInput name="rating" label="Rating" />
 			<p class="hint">
-				Saved on a first log (dated today, or the date above). An item's rating is the average of the ratings
-				on your logs.
+				Saved as the rating on its first log (dated today, or the date above). An item's rating is the average
+				of the ratings on your logs.
 			</p>
 		</div>
 	{/if}

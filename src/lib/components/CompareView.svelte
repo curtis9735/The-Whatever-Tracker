@@ -40,8 +40,8 @@
 	const chips: { value: CompareFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
 		{ value: 'want', label: 'Everyone wants this' },
-		{ value: 'mine', label: "Only I've seen" },
-		{ value: 'theirs', label: "Only they've seen" },
+		{ value: 'mine', label: "Only I've tried" },
+		{ value: 'theirs', label: 'Only others have tried' },
 		{ value: 'disagree', label: 'We disagree' }
 	];
 
@@ -89,10 +89,9 @@
 </div>
 
 <div class="mb-4 flex items-center gap-2">
-	<label for="compare-sort" class="text-xs text-muted">Sort by</label>
 	<select
-		id="compare-sort"
-		class="input min-h-8 w-auto rounded-lg py-0 text-xs"
+		aria-label="Sort by"
+		class="input min-h-9 w-auto rounded-lg py-0 text-xs md:min-h-8"
 		onchange={(e) =>
 			goto(hrefFor({ sort: e.currentTarget.value === 'title' ? null : e.currentTarget.value }), {
 				replaceState: true,
@@ -159,7 +158,7 @@
 								{:else}
 									<span
 										class="inline-block rounded-md px-2 py-0.5 font-semibold tabular-nums {isBigGap(gap)
-											? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+											? 'bg-warn/15 text-warn'
 											: ''}">{formatPoints(gap)}</span
 									>
 								{/if}
@@ -180,8 +179,7 @@
 					<div class="flex items-start gap-2">
 						<span class="min-w-0 flex-1 font-medium break-words">{item.title}</span>
 						{#if gap !== null && isBigGap(gap)}
-							<span
-								class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+							<span class="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn"
 								>{gapText(gap)}</span
 							>
 						{/if}

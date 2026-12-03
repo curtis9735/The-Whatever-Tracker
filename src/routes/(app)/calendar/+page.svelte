@@ -3,7 +3,8 @@
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import { monthLabel, shiftMonth } from '$lib/calendar';
-	import { addDays, shortDate, WEEKDAYS, weekday } from '$lib/journal';
+	import { addDays } from '$lib/journal';
+	import { formatDate, formatWeekdayDate } from '$lib/dates';
 	import { categoryColor } from '$lib/kinds';
 
 	let { data, form } = $props();
@@ -53,18 +54,10 @@
 	}
 
 	let fetching = $state(false);
-	let listsOpen = $state(false);
-	let listsRoot = $state<HTMLDivElement>();
-	const hiddenCount = $derived(data.lists.filter((l) => !l.shown).length);
 	const linkedTotal = $derived(data.lists.reduce((n, l) => n + l.linked, 0));
 </script>
 
 <svelte:head><title>Calendar · The Whatever Tracker</title></svelte:head>
-
-<svelte:window
-	onclick={(e) => listsOpen && listsRoot && !listsRoot.contains(e.target as Node) && (listsOpen = false)}
-	onkeydown={(e) => e.key === 'Escape' && (listsOpen = false)}
-/>
 
 <div class="space-y-5">
 	<div>
@@ -137,77 +130,28 @@
 					>
 				</div>
 
-				<!-- Which lists the calendar shows -->
-				<div class="relative" bind:this={listsRoot}>
-					<button
-						type="button"
-						class="btn btn-sm"
-						aria-expanded={listsOpen}
-						onclick={() => (listsOpen = !listsOpen)}
-					>
-						<Icon name="filter" size={14} /> Lists{hiddenCount ? ` (${hiddenCount} hidden)` : ''}
-					</button>
-					{#if listsOpen}
-						<div
-							class="absolute top-full right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-2 shadow-xl"
-						>
-							<p class="px-2 pt-1 pb-2 text-xs text-muted">Show releases from:</p>
-							{#each data.lists as l (l.id)}
-								<form method="POST" action="?/toggleList" use:enhance>
-									<input type="hidden" name="categoryId" value={l.id} />
-									<input type="hidden" name="shown" value={String(!l.shown)} />
-									<button
-										class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-2"
-										role="menuitemcheckbox"
-										aria-checked={l.shown}
-									>
-										<span
-											class="flex h-4 w-4 shrink-0 items-center justify-center rounded border {l.shown
-												? 'border-accent bg-accent text-accent-fg'
-												: 'border-border'}"
-										>
-											{#if l.shown}<Icon name="check" size={12} stroke={3} />{/if}
-										</span>
-										<span class="min-w-0 flex-1 truncate"
-											>{l.icon}
-											{l.name}{#if l.ownerName}<span class="text-muted">{` · ${l.ownerName}'s`}</span
-												>{/if}</span
-										>
-										<span class="text-xs text-muted">{l.linked}</span>
-									</button>
-								</form>
-							{:else}
-								<p class="px-2 pb-2 text-sm">No lists hold shows, movies or games yet.</p>
-							{/each}
-							<p class="border-t border-border px-2 pt-2 text-xs text-muted">
-								Also in each list's settings. Numbers are linked shows, movies and games.
-							</p>
-						</div>
-					{/if}
-				</div>
-
 				<a
-					class="btn btn-ghost btn-sm"
+					class="btn btn-sm"
 					href="/calendar/releases.ics"
 					download
 					aria-label="Download calendar file"
 					title="Download the coming year as a calendar file (.ics) for Apple, Google or Outlook Calendar"
 				>
-					<Icon name="download" size={16} />
+					<Icon name="download" size={16} /><span class="hidden sm:inline">Download .ics</span>
 				</a>
 			</div>
 		</div>
 
-		<p class="text-xs text-muted">
-			{checkedAgo(data.checkedAt)}.
-			{#if form && 'refreshed' in form && form.refreshed}
+		<p class="text-xs text-muted">{checkedAgo(data.checkedAt)}.</p>
+		{#if form && 'refreshed' in form && form.refreshed}
+			<p class="ok-box" role="status">
 				Found {form.refreshed.releases} release dates for {form.refreshed.items}
 				{form.refreshed.items === 1 ? 'title' : 'titles'}{form.refreshed.failed
 					? `; ${form.refreshed.failed} couldn't be reached and will be tried again`
 					: ''}.
-			{/if}
-			{#if form?.message}<span class="text-danger">{form.message}</span>{/if}
-		</p>
+			</p>
+		{/if}
+		{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
 
 		{#if data.view === 'grid'}
 			<!-- Month grid -->
@@ -235,7 +179,7 @@
 							<a
 								href={dayHref(d)}
 								class="flex flex-wrap justify-center gap-0.5 sm:hidden"
-								aria-label="{shortDate(d)}: {events.length} releases"
+								aria-label="{formatDate(d)}: {events.length} releases"
 							>
 								{#each events.slice(0, 6) as e (e.id)}
 									<span class="h-1.5 w-1.5 rounded-full" style="background: {categoryColor(e.categoryColor)}"
@@ -291,7 +235,7 @@
 						<section id="day-{d}" class="scroll-mt-24">
 							<div class="mb-2 flex items-center gap-3">
 								<h3 class="text-sm font-semibold {d === data.today ? 'text-accent' : ''}">
-									{WEEKDAYS[weekday(d)]}, {shortDate(d)}
+									{formatWeekdayDate(d, { year: 'always' })}
 								</h3>
 								{#if relative(d)}<span class="badge">{relative(d)}</span>{/if}
 								<span class="h-px flex-1 bg-border"></span>
@@ -333,6 +277,8 @@
 			{/if}
 		{/if}
 	</section>
+
+	<p class="text-xs text-muted">Choose which lists show here in each list's settings.</p>
 
 	{#if data.ready && data.lists.length && !linkedTotal}
 		<p class="text-sm text-muted">

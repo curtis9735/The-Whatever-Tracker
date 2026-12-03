@@ -33,7 +33,7 @@
 	</a>
 </div>
 
-<h2 class="section-title mb-3">Or add by hand to…</h2>
+<h2 class="mb-3 text-sm font-medium text-muted">Or add by hand to…</h2>
 {#if lists.length}
 	<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 		{#each lists as c (c.id)}

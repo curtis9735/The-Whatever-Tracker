@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '$lib/dates';
 	import { progressLabel } from '$lib/episodes';
 	import { formatFieldValue } from '$lib/fields';
 	import { imageSrc, type ImageRef } from '$lib/images';
@@ -52,11 +53,7 @@
 		}
 		return parts.join(' · ');
 	});
-	const lastLogged = $derived(
-		item.lastLoggedAt
-			? new Date(`${item.lastLoggedAt}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })
-			: ''
-	);
+	const lastLogged = $derived(item.lastLoggedAt ? formatDate(item.lastLoggedAt) : '');
 	let broken = $state(false);
 </script>
 

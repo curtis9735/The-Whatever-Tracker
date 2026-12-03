@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import ItemCard from '$lib/components/ItemCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -22,7 +23,6 @@
 			? ` · shared with ${c.sharedWith} ${c.sharedWith === 1 ? 'person' : 'people'}`
 			: ''
 	);
-	let showFilters = $state(false);
 
 	/** Builds a URL from the current params with some changed (null removes; page resets). */
 	function withParams(changes: Record<string, string | null>) {
@@ -114,6 +114,10 @@
 	});
 
 	function onKey(e: KeyboardEvent) {
+		if (e.key === 'Escape' && menuOpen) {
+			menuOpen = false;
+			return;
+		}
 		if (e.key !== 'Escape' || !selecting) return;
 		if (tagMenu) tagMenu = false;
 		else stopSelecting();
@@ -153,11 +157,58 @@
 		};
 
 	const totalPages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
-	const activeFilters = $derived([f.tag, f.min, f.fav ? '1' : '', f.q, f.value].filter(Boolean).length);
+	// The search box has its own place in the toolbar, so it isn't counted here
+	const activeFilters = $derived(
+		(data.view === 'compare' ? [f.tag] : [f.tag, f.min, f.fav ? '1' : '', f.value]).filter(Boolean).length
+	);
+	/** Anything narrowing the list: the filters panel or the search box */
+	const filtering = $derived(activeFilters > 0 || !!f.q);
+	/** Compare only honours the search and tag; with no tags there is nothing to filter by there */
+	const filtersAvailable = $derived(data.view !== 'compare' || data.tags.length > 0);
+	// The panel starts open when filters are already applied
+	let showFilters = $state(untrack(() => activeFilters > 0));
+	/** Changes the URL in place, without a new history entry or a jump */
+	const applyFilter = (changes: Record<string, string | null>) =>
+		goto(withParams(changes), { replaceState: true, keepFocus: true, noScroll: true });
+
+	// Search: the box types ahead of the URL, which follows after a short pause
+	let searchText = $state(untrack(() => f.q));
+	let searchInput = $state<HTMLInputElement>();
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	function onSearch() {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(() => {
+			const q = searchText.trim();
+			if (q !== f.q) void applyFilter({ q: q || null });
+		}, 300);
+	}
+	// "Clear filters" and back/forward change the URL: show it in the box (but never fight typing)
+	$effect(() => {
+		const q = f.q;
+		untrack(() => {
+			if (q !== searchText.trim() && document.activeElement !== searchInput) searchText = q;
+		});
+	});
+
+	// The Field filter: one field at a time, its value picked from the field's own choices
+	let fieldKey = $state(untrack(() => f.field || data.filterable[0]?.key || ''));
+	const fieldOptions = $derived(data.filterable.find((fd) => fd.key === fieldKey)?.options ?? []);
+
+	// The "More" menu
+	let menuOpen = $state(false);
+	let menuRoot = $state<HTMLElement>();
+
+	/** Clears only the filter params; status, sort and view stay */
+	const clearFiltersHref = $derived(
+		withParams({ tag: null, min: null, fav: null, q: null, field: null, value: null })
+	);
 </script>
 
 <svelte:head><title>{c.name} · The Whatever Tracker</title></svelte:head>
-<svelte:window onkeydown={onKey} />
+<svelte:window
+	onkeydown={onKey}
+	onclick={(e) => menuOpen && menuRoot && !menuRoot.contains(e.target as Node) && (menuOpen = false)}
+/>
 
 {#snippet target()}
 	{#if everything}
@@ -195,24 +246,6 @@
 			</p>
 		{/if}
 	</div>
-	{#if owner}
-		<a
-			href="/c/{c.slug}/import"
-			class="btn btn-ghost btn-icon"
-			aria-label="Import a spreadsheet"
-			title="Import a spreadsheet"
-		>
-			<Icon name="upload" />
-		</a>
-	{/if}
-	<a
-		href="/categories/{c.slug}/edit"
-		class="btn btn-ghost btn-icon"
-		aria-label={owner ? 'Edit list settings' : 'Your settings for this list'}
-		title={owner ? 'Edit list' : 'Your settings'}
-	>
-		<Icon name="settings" />
-	</a>
 	{#if canAdd}
 		<a href="/items/new?category={c.slug}" class="btn btn-primary"
 			><Icon name="plus" size={18} /><span class="hidden sm:inline">Add</span></a
@@ -221,7 +254,7 @@
 </div>
 
 <!-- Status chips (the Compare view has its own chips) -->
-{#if data.view !== 'compare'}
+{#if data.view !== 'compare' && c.statuses.length >= 2}
 	<div class="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
 		<a href={withParams({ status: null, group: null })} class="chip" class:chip-active={!f.status && !f.group}
 			>All</a
@@ -239,165 +272,248 @@
 	</div>
 {/if}
 
-<div class="mb-4 flex flex-wrap items-center gap-2">
-	<button class="btn btn-sm" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters}>
-		<Icon name="filter" size={14} /> Filters{activeFilters ? ` (${activeFilters})` : ''}
-	</button>
-	{#if data.view !== 'shows' && data.view !== 'compare'}
-		<form method="GET" class="contents" data-sveltekit-keepfocus data-sveltekit-replacestate>
-			{#each [...page.url.searchParams].filter(([k]) => !['sort', 'page'].includes(k)) as [k, v] (k)}
-				<input type="hidden" name={k} value={v} />
-			{/each}
-			<select
-				name="sort"
-				class="input min-h-8 w-auto rounded-lg py-0 text-xs"
-				aria-label="Sort"
-				onchange={(e) => (e.currentTarget as HTMLSelectElement).form?.requestSubmit()}
-			>
-				<option value="logged" selected={f.sort === 'logged'}>Recently logged</option>
-				<option value="rating" selected={f.sort === 'rating'}>Highest rated</option>
-				<option value="title" selected={f.sort === 'title'}>Title A–Z</option>
-				<option value="added" selected={f.sort === 'added'}>Date added</option>
-				{#if data.hasPlays || f.sort === 'plays'}
-					<option value="plays" selected={f.sort === 'plays'}>Most played</option>
-				{/if}
-			</select>
-		</form>
-	{/if}
-	{#if data.view !== 'shows' && data.rows.length}
-		<div class="ml-auto flex items-center gap-2">
-			{#if selecting && !everything && data.total > picked.length}
-				<button class="btn btn-ghost btn-sm" onclick={selectAll}>Select all {data.total}</button>
-			{/if}
-			<button
-				class="btn btn-sm"
-				class:btn-primary={selecting}
-				aria-pressed={selecting}
-				onclick={() => (selecting ? stopSelecting() : (selecting = true))}
-			>
-				<Icon name="check" size={14} />{selecting ? 'Done' : 'Bulk edit'}
-			</button>
+<div class="mb-4 space-y-2">
+	<div class="flex flex-wrap items-center gap-2">
+		<div class="relative basis-full sm:basis-56 sm:flex-1">
+			<Icon
+				name="search"
+				size={16}
+				class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+			/>
+			<input
+				type="search"
+				class="input pl-9"
+				placeholder="Search this list"
+				aria-label="Search this list"
+				autocomplete="off"
+				bind:this={searchInput}
+				bind:value={searchText}
+				oninput={onSearch}
+			/>
 		</div>
-	{/if}
-	<div
-		class="flex rounded-lg border border-border"
-		class:ml-auto={data.view === 'shows' || !data.rows.length}
-	>
-		<a
-			href={viewHref('grid')}
-			class="btn btn-ghost btn-sm rounded-r-none"
-			class:text-accent={data.view === 'grid'}
-			aria-label="Grid view"><Icon name="grid" size={16} /></a
-		>
-		<a
-			href={viewHref('list')}
-			class="btn btn-ghost btn-sm rounded-none"
-			class:text-accent={data.view === 'list'}
-			aria-label="List view"><Icon name="list" size={16} /></a
-		>
-		{#if data.concerts}
-			<a
-				href={viewHref('shows')}
-				class="btn btn-ghost btn-sm rounded-l-none"
-				class:rounded-r-none={data.shared}
-				class:text-accent={data.view === 'shows'}
-				aria-label="Shows view"
-				title="Shows"><Icon name="ticket" size={16} /></a
-			>
-		{/if}
-		{#if data.shared}
-			<a
-				href={viewHref('compare')}
-				class="btn btn-ghost btn-sm rounded-l-none"
-				class:text-accent={data.view === 'compare'}
-				aria-label="Compare view"
-				title="Compare ratings"><Icon name="users" size={16} /></a
-			>
-		{/if}
+		<!-- On a phone this row is Filters, Sort, the views and More: the sort box gives up room first -->
+		<div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+			{#if filtersAvailable}
+				<button
+					type="button"
+					class="btn btn-sm shrink-0 px-2.5 sm:px-3"
+					onclick={() => (showFilters = !showFilters)}
+					aria-expanded={showFilters}
+					aria-label={activeFilters ? `Filters (${activeFilters} on)` : 'Filters'}
+				>
+					<!-- Just the icon on a phone, so the sort box has room -->
+					<Icon name="filter" size={14} /><span class="hidden sm:inline">Filters</span>{activeFilters
+						? ` ${activeFilters}`
+						: ''}
+				</button>
+			{/if}
+			{#if data.view !== 'shows' && data.view !== 'compare'}
+				<form method="GET" class="contents" data-sveltekit-keepfocus data-sveltekit-replacestate>
+					{#each [...page.url.searchParams].filter(([k]) => !['sort', 'page'].includes(k)) as [k, v] (k)}
+						<input type="hidden" name={k} value={v} />
+					{/each}
+					<select
+						name="sort"
+						class="input min-h-9 w-auto min-w-0 rounded-lg py-0 text-xs md:min-h-8"
+						aria-label="Sort by"
+						onchange={(e) => (e.currentTarget as HTMLSelectElement).form?.requestSubmit()}
+					>
+						<option value="logged" selected={f.sort === 'logged'}>Last logged</option>
+						<option value="rating" selected={f.sort === 'rating'}>Highest rated</option>
+						<option value="title" selected={f.sort === 'title'}>Title A–Z</option>
+						<option value="added" selected={f.sort === 'added'}>Date added</option>
+						{#if data.hasPlays || f.sort === 'plays'}
+							<option value="plays" selected={f.sort === 'plays'}>Most played</option>
+						{/if}
+					</select>
+				</form>
+			{/if}
+		</div>
+		<div class="ml-auto flex shrink-0 items-center gap-2">
+			{#if selecting}
+				<button class="btn btn-primary btn-sm" aria-pressed="true" onclick={stopSelecting}>
+					<Icon name="check" size={14} /> Done
+				</button>
+			{/if}
+			<div class="flex rounded-lg border border-border">
+				<a
+					href={viewHref('grid')}
+					class="btn btn-ghost btn-sm rounded-r-none px-2 md:px-3"
+					class:text-accent={data.view === 'grid'}
+					aria-label="Grid view"><Icon name="grid" size={16} /></a
+				>
+				<a
+					href={viewHref('list')}
+					class="btn btn-ghost btn-sm rounded-none px-2 md:px-3"
+					class:text-accent={data.view === 'list'}
+					aria-label="List view"><Icon name="list" size={16} /></a
+				>
+				{#if data.concerts}
+					<a
+						href={viewHref('shows')}
+						class="btn btn-ghost btn-sm rounded-l-none px-2 md:px-3"
+						class:rounded-r-none={data.shared}
+						class:text-accent={data.view === 'shows'}
+						aria-label="Shows view"
+						title="Shows"><Icon name="ticket" size={16} /></a
+					>
+				{/if}
+				{#if data.shared}
+					<a
+						href={viewHref('compare')}
+						class="btn btn-ghost btn-sm rounded-l-none px-2 md:px-3"
+						class:text-accent={data.view === 'compare'}
+						aria-label="Compare view"
+						title="Compare ratings"><Icon name="users" size={16} /></a
+					>
+				{/if}
+			</div>
+			<div class="relative" bind:this={menuRoot}>
+				<button
+					type="button"
+					class="btn btn-sm px-2"
+					aria-label="More"
+					aria-haspopup="menu"
+					aria-expanded={menuOpen}
+					onclick={() => (menuOpen = !menuOpen)}
+				>
+					<span class="text-base leading-none" aria-hidden="true">⋯</span>
+				</button>
+				{#if menuOpen}
+					<div
+						class="absolute top-full right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-surface p-1 shadow-xl"
+						role="menu"
+					>
+						{#if data.view !== 'shows' && data.rows.length && !selecting}
+							<button
+								type="button"
+								role="menuitem"
+								class="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-surface-2"
+								onclick={() => {
+									menuOpen = false;
+									selecting = true;
+								}}
+							>
+								<Icon name="check" size={16} /> Bulk edit
+							</button>
+						{/if}
+						{#if owner}
+							<a
+								role="menuitem"
+								href="/c/{c.slug}/import"
+								class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-surface-2"
+							>
+								<Icon name="upload" size={16} /> Import
+							</a>
+							<a
+								role="menuitem"
+								href="/c/{c.slug}/duplicates"
+								class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-surface-2"
+							>
+								<Icon name="search" size={16} /> Find duplicates
+							</a>
+						{/if}
+						<a
+							role="menuitem"
+							href="/categories/{c.slug}/edit"
+							class="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-surface-2"
+						>
+							<Icon name="settings" size={16} /> List settings
+						</a>
+					</div>
+				{/if}
+			</div>
+		</div>
 	</div>
 </div>
 
-{#if showFilters}
-	<form
-		method="GET"
-		class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4"
-		data-sveltekit-replacestate
-	>
-		{#if f.status}<input type="hidden" name="status" value={f.status} />{/if}
-		{#if data.view !== data.defaultView}<input type="hidden" name="view" value={data.view} />{/if}
-		{#if data.compare}
-			<!-- Compare keeps its own chip and sort across a filter -->
-			{#if data.compare.filter !== 'all'}<input type="hidden" name="show" value={data.compare.filter} />{/if}
-			<input type="hidden" name="sort" value={data.compare.sort} />
-		{:else}
-			<input type="hidden" name="sort" value={f.sort} />
-		{/if}
-		<div>
-			<label class="label" for="flt-q">Title contains</label>
-			<input class="input" id="flt-q" name="q" value={f.q} />
-		</div>
+{#if showFilters && filtersAvailable}
+	<div class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
 		{#if data.tags.length}
 			<div>
 				<label class="label" for="flt-tag">Tag</label>
-				<select class="input" id="flt-tag" name="tag">
+				<select
+					class="input"
+					id="flt-tag"
+					onchange={(e) => applyFilter({ tag: e.currentTarget.value || null })}
+				>
 					<option value="">Any</option>
 					{#each data.tags as t (t)}<option value={t} selected={f.tag === t}>{t}</option>{/each}
 				</select>
 			</div>
 		{/if}
-		<div>
-			<label class="label" for="flt-min">Minimum rating (out of 10)</label>
-			<input class="input" id="flt-min" name="min" type="number" step="1" min="1" max="10" value={f.min} />
-		</div>
-		{#if data.filterable.length}
+		{#if data.view !== 'compare'}
 			<div>
-				<label class="label" for="flt-field">Field</label>
-				<div class="flex gap-2">
-					<select class="input" id="flt-field" name="field">
-						{#each data.filterable as fd (fd.key)}
-							<option value={fd.key} selected={f.field === fd.key}>{fd.label}</option>
-						{/each}
-					</select>
-					<input class="input" name="value" placeholder="value" value={f.value} aria-label="Field value" />
-				</div>
+				<label class="label" for="flt-min">Rating at least (out of 10)</label>
+				<input
+					class="input"
+					id="flt-min"
+					type="number"
+					step="0.5"
+					min="0.5"
+					max="10"
+					value={f.min}
+					onchange={(e) => applyFilter({ min: e.currentTarget.value || null })}
+				/>
 			</div>
+			{#if data.filterable.length}
+				<div>
+					<label class="label" for="flt-field">Field</label>
+					<div class="flex gap-2">
+						<select
+							class="input"
+							id="flt-field"
+							bind:value={fieldKey}
+							onchange={() => f.value && applyFilter({ field: null, value: null })}
+						>
+							{#each data.filterable as fd (fd.key)}
+								<option value={fd.key}>{fd.label}</option>
+							{/each}
+						</select>
+						<select
+							class="input"
+							aria-label="Field value"
+							onchange={(e) =>
+								applyFilter({
+									field: e.currentTarget.value ? fieldKey : null,
+									value: e.currentTarget.value || null
+								})}
+						>
+							<option value="">Any</option>
+							{#each fieldOptions as o (o)}
+								<option value={o} selected={f.field === fieldKey && f.value === o}>{o}</option>
+							{/each}
+						</select>
+					</div>
+				</div>
+			{/if}
+			<label class="flex items-center gap-2 text-sm">
+				<input
+					type="checkbox"
+					checked={f.fav}
+					class="h-4 w-4 accent-[var(--accent)]"
+					onchange={(e) => applyFilter({ fav: e.currentTarget.checked ? '1' : null })}
+				/>
+				Favorites only
+			</label>
 		{/if}
-		<label class="flex items-center gap-2 text-sm">
-			<input type="checkbox" name="fav" value="1" checked={f.fav} class="h-4 w-4 accent-[var(--accent)]" />
-			Favorites only
-		</label>
 		<div class="flex gap-2 sm:col-span-2 lg:col-span-4">
-			<button class="btn btn-primary btn-sm">Apply</button>
-			<a class="btn btn-sm" href={page.url.pathname}>Reset</a>
+			<a class="btn btn-sm" href={clearFiltersHref} data-sveltekit-replacestate>Clear filters</a>
 		</div>
-	</form>
+	</div>
 {/if}
 
 {#if data.view === 'shows' && data.shows.length === 0}
 	<div class="card p-8 text-center">
-		<p class="mb-1 text-3xl" aria-hidden="true"><Icon name="ticket" size={32} class="mx-auto" /></p>
+		<Icon name="ticket" size={32} class="mx-auto mb-2 text-muted" />
 		<p class="mb-4 text-sm text-muted">
-			{activeFilters || f.status || f.q
+			{filtering || f.status
 				? 'No shows match these filters.'
 				: 'No shows yet. Log a concert on an artist and it shows up here.'}
 		</p>
-		<div class="flex flex-wrap justify-center gap-2">
-			{#if activeFilters || f.status}
-				<a
-					class="btn btn-sm"
-					href={withParams({
-						status: null,
-						group: null,
-						tag: null,
-						min: null,
-						fav: null,
-						q: null,
-						field: null,
-						value: null
-					})}>Clear filters</a
-				>
-			{/if}
-		</div>
+		{#if filtering}
+			<a class="btn btn-sm" href={clearFiltersHref}>Clear filters</a>
+		{/if}
 	</div>
 {:else if data.view === 'shows'}
 	<div class="space-y-6">
@@ -453,17 +569,20 @@
 	<div class="card p-8 text-center">
 		<p class="mb-1 text-3xl" aria-hidden="true">{c.icon}</p>
 		<p class="mb-4 text-sm text-muted">
-			{data.total === 0 && !activeFilters && !f.status
-				? `No ${c.name.toLowerCase()} yet.`
+			{data.total === 0 && !filtering && !f.status
+				? 'No items in this list yet.'
 				: 'Nothing matches these filters.'}
 		</p>
 		<div class="flex flex-wrap justify-center gap-2">
 			{#if canAdd}
 				<a class="btn btn-primary" href="/items/new?category={c.slug}"
-					><Icon name="plus" size={18} /> Add one</a
+					><Icon name="plus" size={18} /> Add item</a
 				>
 			{/if}
-			{#if owner && data.total === 0 && !activeFilters && !f.status}
+			{#if filtering}
+				<a class="btn btn-sm" href={clearFiltersHref}>Clear filters</a>
+			{/if}
+			{#if owner && data.total === 0 && !filtering && !f.status}
 				<a class="btn" href="/c/{c.slug}/import"
 					><Icon name="upload" size={16} /> Have a spreadsheet? Import it</a
 				>
@@ -534,7 +653,7 @@
 							{@render target()}
 							<select
 								name="status"
-								class="input min-h-8 w-auto rounded-lg py-0 text-xs"
+								class="input min-h-9 w-auto rounded-lg py-0 text-xs md:min-h-8"
 								aria-label="Set status for the selected items"
 								disabled={busy}
 								onchange={(e) => {
@@ -605,10 +724,10 @@
 					{/if}
 				{/if}
 				{#if message}
-					<p class="px-2 text-sm font-medium text-accent" role="status">{message}</p>
+					<p class="ok-box" role="status">{message}</p>
 				{/if}
 				{#if problem}
-					<p class="px-2 text-sm text-danger" role="alert">{problem}</p>
+					<p class="error-box" role="alert">{problem}</p>
 				{/if}
 			</div>
 		</div>
