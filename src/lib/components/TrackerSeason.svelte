@@ -287,7 +287,7 @@
 						use:enhance={(input) => {
 							if (
 								!confirm(
-									`Unmark the episodes of ${seasonLabel(season)} that were marked without a date? Check-ins with a log and imported dates stay.`
+									`Unmark the episodes of ${seasonLabel(season)} that were marked without a date? Episodes with a log and imported dates stay.`
 								)
 							) {
 								input.cancel();

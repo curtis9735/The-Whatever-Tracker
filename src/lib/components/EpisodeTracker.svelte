@@ -236,7 +236,7 @@
 			<span class="min-w-0 flex-1">
 				{[
 					u.removed.length ? `Unmarked ${episodeCode(u.season, u.episode)}.` : '',
-					u.kept ? 'Check-ins with a log stay: open the episode to remove them.' : ''
+					u.kept ? 'Episodes with a log stay: open the episode to remove them.' : ''
 				].join(' ')}
 			</span>
 			{#if u.removed.length}
@@ -268,9 +268,7 @@
 	{:else if outcome?.unmarked}
 		{@const m = outcome.unmarked}
 		<p>
-			Unmarked {plural(m.removed, 'play')}.{m.kept
-				? ` Kept ${plural(m.kept, 'episode')} with check-ins.`
-				: ''}
+			Unmarked {plural(m.removed, 'play')}.{m.kept ? ` Kept ${plural(m.kept, 'episode')} with a log.` : ''}
 		</p>
 	{:else if outcome?.removedPlay}
 		<p>Removed.</p>

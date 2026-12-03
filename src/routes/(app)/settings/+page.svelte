@@ -374,7 +374,7 @@
 								</button>
 							</div>
 							<p class="mt-1 text-xs text-muted">
-								Anyone with this address can send check-ins to your account, so keep it private.
+								Anyone with this address can send plays to your account, so keep it private.
 							</p>
 						</div>
 						<div class="flex flex-wrap gap-2">

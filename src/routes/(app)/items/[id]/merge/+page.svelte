@@ -18,8 +18,8 @@
 		<h1 class="text-2xl font-semibold tracking-tight">Merge with another item</h1>
 		<p class="mt-1 text-sm text-muted">
 			“{item.title}” stays. Pick the other {cat.icon}
-			{cat.name} item to fold into it: its logs, photos, tags, check-ins and everyone’s ratings move over, blank
-			details get filled in, and then it is deleted.
+			{cat.name} item to fold into it: its logs, photos, tags, watched episodes and everyone’s ratings move over,
+			blank details get filled in, and then it is deleted.
 		</p>
 	</div>
 
