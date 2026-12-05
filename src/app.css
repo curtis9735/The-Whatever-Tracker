@@ -95,7 +95,7 @@ body {
 	/* iOS Safari gives date inputs a built-in minimum width that overflows narrow cards */
 	input.input[type='date'],
 	input.input[type='datetime-local'] {
-		@apply min-w-0 appearance-none text-left;
+		@apply min-w-0 appearance-none py-2.5 text-left md:py-2;
 	}
 	input.input::-webkit-date-and-time-value {
 		text-align: left;
