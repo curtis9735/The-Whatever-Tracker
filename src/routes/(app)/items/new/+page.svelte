@@ -184,7 +184,9 @@
 			<ImagePicker prefix="img_" label="Photos" defaultUrl={data.defaults.image} />
 		</div>
 
-		<div class="sticky bottom-[calc(5rem+var(--watch-bar,0px))] flex gap-3 md:bottom-4">
+		<div
+			class="sticky bottom-[calc(4.5rem+1px+env(safe-area-inset-bottom)+var(--watch-bar,0px))] flex gap-3 md:bottom-4"
+		>
 			<button class="btn btn-primary flex-1 shadow-lg sm:flex-none" disabled={busy}>
 				{busy ? 'Saving…' : 'Save'}
 			</button>

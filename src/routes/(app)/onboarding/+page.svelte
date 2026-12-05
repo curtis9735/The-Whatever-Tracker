@@ -47,7 +47,9 @@
 				</label>
 			{/each}
 		</div>
-		<div class="sticky bottom-[calc(5rem+var(--watch-bar,0px))] mt-6 flex gap-3 md:bottom-4">
+		<div
+			class="sticky bottom-[calc(4.5rem+1px+env(safe-area-inset-bottom)+var(--watch-bar,0px))] mt-6 flex gap-3 md:bottom-4"
+		>
 			<button class="btn btn-primary flex-1 shadow-lg sm:flex-none">Create selected lists</button>
 			<a href="/" class="btn shadow-lg">Skip for now</a>
 		</div>

@@ -92,6 +92,14 @@ body {
 	.input {
 		@apply block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-base text-fg placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none md:text-sm;
 	}
+	/* iOS Safari gives date inputs a built-in minimum width that overflows narrow cards */
+	input.input[type='date'],
+	input.input[type='datetime-local'] {
+		@apply min-w-0 appearance-none text-left;
+	}
+	input.input::-webkit-date-and-time-value {
+		text-align: left;
+	}
 	textarea.input {
 		@apply min-h-24 py-2;
 	}
