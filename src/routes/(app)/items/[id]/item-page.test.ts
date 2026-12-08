@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import {
+	buildEntries,
+	buildHistoryChips,
+	buildPeople,
+	cappedHints,
+	isUrl,
+	personLine,
+	ratingGap,
+	resolveHistoryFilter,
+	type Member
+} from './item-page';
+
+const statuses = [{ key: 'done', label: 'Done' }];
+const member = (userId: number, name: string, logs: { id: number; date: string }[], logCount = logs.length) =>
+	({
+		userId,
+		name,
+		status: null,
+		rating: null,
+		favorite: false,
+		logCount,
+		logs
+	}) as unknown as Member;
+const myLogs = [
+	{ id: 1, date: '2024-01-01' },
+	{ id: 2, date: '2024-03-01' }
+] as never;
+
+describe('item page helpers', () => {
+	it('recognises urls', () => {
+		expect(isUrl('https://a.b')).toBe(true);
+		expect(isUrl('a.b')).toBe(false);
+	});
+
+	it('builds people with the viewer first', () => {
+		const people = buildPeople({ status: 'done', rating: 8, favorite: 1 }, 2, [member(5, 'Dev', [])]);
+		expect(people.map((p) => p.key)).toEqual(['me', '5']);
+		expect(people[0]).toMatchObject({ name: 'You', favorite: true, logCount: 2 });
+	});
+
+	it('describes a person', () => {
+		const p = { key: 'me', userId: null, name: 'You', status: null, rating: null, favorite: false };
+		expect(personLine(statuses, { ...p, logCount: 0 })).toBe('Not tried yet');
+		expect(personLine(statuses, { ...p, status: 'done', logCount: 1 })).toBe('Done · 1 log');
+		expect(personLine(statuses, { ...p, logCount: 3 })).toBe('3 logs');
+	});
+
+	it('only gives a gap for exactly two rated people', () => {
+		const base = { userId: null, name: '', status: null, favorite: false, logCount: 0 };
+		expect(ratingGap([{ ...base, key: 'a', rating: null }])).toBeNull();
+		expect(
+			ratingGap([
+				{ ...base, key: 'a', rating: null },
+				{ ...base, key: 'b', rating: 5 }
+			])
+		).toBeNull();
+		const g = ratingGap([
+			{ ...base, key: 'a', rating: 4 },
+			{ ...base, key: 'b', rating: 8 }
+		]);
+		expect(g).toBeGreaterThan(0);
+	});
+
+	it('builds chips for members with logs and falls back to everyone', () => {
+		const members = [member(5, 'Dev', [{ id: 9, date: '2024-02-01' }]), member(6, 'Nope', [])];
+		const chips = buildHistoryChips(members);
+		expect(chips.map((c) => c.key)).toEqual(['everyone', 'me', '5']);
+		expect(resolveHistoryFilter(chips, '5')).toBe('5');
+		expect(resolveHistoryFilter(chips, '6')).toBe('everyone');
+	});
+
+	it('merges entries newest first and filters by person', () => {
+		const members = [member(5, 'Dev', [{ id: 9, date: '2024-02-01' }])];
+		const keys = (f: string, shared = true) => buildEntries(myLogs, members, shared, f).map((e) => e.key);
+		expect(keys('everyone')).toEqual(['me-2', '5-9', 'me-1']);
+		expect(keys('me')).toEqual(['me-2', 'me-1']);
+		expect(keys('5')).toEqual(['5-9']);
+		expect(keys('everyone', false)).toEqual(['me-2', 'me-1']);
+	});
+
+	it('hints when a member list is capped', () => {
+		const members = [member(5, 'Dev', [{ id: 9, date: 'x' }], 30)];
+		expect(cappedHints(members, 'everyone')).toEqual(['Dev: the latest 1 of 30.']);
+		expect(cappedHints(members, 'me')).toEqual([]);
+	});
+});

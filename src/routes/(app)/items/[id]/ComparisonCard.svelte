@@ -1,0 +1,95 @@
+<script lang="ts">
+	import Icon from '$lib/components/Icon.svelte';
+	import { formatPoints, formatRating } from '$lib/ratings';
+	import { clockNow, keepTicking } from '$lib/watching-ui.svelte';
+	import {
+		personLine,
+		selectExtras,
+		stillWatching,
+		watchedLine,
+		watchingNow,
+		type Member,
+		type Person
+	} from './item-page';
+
+	let {
+		people,
+		gap,
+		statuses,
+		members,
+		tracked,
+		serverNow
+	}: {
+		people: Person[];
+		gap: number | null;
+		statuses: { key: string; label: string }[];
+		members: Member[];
+		tracked: boolean;
+		serverNow: number;
+	} = $props();
+
+	// Someone else's live check-in: their countdown ticks along, until it runs out
+	const now = $derived(clockNow(serverNow));
+	keepTicking(() =>
+		members.some((m) => m.watching && m.watching.pausedAt === null && m.watching.endsAt > now)
+	);
+	const extras = $derived(selectExtras(members, tracked, now));
+</script>
+
+<!-- Everyone on the list side by side: each person's rating is the average of their logs -->
+<section class="card mt-4 p-4" aria-label="Comparison">
+	<div class="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-x-3 gap-y-4">
+		{#each people as p (p.key)}
+			<div class="min-w-0">
+				<p class="flex items-center gap-1 text-xs break-words text-muted">
+					<span class="min-w-0 break-words">{p.name}</span>
+					{#if p.favorite}
+						<span class="shrink-0 text-rose-500" title="Favorite">
+							<Icon name="heart" size={12} filled />
+							<span class="sr-only">Favorite</span>
+						</span>
+					{/if}
+				</p>
+				<p class="text-2xl font-semibold tabular-nums">
+					{#if p.rating !== null}{formatRating(p.rating)}{:else}<span class="text-muted">—</span>{/if}
+				</p>
+				<p class="text-xs break-words text-muted">{personLine(statuses, p)}</p>
+			</div>
+		{/each}
+		{#if gap !== null}
+			<div class="min-w-0">
+				<p class="text-xs text-muted">Gap</p>
+				<p class="text-2xl font-semibold tabular-nums {gap >= 3 ? 'text-warn' : ''}">
+					{formatPoints(gap)}
+				</p>
+				<p class="text-xs text-muted">{gap >= 3 ? 'Far apart' : 'Close'}</p>
+			</div>
+		{/if}
+	</div>
+	{#if extras.length}
+		<ul class="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
+			{#each extras as m (m.userId)}
+				<li class="min-w-0 break-words">
+					<span class="font-medium">{m.name}</span>
+					{#if m.watching && stillWatching(m.watching, now)}
+						<p class="flex items-center gap-1 font-medium text-accent tabular-nums">
+							<Icon name={m.watching.pausedAt === null ? 'play' : 'pause'} size={14} class="shrink-0" />
+							{watchingNow(m.watching, now)}
+						</p>
+					{/if}
+					{#if tracked && m.episodesWatched > 0}
+						<p class="flex items-center gap-1 text-muted">
+							<Icon name="check" size={14} class="shrink-0 text-accent" />
+							{watchedLine(m)}
+						</p>
+					{/if}
+					{#if m.plays}
+						<p class="text-muted">
+							{`🎧 ${m.plays.toLocaleString()} ${m.plays === 1 ? 'play' : 'plays'}`}
+						</p>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
