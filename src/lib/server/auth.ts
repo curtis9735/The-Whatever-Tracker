@@ -123,7 +123,7 @@ export function validateUsername(u: string) {
 	return null;
 }
 
-export const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 12;
 
 /** Passwords of 12+ characters that show up on every leaked-password list. */
 const COMMON_PASSWORDS = new Set([

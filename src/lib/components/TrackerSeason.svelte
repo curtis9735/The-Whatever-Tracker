@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '$lib/dates';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { episodeCode, seasonLabel } from '$lib/episodes';
@@ -70,17 +71,13 @@
 		}
 	}
 
-	function pretty(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
-	}
-
 	/** "Oct 3, 2026 · watched Oct 4, 2026 · 2×" */
 	function episodeMeta(e: Episode) {
 		const parts: string[] = [];
-		if (e.airDate) parts.push(e.aired ? pretty(e.airDate) : `Airs ${pretty(e.airDate)}`);
+		if (e.airDate) parts.push(e.aired ? formatDate(e.airDate) : `Airs ${formatDate(e.airDate)}`);
 		else if (!e.aired) parts.push('Not out yet');
 		if (e.plays.length) {
-			parts.push(e.plays[0].date ? `watched ${pretty(e.plays[0].date)}` : 'watched');
+			parts.push(e.plays[0].date ? `watched ${formatDate(e.plays[0].date)}` : 'watched');
 			if (e.plays.length > 1) parts.push(`${e.plays.length}×`);
 		}
 		return parts.join(' · ');
@@ -104,7 +101,7 @@
 				p.logId &&
 				!p.shared &&
 				!confirm(
-					`This also deletes the log${p.date ? ` from ${pretty(p.date)}` : ''}, with its rating, notes and photos.`
+					`This also deletes the log${p.date ? ` from ${formatDate(p.date)}` : ''}, with its rating, notes and photos.`
 				)
 			) {
 				input.cancel();
@@ -120,7 +117,7 @@
 		{#each plays as p (p.id)}
 			<li class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<span class="min-w-0 flex-1">
-					{p.date ? pretty(p.date) : 'Date not known'}{#if p.shared}<span class="text-muted"
+					{p.date ? formatDate(p.date) : 'Date not known'}{#if p.shared}<span class="text-muted"
 							>{` · with ${p.shared} other episode${p.shared === 1 ? '' : 's'}`}</span
 						>{/if}
 				</span>
@@ -241,7 +238,7 @@
 						<div class="mt-2 mb-1 space-y-3 rounded-xl bg-surface-2 p-3 text-sm sm:ml-14">
 							{#if open.mode === 'when'}
 								{#if !e.aired}<p class="text-muted">
-										This one isn't out yet{e.airDate ? `: it airs ${pretty(e.airDate)}` : ''}.
+										This one isn't out yet{e.airDate ? `: it airs ${formatDate(e.airDate)}` : ''}.
 									</p>{/if}
 								<p class="font-medium">When did you watch {episodeCode(season, e.number)}?</p>
 								{@render whenChoices(e.number, e.airDate)}

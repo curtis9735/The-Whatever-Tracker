@@ -37,7 +37,7 @@ export interface TmdbSeason {
  */
 export const PROGRESS_KEYS = ['current_season', 'current_episode'];
 
-export const MAX_EPISODE_NUMBER = 9999;
+const MAX_EPISODE_NUMBER = 9999;
 
 /** Season 0 is Specials; episodes are numbered from 1 */
 export function validEpisode(season: number, episode: number) {
@@ -72,10 +72,10 @@ export function ownersProgressFields(
 
 export const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
-export const isEnded = (status: string | null | undefined) => /ended|canceled/i.test(status ?? '');
+const isEnded = (status: string | null | undefined) => /ended|canceled/i.test(status ?? '');
 
 /** Whether an episode is out by `today`. Undated episodes count only once the show has ended. */
-export function hasAired(airDate: string | null | undefined, today: string, ended: boolean) {
+function hasAired(airDate: string | null | undefined, today: string, ended: boolean) {
 	return isDate(airDate) ? airDate <= today : ended;
 }
 
@@ -87,7 +87,7 @@ export function seasonLabel(season: number) {
 	return season === 0 ? 'Specials' : `Season ${season}`;
 }
 
-export interface GuideSeason {
+interface GuideSeason {
 	number: number;
 	/** Episodes TMDB lists, aired or not */
 	episodeCount: number;

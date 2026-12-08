@@ -1,6 +1,6 @@
 <script lang="ts">
+	import BackLink from './BackLink.svelte';
 	import type { Snippet } from 'svelte';
-	import Icon from './Icon.svelte';
 
 	let {
 		title,
@@ -17,10 +17,7 @@
 
 <header>
 	{#if back}
-		<a href={back.href} class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-			<Icon name="chevron-left" size={16} />
-			{back.label}
-		</a>
+		<BackLink href={back.href}>{back.label}</BackLink>
 	{/if}
 	<div class="flex flex-wrap items-center justify-between gap-3 {back ? 'mt-1' : ''}">
 		<h1 class="min-w-0 text-2xl font-semibold tracking-tight">{title}</h1>

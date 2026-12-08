@@ -17,10 +17,6 @@ export const CREDENTIALS = {
 export type CredentialKey = keyof typeof CREDENTIALS;
 export type CredentialSource = 'app' | 'stack' | null;
 
-export function isCredentialKey(k: string): k is CredentialKey {
-	return k in CREDENTIALS;
-}
-
 export function credentialKeysFor(provider: string): CredentialKey[] {
 	return (Object.keys(CREDENTIALS) as CredentialKey[]).filter((k) => CREDENTIALS[k].provider === provider);
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { enhance } from '$app/forms';
 	import { imageSrc } from '$lib/images';
 	import type { SetlistEvent } from '$lib/types';
@@ -52,13 +53,7 @@
 <svelte:head><title>Edit log · {data.item.title} · The Whatever Tracker</title></svelte:head>
 
 <div class="mx-auto max-w-2xl">
-	<a
-		href="/items/{data.item.id}"
-		class="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
-	>
-		<Icon name="chevron-left" size={16} />
-		{data.item.title}
-	</a>
+	<BackLink href="/items/{data.item.id}" class="mb-4">{data.item.title}</BackLink>
 	<h1 class="mb-5 text-2xl font-semibold tracking-tight">Edit log</h1>
 
 	<form

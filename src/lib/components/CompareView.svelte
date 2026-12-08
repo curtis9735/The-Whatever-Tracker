@@ -74,7 +74,7 @@
 			: `${nameOf(pr.a)} and ${nameOf(pr.b)} agree within 1 point on ${pr.percent}% of shared ratings.`;
 </script>
 
-<div class="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+<div class="scroll-strip mb-3 flex gap-2 md:flex-wrap">
 	{#each chips as c (c.value)}
 		<a
 			href={hrefFor({ show: c.value === 'all' ? null : c.value })}

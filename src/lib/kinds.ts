@@ -1,6 +1,6 @@
 // Provider kinds: what each metadata source can find. Client-safe (no secrets).
 
-export interface KindInfo {
+interface KindInfo {
 	key: string;
 	provider: string;
 	/** What a list holding these is about, as shown in List settings */
@@ -162,4 +162,9 @@ export const CATEGORY_COLORS: Record<string, string> = {
 
 export function categoryColor(name: string) {
 	return CATEGORY_COLORS[name] ?? CATEGORY_COLORS.slate;
+}
+
+/** A see-through wash of a category colour, for badge and header backgrounds */
+export function categoryTint(name: string, percent = 16) {
+	return `color-mix(in srgb, ${categoryColor(name)} ${percent}%, transparent)`;
 }

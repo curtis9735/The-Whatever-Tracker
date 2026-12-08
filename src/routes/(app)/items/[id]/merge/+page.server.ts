@@ -1,14 +1,11 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
+import { idOrNull, parseId } from '$lib/server/forms';
 import { getItem } from '$lib/server/services/items';
 import { getCategoryById } from '$lib/server/services/categories';
 import { describeMerge, mergeCandidates, mergeItems } from '$lib/server/services/merge';
 import type { Actions, PageServerLoad } from './$types';
 
-function itemId(params: { id: string }) {
-	const id = Number(params.id);
-	if (!Number.isInteger(id) || id <= 0) error(404, 'Item not found');
-	return id;
-}
+const itemId = (params: { id: string }) => parseId(params.id);
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const userId = locals.user!.id;
@@ -29,8 +26,8 @@ export const actions: Actions = {
 	merge: async ({ request, locals, params }) => {
 		const userId = locals.user!.id;
 		const keep = itemId(params);
-		const drop = Number((await request.formData()).get('drop'));
-		if (!Number.isInteger(drop) || drop <= 0) return fail(400, { message: 'Pick an item to merge.' });
+		const drop = idOrNull((await request.formData()).get('drop'));
+		if (drop === null) return fail(400, { message: 'Pick an item to merge.' });
 		const s = mergeItems(userId, keep, drop);
 		redirect(303, `/items/${keep}?merged=${encodeURIComponent(`Merged: ${describeMerge(s)}.`)}`);
 	}

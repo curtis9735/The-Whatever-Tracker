@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatShortDate } from '$lib/dates';
 	// The viewer's own plays of an album, track by track: the tracklist in order (unplayed ones muted),
 	// then what else they played. Lists longer than COLLAPSED are folded behind "Show all".
 	type Row = { name: string; plays: number; last: string | null };
@@ -20,16 +21,6 @@
 	let all = $state(false);
 	const long = $derived(lines.length > COLLAPSED);
 	const shown = $derived(long && !all ? lines.slice(0, COLLAPSED) : lines);
-
-	/** "Oct 20", with the year when it isn't this one */
-	function short(d: string) {
-		const date = new Date(`${d}T00:00:00`);
-		return date.toLocaleDateString(undefined, {
-			month: 'short',
-			day: 'numeric',
-			...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' })
-		});
-	}
 </script>
 
 <section class="card mt-5 p-4" aria-labelledby="album-tracks">
@@ -49,7 +40,9 @@
 				<span class="shrink-0 text-right text-xs {t.plays ? '' : 'italic'}">
 					{#if t.plays}
 						<span class="font-medium">{t.plays + (t.plays === 1 ? ' play' : ' plays')}</span>
-						{#if t.last}<span class="block text-muted">{'last played ' + short(t.last)}</span>{/if}
+						{#if t.last}<span class="block text-muted"
+								>{'last played ' + formatShortDate(t.last, { year: 'auto' })}</span
+							>{/if}
 					{:else}
 						{'not played'}
 					{/if}

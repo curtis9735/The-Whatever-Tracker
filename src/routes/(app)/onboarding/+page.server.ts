@@ -1,7 +1,6 @@
 import { redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
 import { createCategoryFromTemplate, listCategories } from '$lib/server/services/categories';
+import { markOnboarded } from '$lib/server/services/users';
 import { enabledKinds } from '$lib/server/providers/registry';
 import { TEMPLATES, TEMPLATE_BY_KEY } from '$lib/server/templates';
 import { KIND_BY_KEY } from '$lib/kinds';
@@ -38,7 +37,7 @@ export const actions: Actions = {
 		for (const key of form.getAll('templates').map(String)) {
 			if (TEMPLATE_BY_KEY.has(key)) createCategoryFromTemplate(userId, key);
 		}
-		db().update(schema.users).set({ onboarded: true }).where(eq(schema.users.id, userId)).run();
+		markOnboarded(userId);
 		redirect(303, '/');
 	}
 };

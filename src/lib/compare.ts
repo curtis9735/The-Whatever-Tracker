@@ -29,11 +29,11 @@ export interface CompareItem {
 }
 
 /** A gap this big (in points out of 10) counts as a disagreement */
-export const DISAGREE_AT = 3;
+const DISAGREE_AT = 3;
 /** "Agree" means within this many points */
-export const AGREE_WITHIN = 1;
+const AGREE_WITHIN = 1;
 
-export const COMPARE_FILTERS = ['all', 'want', 'mine', 'theirs', 'disagree'] as const;
+const COMPARE_FILTERS = ['all', 'want', 'mine', 'theirs', 'disagree'] as const;
 export type CompareFilter = (typeof COMPARE_FILTERS)[number];
 
 export function parseCompareFilter(raw: unknown): CompareFilter {
@@ -41,7 +41,7 @@ export function parseCompareFilter(raw: unknown): CompareFilter {
 }
 
 /** 'title', 'gap', or 'person:<id>' (that person's rating, highest first) */
-export type CompareSort = string;
+type CompareSort = string;
 
 export function parseCompareSort(raw: unknown, people: ComparePerson[]): CompareSort {
 	if (raw === 'gap' || raw === 'title') return raw;

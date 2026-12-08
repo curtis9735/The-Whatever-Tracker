@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
@@ -229,11 +230,10 @@
 
 <div class="mx-auto max-w-5xl space-y-6">
 	<div>
-		<a href="/c/{cat.slug}" class="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-			<Icon name="chevron-left" size={16} />
-			{cat.icon}
-			{cat.name}
-		</a>
+		<BackLink href="/c/{cat.slug}" class="mb-3"
+			>{cat.icon}
+			{cat.name}</BackLink
+		>
 		<h1 class="text-2xl font-semibold tracking-tight">Import a spreadsheet into {cat.icon} {cat.name}</h1>
 	</div>
 

@@ -1,5 +1,5 @@
-import { error, fail } from '@sveltejs/kit';
-import { parseEpisodePick } from '$lib/server/forms';
+import { fail } from '@sveltejs/kit';
+import { parseEpisodePick, parseId } from '$lib/server/forms';
 import { ProviderError } from '$lib/server/providers/util';
 import { tmdbProblem } from '$lib/server/services/episodes';
 import {
@@ -19,9 +19,7 @@ import type { Actions } from './$types';
 // item page's and the now-watching bar's, which post here)
 
 function positiveId(form: FormData, name: string, what: string) {
-	const id = Number(form.get(name));
-	if (!Number.isInteger(id) || id <= 0) error(404, `${what} not found`);
-	return id;
+	return parseId(form.get(name), what);
 }
 
 const checkinId = (form: FormData) => positiveId(form, 'id', 'Check-in');

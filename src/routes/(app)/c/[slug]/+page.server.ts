@@ -1,6 +1,6 @@
 import { isConcertList, listShows } from '$lib/server/services/concerts';
 import { getCategoryBySlug } from '$lib/server/services/categories';
-import { listItems, statusCounts } from '$lib/server/services/items';
+import { listCategoryTags, listItems, statusCounts } from '$lib/server/services/items';
 import {
 	bulkDelete,
 	bulkStatus,
@@ -9,7 +9,7 @@ import {
 	filtersFromParams,
 	type BulkTarget
 } from '$lib/server/services/bulk';
-import { rawDb } from '$lib/server/db';
+import { hasPlaysInCategory } from '$lib/server/services/lastfm-sync';
 import { ALBUM_KINDS } from '$lib/kinds';
 import { resolveListView } from '$lib/list-view';
 import { compareView } from '$lib/server/services/compare';
@@ -63,24 +63,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			: listItems(userId, category.id, category.statuses, filters);
 
 	// Tags on the list's items (for a shared list, the ones its owner and editors gave them)
-	const categoryTags = (
-		rawDb()
-			.prepare(
-				`SELECT DISTINCT t.name FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
-				 WHERE i.category_id = ? ORDER BY t.name`
-			)
-			.all(category.id) as { name: string }[]
-	).map((t) => t.name);
+	const categoryTags = listCategoryTags(category.id);
 
 	// "Most played" is for lists of albums, and for any list the viewer has plays in
 	const hasPlays =
 		category.providerKinds.some((k) => (ALBUM_KINDS as readonly string[]).includes(k)) ||
-		!!rawDb()
-			.prepare(
-				`SELECT 1 FROM lastfm_albums a JOIN items i ON i.id = a.item_id
-				 WHERE a.user_id = ? AND i.category_id = ? AND a.plays > 0 LIMIT 1`
-			)
-			.get(userId, category.id);
+		hasPlaysInCategory(userId, category.id);
 
 	return {
 		category,

@@ -29,7 +29,7 @@ const slashes = (name: string) => name.replace(/\\/g, '/');
 export const baseName = (name: string) => slashes(name).split('/').pop() ?? name;
 
 /** Whether the bytes start like a ZIP file ("PK") */
-export const looksZipped = (bytes: Uint8Array) => bytes.length > 3 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+const looksZipped = (bytes: Uint8Array) => bytes.length > 3 && bytes[0] === 0x50 && bytes[1] === 0x4b;
 
 /**
  * The CSV and JSON files inside a ZIP. Everything else is skipped without being unpacked. The sizes

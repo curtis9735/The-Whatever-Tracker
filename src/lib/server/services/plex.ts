@@ -484,8 +484,10 @@ async function episodeOnDate(
 			})
 			.slice(0, MAX_DATE_SEASONS);
 		const found: { season: number; episode: number }[] = [];
-		for (const s of seasons) {
-			for (const e of (await tmdbSeason(tmdbId, s.season_number)).episodes ?? []) {
+		// Every candidate season is needed (a date must match exactly one episode), so fetch them together
+		const fetched = await Promise.all(seasons.map((s) => tmdbSeason(tmdbId, s.season_number)));
+		for (const [i, s] of seasons.entries()) {
+			for (const e of fetched[i].episodes ?? []) {
 				const season = e.season_number ?? s.season_number;
 				if (
 					e.air_date === date &&

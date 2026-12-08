@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '$lib/dates';
 	import { onMount } from 'svelte';
 	import type { SetlistEvent } from '$lib/types';
 
@@ -66,10 +67,6 @@
 			search();
 		}
 	}
-
-	function pretty(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
-	}
 </script>
 
 <div class="rounded-xl border border-border bg-surface-2/50 p-3">
@@ -79,7 +76,7 @@
 			<div class="text-sm">
 				<p class="font-medium">{selected.venue}</p>
 				<p class="text-muted">
-					{selected.city}{selected.country ? `, ${selected.country}` : ''} · {pretty(selected.date)}
+					{selected.city}{selected.country ? `, ${selected.country}` : ''} · {formatDate(selected.date)}
 				</p>
 				<p class="text-xs text-muted">
 					{selected.songs.length} songs{selected.tour ? ` · ${selected.tour}` : ''}
@@ -142,7 +139,7 @@
 							class="w-full p-3 text-left text-sm hover:bg-surface-2"
 							onclick={() => pick(e)}
 						>
-							<span class="font-medium">{pretty(e.date)}</span> · {e.venue}
+							<span class="font-medium">{formatDate(e.date)}</span> · {e.venue}
 							<span class="block text-xs text-muted">
 								{e.city}{e.country ? `, ${e.country}` : ''} · {e.songs.length} songs{e.tour
 									? ` · ${e.tour}`

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -324,11 +325,10 @@
 <svelte:head><title>{item.title} · The Whatever Tracker</title></svelte:head>
 
 <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-	<a href="/c/{cat.slug}" class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-		<Icon name="chevron-left" size={16} />
-		{cat.icon}
-		{cat.name}
-	</a>
+	<BackLink href="/c/{cat.slug}"
+		>{cat.icon}
+		{cat.name}</BackLink
+	>
 	{#if shareHint}
 		<span class="inline-flex items-center gap-1 text-xs text-muted">
 			<Icon name="user" size={12} />

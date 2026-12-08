@@ -1,6 +1,4 @@
 import { error, fail } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
 import {
 	createSession,
 	generateSessionToken,
@@ -28,7 +26,8 @@ import {
 	setPlexUsername,
 	setPlexVia
 } from '$lib/server/services/plex';
-import { todayIso } from '$lib/server/forms';
+import { formInt, formString, formText, todayIso } from '$lib/server/forms';
+import { getUserById, setDisplayName, setPasswordHash } from '$lib/server/services/users';
 import { listBackups } from '$lib/server/backup';
 import { APP_VERSION, cfg } from '$lib/server/config';
 import type { Actions, PageServerLoad } from './$types';
@@ -85,29 +84,6 @@ export const actions: Actions = {
 		return { plexSettingsSaved: 'Plex settings saved.' };
 	},
 
-	plexUsername: async ({ request, locals }) => {
-		const name = String((await request.formData()).get('plexUsername') ?? '');
-		try {
-			setPlexUsername(locals.user!.id, name);
-		} catch (e) {
-			if (e instanceof PlexUserError) return fail(400, { plexError: e.message });
-			throw e;
-		}
-		return { plexSaved: name.trim() ? 'Saved.' : 'Plex username removed.' };
-	},
-
-	plexVia: async ({ request, locals }) => {
-		const raw = String((await request.formData()).get('via') ?? '');
-		const via = /^\d+$/.test(raw) ? Number(raw) : null;
-		try {
-			setPlexVia(locals.user!.id, via);
-		} catch (e) {
-			if (e instanceof PlexUserError) return fail(400, { plexError: e.message });
-			throw e;
-		}
-		return { plexSaved: via === null ? 'Your plays come in through your own webhook.' : 'Saved.' };
-	},
-
 	plexOn: async ({ locals }) => {
 		enablePlex(locals.user!.id);
 		return { plexSaved: 'Webhook on. Paste the address into Plex.' };
@@ -124,19 +100,17 @@ export const actions: Actions = {
 	},
 
 	profile: async ({ request, locals }) => {
-		const displayName = String((await request.formData()).get('displayName') ?? '')
-			.trim()
-			.slice(0, 60);
+		const displayName = formText(await request.formData(), 'displayName', 60);
 		if (!displayName) return fail(400, { profileMessage: 'Display name cannot be empty.' });
-		db().update(schema.users).set({ displayName }).where(eq(schema.users.id, locals.user!.id)).run();
+		setDisplayName(locals.user!.id, displayName);
 		return { profileSaved: true };
 	},
 
 	password: async ({ request, locals, cookies, url }) => {
 		const form = await request.formData();
-		const current = String(form.get('current') ?? '');
-		const next = String(form.get('next') ?? '');
-		const user = db().select().from(schema.users).where(eq(schema.users.id, locals.user!.id)).get()!;
+		const current = formString(form, 'current');
+		const next = formString(form, 'next');
+		const user = getUserById(locals.user!.id)!;
 		// Limited, so someone holding a stolen session can't guess the password to take the account over
 		const key = String(user.id);
 		if (!passwordCheckFailures.allowed(key)) {
@@ -149,11 +123,7 @@ export const actions: Actions = {
 		passwordCheckFailures.clear(key);
 		const err = validatePassword(next);
 		if (err) return fail(400, { passwordMessage: err });
-		db()
-			.update(schema.users)
-			.set({ passwordHash: await hashPassword(next) })
-			.where(eq(schema.users.id, user.id))
-			.run();
+		setPasswordHash(user.id, await hashPassword(next));
 		// Sign out everywhere else, keep this device signed in
 		invalidateUserSessions(user.id);
 		const token = generateSessionToken();
@@ -165,12 +135,12 @@ export const actions: Actions = {
 	/** Saves the fields that were filled in, then tests them; a key the source rejects is rolled back. */
 	saveIntegration: async ({ request, locals }) => {
 		const form = await request.formData();
-		const id = String(form.get('integration') ?? '');
+		const id = formString(form, 'integration');
 		const { integration, keys } = adminIntegration(locals, id);
 
 		const changes: Partial<Record<CredentialKey, string>> = {};
 		for (const key of keys) {
-			const value = String(form.get(key) ?? '').trim();
+			const value = formText(form, key);
 			if (!value) continue; // blank = keep the current value
 			if (value.length > 500 || /\s/.test(value)) {
 				return fail(400, {
@@ -214,7 +184,7 @@ export const actions: Actions = {
 	},
 
 	testIntegration: async ({ request, locals }) => {
-		const id = String((await request.formData()).get('integration') ?? '');
+		const id = formString(await request.formData(), 'integration');
 		adminIntegration(locals, id);
 		const result = await runIntegrationTest(id);
 		return result.ok
@@ -224,7 +194,7 @@ export const actions: Actions = {
 
 	/** Forgets the values saved in the app; the stack's environment variables apply again. */
 	clearIntegration: async ({ request, locals }) => {
-		const id = String((await request.formData()).get('integration') ?? '');
+		const id = formString(await request.formData(), 'integration');
 		const { integration, keys } = adminIntegration(locals, id);
 		saveCredentials(Object.fromEntries(keys.map((k) => [k, null])), locals.user!.id);
 		const fallback = keys.some((k) => credentialSource(k) === 'stack');

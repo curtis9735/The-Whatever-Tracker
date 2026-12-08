@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { idOrNull } from '$lib/server/forms';
 import { getCategoryBySlug } from '$lib/server/services/categories';
 import {
 	describeMerge,
@@ -26,8 +27,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 const ids = (form: FormData, name: string) =>
 	form
 		.getAll(name)
-		.map(Number)
-		.filter((n) => Number.isInteger(n) && n > 0);
+		.map(idOrNull)
+		.filter((n): n is number => n !== null);
 
 export const actions: Actions = {
 	/** Keeps one item of a group and folds the others into it */

@@ -1,3 +1,5 @@
+import { formatTimestamp } from './dates';
+
 /** "just now", "12 min ago", "3 h ago", "2 d ago" */
 export function ago(ms: number, now = Date.now()): string {
 	const min = Math.max(0, Math.round((now - ms) / 60_000));
@@ -9,7 +11,5 @@ export function ago(ms: number, now = Date.now()): string {
 
 /** "5 min ago", or the date once it is more than two days old */
 export function eventTime(ms: number, now = Date.now()): string {
-	return now - ms < 2 * 86_400_000
-		? ago(ms, now)
-		: new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' });
+	return now - ms < 2 * 86_400_000 ? ago(ms, now) : formatTimestamp(ms);
 }

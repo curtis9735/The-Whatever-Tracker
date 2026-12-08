@@ -1,4 +1,5 @@
 import { rawDb } from '../db';
+import { parseStatuses, safeJson } from '../json';
 import { ME, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN } from '../services/access';
 import type { LocalSearchHit } from '$lib/types';
 import { imageSrc, type ImageRef } from '$lib/images';
@@ -52,20 +53,18 @@ export function reindexItem(itemId: number) {
 		.all(itemId) as { notes: string | null; location: string | null; custom: string }[];
 
 	let genres = '';
-	try {
-		const meta = item.metadata ? JSON.parse(item.metadata) : null;
-		if (meta && Array.isArray(meta.genres)) genres = meta.genres.join(' ');
-	} catch {
-		/* ignore malformed metadata */
-	}
+	const meta = safeJson<{ genres?: unknown } | null>(item.metadata, null);
+	if (meta && Array.isArray(meta.genres)) genres = meta.genres.join(' ');
 
 	const body = [
 		item.description,
 		item.barcode,
 		genres,
 		tagNames.join(' '),
-		valuesToText(safeJson(item.custom)),
-		...logs.map((l) => [l.notes, l.location, valuesToText(safeJson(l.custom))].filter(Boolean).join(' '))
+		valuesToText(safeJson(item.custom, null)),
+		...logs.map((l) =>
+			[l.notes, l.location, valuesToText(safeJson(l.custom, null))].filter(Boolean).join(' ')
+		)
 	]
 		.filter(Boolean)
 		.join('\n');
@@ -73,15 +72,6 @@ export function reindexItem(itemId: number) {
 	sqlite
 		.prepare('INSERT INTO items_fts (rowid, title, subtitle, body) VALUES (?, ?, ?, ?)')
 		.run(itemId, item.title, item.subtitle ?? '', body);
-}
-
-function safeJson(s: string | null) {
-	if (!s) return null;
-	try {
-		return JSON.parse(s);
-	} catch {
-		return null;
-	}
 }
 
 interface HitRow {
@@ -123,13 +113,7 @@ const VISIBLE_ITEMS = `${ME} CROSS JOIN categories c ${SHARE_JOIN} CROSS JOIN it
 const VISIBLE = `${SEES_LIST} AND i.user_id = c.user_id`;
 
 function toHit(r: HitRow): LocalSearchHit {
-	let statusLabel = r.status;
-	try {
-		const statuses = JSON.parse(r.statuses) as { key: string; label: string }[];
-		statusLabel = statuses.find((s) => s.key === r.status)?.label ?? r.status;
-	} catch {
-		/* keep raw key */
-	}
+	const statusLabel = parseStatuses(r.statuses).find((s) => s.key === r.status)?.label ?? r.status;
 	return {
 		id: r.id,
 		title: r.title,

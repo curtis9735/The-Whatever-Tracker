@@ -51,13 +51,13 @@ const YAMTRACK_STATUSES: StatusDef[] = [
 	{ key: 'dropped', label: 'Dropped', group: 'dropped' }
 ];
 
-export interface PlannedLog {
+interface PlannedLog {
 	date: string;
 	rating: number | null;
 	notes: string | null;
 }
 
-export interface PlannedItem {
+interface PlannedItem {
 	key: string;
 	mediaType: MainType;
 	title: string;
@@ -75,7 +75,7 @@ export interface PlannedItem {
 	episodes: { season: number; episode: number; date: string | null }[];
 }
 
-export interface ImportPlan {
+interface ImportPlan {
 	items: PlannedItem[];
 	counts: Record<string, { items: number; logs: number; episodes: number }>;
 	skipped: number;

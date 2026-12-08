@@ -83,7 +83,7 @@ export function parseTable(text: string, headerRow = true): Table {
 // --- A table sent back by the browser (possibly edited) ----------------------------------
 
 export const MAX_COLS = 200;
-export const MAX_CELL = 20_000;
+const MAX_CELL = 20_000;
 const MAX_HEADER = 500;
 
 /** Checks a table the browser sent (shape and size), so the server never trusts it blindly. */

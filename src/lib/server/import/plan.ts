@@ -19,7 +19,7 @@ import type { ImportResult, KindLists, KindTotals, PlanPreview } from '$lib/impo
 export type { ImportResult, KindLists, KindTotals, PlanPreview };
 
 /** What a list is called and found by for each kind of thing an import brings in */
-export interface KindTarget {
+interface KindTarget {
 	label: string;
 	/** The template a missing list is created from */
 	template: string;
@@ -33,14 +33,14 @@ export const KIND_TARGETS: Record<string, KindTarget> = {
 	book: { label: 'Books', template: 'books', kindKey: 'openlibrary:book' }
 };
 
-export interface ProviderRefInput {
+interface ProviderRefInput {
 	provider: string;
 	/** movie, tv, ... (the item's provider_kind column) */
 	providerKind: string;
 	providerId: string;
 }
 
-export interface PlanLog {
+interface PlanLog {
 	/** YYYY-MM-DD */
 	date: string;
 	/** Stored rating (0-100) */
@@ -94,7 +94,7 @@ export interface Plan {
 	warnings: string[];
 }
 
-export interface ImportOptions {
+interface ImportOptions {
 	/** The list each kind goes into: one of the person's list ids, or 'new' to create it from the template */
 	lists: Record<string, number | 'new'>;
 	/** Also add titles that weren't found, as plain items without details */
@@ -106,7 +106,7 @@ export interface ImportOptions {
 /** An import only ever uses and changes the importer's own lists and items */
 const ownLists = (userId: number) => listCategories(userId).filter((c) => c.access === 'owner');
 
-export function listChoices(userId: number, kinds: string[]): KindLists[] {
+function listChoices(userId: number, kinds: string[]): KindLists[] {
 	const lists = ownLists(userId);
 	return kinds.map((kind) => {
 		const t = KIND_TARGETS[kind];
@@ -202,7 +202,7 @@ function manualIndex(categoryId: number) {
 }
 
 /** A log to write: the plan's own, or one made from the item's rating and notes */
-export interface WantedLog extends PlanLog {
+interface WantedLog extends PlanLog {
 	/** Made up from an item-level rating or note the source gave no date for: dated today, written once */
 	undated?: boolean;
 }
@@ -534,7 +534,7 @@ export function previewPlan(userId: number, plan: Plan): PlanPreview {
 	};
 }
 
-export interface ApplyHooks {
+interface ApplyHooks {
 	onProgress?: (done: number, total: number) => void;
 }
 

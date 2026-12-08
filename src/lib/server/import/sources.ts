@@ -10,7 +10,7 @@ import type { Progress } from './matching';
 import type { Plan } from './plan';
 import type { InputFile } from './zip';
 
-export interface ImportSource<P = unknown> {
+interface ImportSource<P = unknown> {
 	id: string;
 	label: string;
 	/** One line for the page: how to get the export file */

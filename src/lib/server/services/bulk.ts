@@ -1,10 +1,11 @@
 import { rawDb } from '../db';
 import { parseRatingInput } from '$lib/ratings';
 import type { FieldDef } from '$lib/types';
+import { deleteStoredFiles } from '../images/store';
 import { listAccess, requireAccess } from './access';
 import { getCategoryById } from './categories';
 import {
-	deleteItem,
+	deleteItemRows,
 	getItem,
 	getItemTags,
 	listItems,
@@ -119,14 +120,21 @@ export function bulkTags(
 export async function bulkDelete(userId: number, categoryId: number, ids: number[]) {
 	requireAccess(listAccess(userId, categoryId), 'edit', 'Category not found');
 	let count = 0;
-	for (const id of ids) {
-		try {
-			await deleteItem(userId, id);
-			count++;
-		} catch (e) {
-			if (typeof (e as { status?: number }).status === 'number') continue; // not allowed or already gone
-			throw e;
+	// All the rows go in one transaction, so a failure part-way deletes nothing; image files are
+	// removed after it commits (a leftover file is harmless, a missing one is not)
+	const imgs = rawDb().transaction(() => {
+		const all: ReturnType<typeof deleteItemRows> = [];
+		for (const id of ids) {
+			try {
+				all.push(...deleteItemRows(userId, id));
+				count++;
+			} catch (e) {
+				if (typeof (e as { status?: number }).status === 'number') continue; // not allowed or already gone
+				throw e;
+			}
 		}
-	}
+		return all;
+	})();
+	for (const img of imgs) await deleteStoredFiles(img);
 	return { count, skipped: ids.length - count };
 }

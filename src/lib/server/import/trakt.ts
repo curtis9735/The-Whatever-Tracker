@@ -6,7 +6,7 @@
 //   watchlist  { listed_at, type, movie | show }   (told apart from custom lists by the file name)
 //   comments   { comment: { comment, ... }, type, movie | show }
 
-import { localDay } from '../services/items';
+import { localDay } from '../day';
 import { getProvider } from '../providers/registry';
 import { tmdbFind } from '../providers/tmdb';
 import { normTitle } from '$lib/import/sheet';
@@ -18,7 +18,7 @@ import { mergeSameRef } from './letterboxd';
 import type { Plan, PlanItem } from './plan';
 import { ImportError } from './yamtrack';
 
-export interface TraktIds {
+interface TraktIds {
 	tmdb?: number;
 	imdb?: string;
 	tvdb?: number;
@@ -26,7 +26,7 @@ export interface TraktIds {
 	slug?: string;
 }
 
-export interface TraktTitle {
+interface TraktTitle {
 	kind: 'movie' | 'tv';
 	title: string;
 	year: number | null;
@@ -43,7 +43,7 @@ export interface TraktTitle {
 	comments: string[];
 }
 
-export interface TraktParsed {
+interface TraktParsed {
 	titles: TraktTitle[];
 	/** JSON files that had entries this importer reads / entries recognised, for the preview note */
 	files: number;

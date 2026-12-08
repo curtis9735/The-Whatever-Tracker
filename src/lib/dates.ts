@@ -7,6 +7,22 @@ export function formatDate(iso: string) {
 	return parse(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** "Oct 20, 2025" from a timestamp in milliseconds */
+export function formatTimestamp(ms: number) {
+	return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** "Oct 20"; with `year: 'auto'` the year is added when it isn't this one */
+export function formatShortDate(iso: string, opts: { year?: 'auto' } = {}) {
+	const d = parse(iso);
+	const withYear = opts.year === 'auto' && d.getFullYear() !== new Date().getFullYear();
+	return d.toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		...(withYear ? { year: 'numeric' } : {})
+	});
+}
+
 /** "Mon, Oct 20"; with 'auto' the year is added when it isn't this year, 'always' always adds it */
 export function formatWeekdayDate(iso: string, opts: { year?: 'auto' | 'always' } = {}) {
 	const d = parse(iso);

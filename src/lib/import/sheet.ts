@@ -16,7 +16,7 @@ import type { Table } from './table';
 // `description` is the item's shared text. `notes` and `rating` are written on a log: the one the Date
 // column dates, or (with no Date column, or a blank date) one made on the day of the import.
 
-export const BASIC_TARGETS = [
+const BASIC_TARGETS = [
 	'name',
 	'subtitle',
 	'description',
@@ -27,7 +27,7 @@ export const BASIC_TARGETS = [
 	'tags',
 	'image'
 ] as const;
-export const LOG_TARGETS = ['date', 'where'] as const;
+const LOG_TARGETS = ['date', 'where'] as const;
 export const NEW_FIELD_TYPES: FieldType[] = ['text', 'longtext', 'number', 'date', 'boolean', 'url'];
 
 export interface ImportMapping {
@@ -50,7 +50,7 @@ export interface ListContext {
 	existing: Record<string, number>;
 }
 
-export function parseTarget(t: string): { kind: string; arg: string } {
+function parseTarget(t: string): { kind: string; arg: string } {
 	const i = t.indexOf(':');
 	return i === -1 ? { kind: t, arg: '' } : { kind: t.slice(0, i), arg: t.slice(i + 1) };
 }
@@ -75,7 +75,7 @@ const hasWord = (set: Set<string>, list: string[]) => list.some((w) => set.has(w
 const num = (s: string) => Number(s.replace(',', '.'));
 const tidy = (s: string) => s.replace(/^[\s\-–—:;,.|)\]]+/, '').trim();
 
-export interface RatingCell {
+interface RatingCell {
 	value: number;
 	/** The scale the cell states ("/5", "out of 10", "%", stars), if it does */
 	max: number | null;
@@ -121,7 +121,7 @@ export function parseNumberCell(raw: string): number | null {
 
 const TRUE_WORDS = new Set(['✓', '✔', '✔️', '☑', '☑️', '✅', 'x', 'yes', 'y', 'true', '1', 'checked']);
 const FALSE_WORDS = new Set(['no', 'n', 'false', '0', '✗', '✘', '❌']);
-export const isTruthyCell = (s: string) => TRUE_WORDS.has(s.trim().toLowerCase());
+const isTruthyCell = (s: string) => TRUE_WORDS.has(s.trim().toLowerCase());
 
 /** true / false, null for a blank cell, undefined when it isn't a yes/no at all */
 export function parseBooleanCell(raw: string): boolean | null | undefined {
@@ -174,7 +174,7 @@ const column = (table: Table, j: number) => table.rows.map((r) => r[j] ?? '');
 const filled = (values: string[]) => values.filter((v) => v.trim() !== '');
 
 /** The field type that fits what's in a column (for columns that become a new field). */
-export function guessFieldType(values: string[]): FieldType {
+function guessFieldType(values: string[]): FieldType {
 	const v = filled(values);
 	if (!v.length) return 'text';
 	if (v.every((x) => /^(✓|✔|✔️|☑|☑️|✅|x|yes|no|y|n|true|false)$/i.test(x.trim()))) return 'boolean';
@@ -237,7 +237,7 @@ const DONE_PREFERENCE = [
 ];
 
 /** The "I've done this" status that fits the list best: Tasted for whiskey, Seen for concerts… */
-export function doneStatus(statuses: StatusDef[]) {
+function doneStatus(statuses: StatusDef[]) {
 	const done = statuses.filter((s) => s.group === 'done');
 	for (const w of DONE_PREFERENCE) {
 		const m = done.find((s) => normTitle(s.label) === w || s.key === w);
@@ -246,11 +246,11 @@ export function doneStatus(statuses: StatusDef[]) {
 	return done[0]?.key ?? statuses[0]?.key ?? '';
 }
 
-export function plannedStatus(statuses: StatusDef[]) {
+function plannedStatus(statuses: StatusDef[]) {
 	return (statuses.find((s) => s.group === 'planned') ?? statuses[0])?.key ?? '';
 }
 
-export const statusCellKey = (cell: string) => cell.trim().toLowerCase();
+const statusCellKey = (cell: string) => cell.trim().toLowerCase();
 
 /** What one status-column cell most likely means. */
 export function guessStatus(cell: string, statuses: StatusDef[]) {
@@ -434,7 +434,7 @@ export function guessMapping(table: Table, ctx: ListContext): ImportMapping {
 
 // --- New fields -------------------------------------------------------------------------
 
-export interface NewField {
+interface NewField {
 	col: number;
 	key: string;
 	label: string;
@@ -518,7 +518,7 @@ export function validateMapping(mapping: ImportMapping, table: Table, ctx: ListC
 
 // --- Building rows ----------------------------------------------------------------------
 
-export type RowResult = 'new' | 'update' | 'duplicate' | 'blank';
+type RowResult = 'new' | 'update' | 'duplicate' | 'blank';
 
 export interface BuiltRow {
 	/** 0-based position among the data rows */

@@ -1,5 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import { db, rawDb, schema } from '../db';
+import { every } from '../scheduler';
 import { igdbRelease } from '../providers/igdb';
 import { getProvider } from '../providers/registry';
 import { tmdbMovieRelease, tmdbTvReleases } from '../providers/tmdb';
@@ -337,11 +338,11 @@ export function setListInCalendar(userId: number, categoryId: number, shown: boo
 
 // --- Daily look-up ----------------------------------------------------------------------
 
-let timer: NodeJS.Timeout | null = null;
+let stopTimer: (() => void) | null = null;
 
 /** Once an hour, refresh any account whose releases are more than a day old. */
 export function startReleaseScheduler() {
-	if (timer) return;
+	if (stopTimer) return;
 	const tick = async () => {
 		if (!releaseSourcesReady()) return;
 		const users = rawDb().prepare('SELECT id, releases_checked_at FROM users').all() as {
@@ -358,7 +359,5 @@ export function startReleaseScheduler() {
 			}
 		}
 	};
-	setTimeout(() => void tick(), 120_000).unref();
-	timer = setInterval(() => void tick(), 60 * 60 * 1000);
-	timer.unref();
+	stopTimer = every({ name: 'releases', firstMs: 120_000, everyMs: 60 * 60 * 1000, tick });
 }

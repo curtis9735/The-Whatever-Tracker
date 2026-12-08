@@ -8,6 +8,7 @@
 	import type { WatchingState } from '$lib/watching';
 	import CheckInButton from './CheckInButton.svelte';
 	import Icon from './Icon.svelte';
+	import ProgressBar from './ProgressBar.svelte';
 	import TrackerSeason from './TrackerSeason.svelte';
 	import WatchCard from './WatchCard.svelte';
 
@@ -307,16 +308,7 @@
 					<h2 class="text-lg font-semibold">Episodes</h2>
 					<span class="text-sm text-muted">{t.watched} of {t.aired} watched</span>
 				</div>
-				<div
-					class="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"
-					role="progressbar"
-					aria-label="Episodes watched"
-					aria-valuemin={0}
-					aria-valuemax={t.aired}
-					aria-valuenow={t.watched}
-				>
-					<div class="h-full rounded-full bg-accent transition-[width]" style="width: {pct}%"></div>
-				</div>
+				<ProgressBar {pct} label="Episodes watched" now={t.watched} max={t.aired} class="mt-2 h-2" />
 			</div>
 
 			{#if finishedHere && !liveHere}{@render watchCard()}{/if}

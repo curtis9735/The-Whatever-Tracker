@@ -15,7 +15,7 @@ import { mergeSameRef } from './letterboxd';
 import type { Plan, PlanItem } from './plan';
 import { ImportError } from './yamtrack';
 
-export interface GrBook {
+interface GrBook {
 	key: string;
 	/** As Goodreads has it, series and all: "Dune (Dune, #1)" */
 	title: string;
@@ -36,13 +36,13 @@ export interface GrBook {
 	tags: string[];
 }
 
-export interface GoodreadsParsed {
+interface GoodreadsParsed {
 	books: GrBook[];
 	truncated: boolean;
 }
 
 /** Goodreads wraps ISBNs so spreadsheets keep their zeros: ="0439023483", and ="" when there is none */
-export function cleanCell(v: string | undefined) {
+function cleanCell(v: string | undefined) {
 	return (v ?? '').replace(/^=/, '').replace(/^"|"$/g, '').trim();
 }
 

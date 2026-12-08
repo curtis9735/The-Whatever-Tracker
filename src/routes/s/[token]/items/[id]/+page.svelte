@@ -1,7 +1,9 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
+	import { formatDate } from '$lib/dates';
 	import Icon from '$lib/components/Icon.svelte';
 	import Rating from '$lib/components/Rating.svelte';
-	import { categoryColor } from '$lib/kinds';
+	import { categoryTint } from '$lib/kinds';
 	import { setlistSections } from '$lib/setlists';
 
 	let { data } = $props();
@@ -12,14 +14,10 @@
 
 	let heroBroken = $state(false);
 
-	function pretty(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
-	}
-
 	const plays = $derived(
 		item.listening
 			? `${item.listening.plays === 1 ? 'Played once' : `Played ${item.listening.plays} times`}${
-					item.listening.lastPlayed ? ` · last ${pretty(item.listening.lastPlayed)}` : ''
+					item.listening.lastPlayed ? ` · last ${formatDate(item.listening.lastPlayed)}` : ''
 				}`
 			: ''
 	);
@@ -29,17 +27,16 @@
 
 <svelte:head><title>{item.title} · {whose} · The Whatever Tracker</title></svelte:head>
 
-<a href={base} class="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-	<Icon name="chevron-left" size={16} />
-	{item.list.icon}
-	{item.list.name}
-</a>
+<BackLink href={base} class="mb-4"
+	>{item.list.icon}
+	{item.list.name}</BackLink
+>
 
 <div class="space-y-8">
 	<section class="flex gap-4 sm:gap-6">
 		<div
 			class="flex aspect-[3/4] w-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-surface-2 text-5xl sm:w-52"
-			style="box-shadow: 0 0 0 1px color-mix(in srgb, {categoryColor(item.list.color)} 25%, transparent)"
+			style="box-shadow: 0 0 0 1px {categoryTint(item.list.color, 25)}"
 		>
 			{#if hero && !heroBroken}
 				<a href={hero.full} target="_blank" rel="noopener noreferrer" class="block h-full w-full">
@@ -137,7 +134,7 @@
 						<div class="card p-4">
 							<div class="flex items-start gap-3">
 								<div class="min-w-0 flex-1">
-									<p class="font-medium">{pretty(log.date)}</p>
+									<p class="font-medium">{formatDate(log.date)}</p>
 									{#if log.episodes}
 										<p class="flex items-center gap-1 text-sm">
 											<Icon name="check" size={14} class="shrink-0 text-accent" />

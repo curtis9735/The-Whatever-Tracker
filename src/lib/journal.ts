@@ -17,8 +17,8 @@ export const RANGES = [
 	{ key: 'all-time', label: 'All time' }
 ] as const;
 
-export type RangeKey = (typeof RANGES)[number]['key'];
-export const DEFAULT_RANGE: RangeKey = 'last-12-months';
+type RangeKey = (typeof RANGES)[number]['key'];
+const DEFAULT_RANGE: RangeKey = 'last-12-months';
 
 export interface DateRange {
 	key: RangeKey | 'custom';
@@ -54,7 +54,7 @@ export function addMonths(iso: string, n: number) {
 /** 0 = Sunday … 6 = Saturday */
 export const weekday = (iso: string) => toDate(iso).getUTCDay();
 
-export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
@@ -110,7 +110,7 @@ export const shortDate = formatDate;
 
 // --- Stats ------------------------------------------------------------------------------
 
-export interface JournalStats {
+interface JournalStats {
 	total: number;
 	/** Days in the range with anything logged */
 	activeDays: number;
@@ -168,7 +168,7 @@ export function journalStats(
 
 // --- Heatmap ----------------------------------------------------------------------------
 
-export interface HeatCell {
+interface HeatCell {
 	date: string;
 	count: number;
 	/** 0 = nothing, 1–4 = more and more */
@@ -176,7 +176,7 @@ export interface HeatCell {
 	inRange: boolean;
 }
 
-export const MAX_HEATMAP_WEEKS = 265; // about five years
+const MAX_HEATMAP_WEEKS = 265; // about five years
 
 /** Shade for a day: the count itself up to 4, scaled to the busiest day beyond that. */
 export function heatLevel(count: number, max: number) {

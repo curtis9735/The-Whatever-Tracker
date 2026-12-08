@@ -30,7 +30,7 @@ export interface FieldDef {
 }
 
 /** A provider "kind" key such as `tmdb:movie` or `bgg:boardgame`. */
-export type KindKey = string;
+type KindKey = string;
 
 export interface SearchResult {
 	provider: string;

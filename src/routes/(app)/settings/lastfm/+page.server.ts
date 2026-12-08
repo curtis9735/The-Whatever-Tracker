@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { idOrNull } from '$lib/server/forms';
 import { keys } from '$lib/server/settings';
 import {
 	connectLastfm,
@@ -57,12 +58,12 @@ export const actions: Actions = {
 
 	save: async ({ request, locals }) => {
 		const form = await request.formData();
-		const category = Number(form.get('category'));
+		const category = idOrNull(form.get('category'));
 		const syncEvery = String(form.get('syncEvery') ?? '');
 		const journalMode = String(form.get('journalMode') ?? '');
 		try {
 			updateLastfmSettings(locals.user!.id, {
-				categoryId: Number.isInteger(category) && category > 0 ? category : undefined,
+				categoryId: category ?? undefined,
 				syncEvery: syncEvery === 'daily' ? 'daily' : 'hourly',
 				journalMode: journalMode === 'hide' || journalMode === 'all' ? journalMode : 'group'
 			});

@@ -1,6 +1,4 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { asc, eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
 import { getCategoryById } from '$lib/server/services/categories';
 import {
 	addImage,
@@ -8,10 +6,11 @@ import {
 	deleteLog,
 	getItem,
 	getOwnedLog,
+	listLogImages,
 	imageSourcesFromForm,
 	updateLog
 } from '$lib/server/services/items';
-import { parseEpisodePick, parseLogForm, todayIso } from '$lib/server/forms';
+import { parseEpisodePick, parseId, parseLogForm, todayIso } from '$lib/server/forms';
 import { isTrackedShow } from '$lib/episodes';
 import {
 	EpisodeError,
@@ -25,11 +24,7 @@ import { ImageError } from '$lib/server/images/store';
 import { canFindSetlists } from '$lib/server/services/concerts';
 import type { Actions, PageServerLoad } from './$types';
 
-function logId(params: { id: string }) {
-	const id = Number(params.id);
-	if (!Number.isInteger(id) || id <= 0) error(404, 'Log not found');
-	return id;
-}
+const logId = (params: { id: string }) => parseId(params.id, 'Log');
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const userId = locals.user!.id;
@@ -37,12 +32,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	// Logs are each person's own: seeing the list is enough
 	const item = getItem(userId, log.itemId);
 	const cat = getCategoryById(userId, item.categoryId);
-	const images = db()
-		.select()
-		.from(schema.images)
-		.where(eq(schema.images.logId, log.id))
-		.orderBy(asc(schema.images.id))
-		.all();
+	const images = listLogImages(log.id);
 	const tracked = isTrackedShow(item);
 	const today = todayIso();
 	return {

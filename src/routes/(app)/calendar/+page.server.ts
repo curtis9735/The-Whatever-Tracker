@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { todayIso } from '$lib/server/forms';
+import { idOrNull, todayIso } from '$lib/server/forms';
 import {
 	calendarLists,
 	refreshReleases,
@@ -42,8 +42,8 @@ export const actions: Actions = {
 	/** Shows or hides one list's releases (just for this person, on a list shared with them) */
 	toggleList: async ({ locals, request }) => {
 		const form = await request.formData();
-		const id = Number(form.get('categoryId'));
-		if (!Number.isInteger(id) || id <= 0) return fail(400, { message: 'Unknown list' });
+		const id = idOrNull(form.get('categoryId'));
+		if (id === null) return fail(400, { message: 'Unknown list' });
 		setListInCalendar(locals.user!.id, id, form.get('shown') === 'true');
 		return { toggled: id };
 	}

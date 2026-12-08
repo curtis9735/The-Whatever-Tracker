@@ -13,7 +13,7 @@ export const FIELD_TYPES: { value: FieldType; label: string }[] = [
 ];
 
 /** Zod schema for one custom field's *raw form input*, producing the stored value (or undefined). */
-export function fieldSchema(def: Pick<FieldDef, 'type' | 'options' | 'label'>) {
+function fieldSchema(def: Pick<FieldDef, 'type' | 'options' | 'label'>) {
 	const blankToUndefined = (v: unknown) =>
 		typeof v === 'string' && v.trim() === '' ? undefined : typeof v === 'string' ? v.trim() : v;
 

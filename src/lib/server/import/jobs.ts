@@ -24,7 +24,7 @@ interface Job {
 const jobs = new Map<string, Job>();
 const HOUR = 3_600_000;
 
-export const validToken = (token: string) => /^[0-9a-f-]{36}$/.test(token);
+const validToken = (token: string) => /^[0-9a-f-]{36}$/.test(token);
 
 function files(userId: number, token: string) {
 	const base = path.join(cfg().tmpDir, `import-u${userId}-${token}`);

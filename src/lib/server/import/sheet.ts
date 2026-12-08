@@ -27,7 +27,7 @@ import { ImportError } from './yamtrack';
 export const MAX_SHEET_TEXT = 8 * 1024 * 1024;
 
 /** Titles already in a list, normalized, so the import can tell new items from ones to update. */
-export function existingTitles(categoryId: number) {
+function existingTitles(categoryId: number) {
 	const rows = db()
 		.select({ id: schema.items.id, title: schema.items.title })
 		.from(schema.items)
@@ -57,7 +57,7 @@ export function listContext(userId: number, categoryId: number): ListContext {
 	};
 }
 
-export interface SheetImportResult extends Counts {
+interface SheetImportResult extends Counts {
 	newFields: string[];
 	addedChoices: number;
 }

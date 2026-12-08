@@ -92,7 +92,7 @@
 				<Icon name="calendar" size={14} /> Calendar
 			</a>
 		</div>
-		<div class="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+		<div class="scroll-strip flex gap-3 pb-1">
 			{#each data.comingUp as e (e.id)}
 				<a href="/items/{e.itemId}" class="w-28 shrink-0">
 					<div
@@ -171,7 +171,7 @@
 {#snippet strip(title: string, rows: typeof data.upNext)}
 	<section class="mb-8">
 		<h2 class="section-title mb-3">{title}</h2>
-		<div class="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
+		<div class="scroll-strip flex gap-3 pb-1">
 			{#each rows as r (r.id)}
 				<a href="/items/{r.id}" class="w-28 shrink-0">
 					<div

@@ -14,14 +14,14 @@ import { findByTitle, mapLimited, NO_TMDB, tmdbReady, type Progress } from './ma
 import type { Plan, PlanItem } from './plan';
 import { ImportError } from './yamtrack';
 
-export interface LbEntry {
+interface LbEntry {
 	date: string;
 	rating: number | null;
 	rewatch: boolean;
 	review: string | null;
 }
 
-export interface LbFilm {
+interface LbFilm {
 	key: string;
 	name: string;
 	year: number | null;
@@ -37,7 +37,7 @@ export interface LbFilm {
 	tags: string[];
 }
 
-export interface LetterboxdParsed {
+interface LetterboxdParsed {
 	films: LbFilm[];
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatShortDate } from '$lib/dates';
 	import { enhance } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -9,7 +10,7 @@
 	import Rating from '$lib/components/Rating.svelte';
 	import CompareView from '$lib/components/CompareView.svelte';
 	import type { ListView } from '$lib/list-view';
-	import { categoryColor } from '$lib/kinds';
+	import { categoryTint } from '$lib/kinds';
 
 	let { data } = $props();
 	const c = $derived(data.category);
@@ -51,11 +52,6 @@
 			}))
 			.filter((g) => g.rows.length)
 	);
-
-	/** "Oct 20": the year is in the heading */
-	function showDay(d: string) {
-		return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-	}
 
 	// --- Bulk edit (Grid and List views) ---
 	let selecting = $state(false);
@@ -222,7 +218,7 @@
 <div class="mb-4 flex items-center gap-3">
 	<span
 		class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl"
-		style="background: color-mix(in srgb, {categoryColor(c.color)} 16%, transparent)"
+		style="background: {categoryTint(c.color)}"
 		aria-hidden="true">{c.icon}</span
 	>
 	<div class="min-w-0 flex-1">
@@ -255,7 +251,7 @@
 
 <!-- Status chips (the Compare view has its own chips) -->
 {#if data.view !== 'compare' && c.statuses.length >= 2}
-	<div class="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+	<div class="scroll-strip mb-3 flex gap-2 md:flex-wrap">
 		<a href={withParams({ status: null, group: null })} class="chip" class:chip-active={!f.status && !f.group}
 			>All</a
 		>
@@ -535,7 +531,7 @@
 							<div class="min-w-0 flex-1">
 								<p class="flex items-baseline gap-2">
 									<span class="truncate font-medium">{s.artist}</span>
-									<span class="shrink-0 text-xs text-muted tabular-nums">{showDay(s.date)}</span>
+									<span class="shrink-0 text-xs text-muted tabular-nums">{formatShortDate(s.date)}</span>
 								</p>
 								{#if s.tour}<p class="truncate text-sm">{s.tour}</p>{/if}
 								{#if s.place || s.songs !== null}

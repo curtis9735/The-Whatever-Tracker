@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import { imageSrc } from '$lib/images';
@@ -27,14 +28,10 @@
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<div>
-		<a
-			href="/categories/{cat.slug}/edit"
-			class="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
+		<BackLink href="/categories/{cat.slug}/edit" class="mb-3"
+			>{cat.icon}
+			{cat.name} settings</BackLink
 		>
-			<Icon name="chevron-left" size={16} />
-			{cat.icon}
-			{cat.name} settings
-		</a>
 		<h1 class="text-2xl font-semibold tracking-tight">Find duplicates in {cat.icon} {cat.name}</h1>
 		<p class="mt-1 text-sm text-muted">
 			Items with the same name. Ones linked to different matches (say, two films called Dune) aren't offered.

@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db, rawDb, schema } from '$lib/server/db';
+import { formString, formText } from '$lib/server/forms';
+import { createFirstAdmin } from '$lib/server/services/users';
 import {
 	addressFailures,
 	checkSetupCode,
@@ -25,11 +26,11 @@ export const actions: Actions = {
 	default: async ({ request, cookies, url, getClientAddress }) => {
 		if (userCount() > 0) redirect(303, '/login');
 		const form = await request.formData();
-		const code = String(form.get('code') ?? '');
-		const username = normalizeUsername(String(form.get('username') ?? ''));
-		const displayName = String(form.get('displayName') ?? '').trim() || username;
-		const password = String(form.get('password') ?? '');
-		const confirm = String(form.get('confirm') ?? '');
+		const code = formString(form, 'code');
+		const username = normalizeUsername(formString(form, 'username'));
+		const displayName = formText(form, 'displayName') || username;
+		const password = formString(form, 'password');
+		const confirm = formString(form, 'confirm');
 		const keep = { username, displayName };
 		const throttleKey = `setup|${clientAddress(getClientAddress)}`;
 
@@ -52,16 +53,7 @@ export const actions: Actions = {
 		const passwordHash = await hashPassword(password);
 		// Check, insert and clear the code in one synchronous transaction, so two simultaneous
 		// setups can't both slip past the "no accounts yet" check and make two admins
-		const user = rawDb().transaction(() => {
-			if (userCount() > 0) return null;
-			const created = db()
-				.insert(schema.users)
-				.values({ username, displayName, passwordHash, isAdmin: true })
-				.returning()
-				.get();
-			clearSetupCode();
-			return created;
-		})();
+		const user = createFirstAdmin({ username, displayName, passwordHash }, clearSetupCode);
 		if (!user) redirect(303, '/login');
 		const token = generateSessionToken();
 		const session = createSession(token, user.id);

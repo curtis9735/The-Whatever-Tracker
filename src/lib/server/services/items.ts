@@ -4,6 +4,8 @@ import { db, rawDb, schema } from '../db';
 import { reindexItem } from '../search/local';
 import { deleteStoredFiles, storeImageFromUrl, storeUploadedFile, type StoredImage } from '../images/store';
 import { getCategoryById } from './categories';
+import { localDay } from '../day';
+import { parseKinds, parseObject } from '../json';
 import {
 	listAccess,
 	ME,
@@ -298,7 +300,33 @@ export function canDeleteItem(userId: number, item: ViewItem) {
 	return item.access === 'edit' && !othersTracked(item.id, userId);
 }
 
-export async function deleteItem(userId: number, itemId: number) {
+/** Tags on the items of a list (for a shared list, the ones its owner and editors gave them), by name */
+export function listCategoryTags(categoryId: number): string[] {
+	return (
+		rawDb()
+			.prepare(
+				`SELECT DISTINCT t.name FROM tags t JOIN item_tags it ON it.tag_id = t.id JOIN items i ON i.id = it.item_id
+				 WHERE i.category_id = ? ORDER BY t.name`
+			)
+			.all(categoryId) as { name: string }[]
+	).map((t) => t.name);
+}
+
+/** The photos on one log, in the order they were added */
+export function listLogImages(logId: number) {
+	return db()
+		.select()
+		.from(schema.images)
+		.where(eq(schema.images.logId, logId))
+		.orderBy(asc(schema.images.id))
+		.all();
+}
+
+/**
+ * The database half of deleting an item (synchronous, so callers can run several inside one transaction).
+ * Returns the item's image rows; their files are removed afterwards with deleteStoredFiles.
+ */
+export function deleteItemRows(userId: number, itemId: number) {
 	const item = getItem(userId, itemId, 'edit');
 	if (!canDeleteItem(userId, item)) {
 		error(403, 'Others have tracked this, so only the list’s owner can delete it.');
@@ -311,7 +339,11 @@ export async function deleteItem(userId: number, itemId: number) {
 		)
 		.all();
 	db().delete(schema.items).where(eq(schema.items.id, itemId)).run();
-	for (const img of imgs) await deleteStoredFiles(img);
+	return imgs;
+}
+
+export async function deleteItem(userId: number, itemId: number) {
+	for (const img of deleteItemRows(userId, itemId)) await deleteStoredFiles(img);
 }
 
 export function parseTagInput(raw: string | null | undefined): string[] {
@@ -466,11 +498,7 @@ function listeningOf(userId: number, itemId: number): Listening | null {
 	return { plays: r.plays, lastPlayed: r.lastUts ? localDay(r.lastUts * 1000) : null };
 }
 
-/** YYYY-MM-DD of a moment in the server's time zone (what todayIso() gives at that moment) */
-export function localDay(ms: number) {
-	const d = new Date(ms);
-	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+export { localDay };
 
 export interface HouseholdLog {
 	id: number;
@@ -580,7 +608,7 @@ export function householdProgress(
 			})[]
 		).map(({ custom, ep, fmPlays, ...l }) => ({
 			...l,
-			custom: parseJson(custom),
+			custom: parseObject(custom),
 			episodes: parseLogEpisodes(ep),
 			external: fmPlays ? { lastfm: { plays: fmPlays } } : null
 		}));
@@ -606,14 +634,6 @@ export function householdProgress(
 		});
 	}
 	return out;
-}
-
-function parseJson(s: string | null): Record<string, unknown> {
-	try {
-		return s ? JSON.parse(s) : {};
-	} catch {
-		return {};
-	}
 }
 
 // --- Images -------------------------------------------------------------------------
@@ -1010,7 +1030,7 @@ export function listItems(userId: number, categoryId: number, statuses: StatusDe
 		.all(userId, ...params, pageSize, (page - 1) * pageSize) as ListRow[];
 	const kinds = rawDb().prepare('SELECT provider_kinds AS k FROM categories WHERE id = ?').get(categoryId) as
 		{ k: string } | undefined;
-	const listKinds = JSON.parse(kinds?.k ?? '[]') as string[];
+	const listKinds = parseKinds(kinds?.k);
 	return { rows: rows.map((r) => mapListRow(r, listKinds)), total };
 }
 
@@ -1047,12 +1067,7 @@ interface ListRow {
 }
 
 function mapListRow(r: ListRow, listKinds: string[]) {
-	let custom: Record<string, unknown> = {};
-	try {
-		custom = JSON.parse(r.custom);
-	} catch {
-		/* keep empty */
-	}
+	const custom = parseObject(r.custom);
 	// A show's saved current season/episode is the owner's progress, not the viewer's
 	if (!r.mine && ownersProgressFields(r, listKinds)) for (const k of PROGRESS_KEYS) delete custom[k];
 	if (r.furthest !== null) {

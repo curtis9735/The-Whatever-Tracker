@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
+import { formString } from '$lib/server/forms';
+import { findUserByUsername } from '$lib/server/services/users';
 import {
 	accountFailures,
 	accountLockouts,
@@ -26,8 +26,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 export const actions: Actions = {
 	default: async ({ request, cookies, getClientAddress, url }) => {
 		const form = await request.formData();
-		const username = normalizeUsername(String(form.get('username') ?? '')).slice(0, 64);
-		const password = String(form.get('password') ?? '').slice(0, 256);
+		const username = normalizeUsername(formString(form, 'username')).slice(0, 64);
+		const password = formString(form, 'password').slice(0, 256);
 		const address = clientAddress(getClientAddress);
 		const trusted = isTrustedDevice(cookies, username);
 
@@ -37,7 +37,7 @@ export const actions: Actions = {
 		) {
 			return fail(429, { username, message: 'Too many attempts. Wait a while and try again.' });
 		}
-		const user = db().select().from(schema.users).where(eq(schema.users.username, username)).get();
+		const user = findUserByUsername(username);
 		// Always runs a full password check, so a wrong username answers as slowly as a wrong password
 		const ok = await verifyPasswordOrDummy(user?.passwordHash ?? null, password);
 		if (!user || !ok) {

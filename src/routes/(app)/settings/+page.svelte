@@ -352,7 +352,6 @@
 					{#if form?.plexSettingsSaved}<p class="ok-box" role="status">{form.plexSettingsSaved}</p>{/if}
 					<button class="btn btn-primary">Save Plex settings</button>
 				</form>
-				{#if form?.plexError}<p class="error-box" role="alert">{form.plexError}</p>{/if}
 				{#if form?.plexSaved}<p class="ok-box" role="status">{form.plexSaved}</p>{/if}
 
 				<div class="space-y-3 border-t border-border pt-4">

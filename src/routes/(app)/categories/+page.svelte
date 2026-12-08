@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
-	import { categoryColor } from '$lib/kinds';
+	import { categoryTint } from '$lib/kinds';
 
 	let { data } = $props();
 	// The viewer's own lists (in their order), then the ones others share with them
@@ -92,7 +92,7 @@
 {#snippet listIcon(icon: string, color: string)}
 	<span
 		class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl"
-		style="background: color-mix(in srgb, {categoryColor(color)} 16%, transparent)"
+		style="background: {categoryTint(color)}"
 		aria-hidden="true">{icon}</span
 	>
 {/snippet}

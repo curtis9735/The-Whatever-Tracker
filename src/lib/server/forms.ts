@@ -1,9 +1,12 @@
+import { error } from '@sveltejs/kit';
+import type { z } from 'zod';
 import { validEpisode } from '$lib/episodes';
 import { parseCustomFields } from '$lib/fields';
 import { parseRatingInput } from '$lib/ratings';
 import { isFinished } from '$lib/status';
 import type { FieldDef, StatusDef } from '$lib/types';
 import type { Category } from './db/schema';
+import { localDay } from './day';
 import { parseTagInput, type ItemInput, type LogInput } from './services/items';
 
 type Parsed<T> = { ok: false; error: string } | ({ ok: true } & T);
@@ -13,9 +16,68 @@ const str = (form: FormData, name: string, max = 500) => {
 	return v ? v.slice(0, max) : null;
 };
 
+/** A positive whole number from a route param or form value, or null. */
+export function idOrNull(value: unknown): number | null {
+	if (value === null || value === undefined) return null;
+	const id = Number(value);
+	return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** A positive whole number from a route param or form value; anything else is a 404 ("Item not found"). */
+export function parseId(value: unknown, what = 'Item'): number {
+	const id = idOrNull(value);
+	if (id === null) error(404, `${what} not found`);
+	return id;
+}
+
+/** A form value as the browser sent it ('' when missing). */
+export function formString(form: FormData, key: string, fallback = ''): string {
+	return String(form.get(key) ?? fallback);
+}
+
+/** A form value, trimmed and cut to `max` characters ('' when missing). */
+export function formText(form: FormData, key: string, max?: number): string {
+	const v = String(form.get(key) ?? '').trim();
+	return max === undefined ? v : v.slice(0, max);
+}
+
+/** A whole number made only of digits, or null. */
+export function formInt(form: FormData, key: string): number | null {
+	const raw = String(form.get(key) ?? '');
+	return /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+/** A checkbox: true when it was ticked. */
+export function formBool(form: FormData, key: string): boolean {
+	return form.get(key) === 'on';
+}
+
+/**
+ * A form field holding JSON, checked against a zod schema. `unreadable` is the message for text that
+ * isn't JSON; `invalid` (a message, or one made from the zod error) is for JSON of the wrong shape and
+ * defaults to `unreadable`.
+ */
+export function parseJsonField<T>(
+	form: FormData,
+	key: string,
+	schema: z.ZodType<T>,
+	messages: { unreadable: string; invalid?: string | ((error: z.ZodError<T>) => string) },
+	fallback = '[]'
+): { ok: true; data: T } | { ok: false; message: string } {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(String(form.get(key) ?? fallback));
+	} catch {
+		return { ok: false, message: messages.unreadable };
+	}
+	const parsed = schema.safeParse(raw);
+	if (parsed.success) return { ok: true, data: parsed.data };
+	const invalid = messages.invalid ?? messages.unreadable;
+	return { ok: false, message: typeof invalid === 'function' ? invalid(parsed.error) : invalid };
+}
+
 export function todayIso() {
-	const d = new Date();
-	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+	return localDay();
 }
 
 export function parseItemForm(

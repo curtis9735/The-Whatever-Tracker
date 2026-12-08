@@ -18,8 +18,3 @@ export function getProvider(id: string) {
 export function enabledKinds(): Set<string> {
 	return new Set(PROVIDERS.filter((p) => p.enabled()).flatMap((p) => p.kinds));
 }
-
-export function splitKindKey(kindKey: string) {
-	const [provider, kind] = kindKey.split(':');
-	return { provider, kind };
-}

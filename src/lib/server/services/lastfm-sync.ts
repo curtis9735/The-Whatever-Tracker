@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { db, rawDb, schema } from '../db';
+import { parseKinds, parseStatuses } from '../json';
 import { keys } from '../settings';
 import { foldName } from '../providers/artist-images';
 import { lastfm, getRecentTracks, getUserInfo, LastfmError, type Scrobble } from '../providers/lastfm';
@@ -240,7 +241,7 @@ function resolveList(a: AccountRow): { ctx: ListCtx; error?: undefined } | { ctx
 	if (!c || (access !== 'owner' && access !== 'edit')) {
 		return { ctx: null, error: `You can't add to '${c?.name ?? 'that list'}' any more. Pick another list.` };
 	}
-	return { ctx: { categoryId: c.id, ownerId: c.ownerId, name: c.name, statuses: JSON.parse(c.statuses) } };
+	return { ctx: { categoryId: c.id, ownerId: c.ownerId, name: c.name, statuses: parseStatuses(c.statuses) } };
 }
 
 /** The person may write to the list: it's theirs, or shared with them to edit */
@@ -308,7 +309,7 @@ function recountAlbums(ids: Iterable<number>) {
 
 /** The statuses rule for one list: the first done status, and which keys are "planned" */
 function rulesOf(statusesJson: string) {
-	const statuses = JSON.parse(statusesJson) as StatusDef[];
+	const statuses = parseStatuses(statusesJson);
 	return {
 		doneKey: doneKeyOf(statuses),
 		planned: new Set(statuses.filter((s) => s.group === 'planned').map((s) => s.key))
@@ -722,6 +723,16 @@ function importedFrom(userId: number, current?: string): string | null {
 	return named?.username ?? null;
 }
 
+/** The person has last.fm plays of albums on this list (what "Most played" needs) */
+export function hasPlaysInCategory(userId: number, categoryId: number): boolean {
+	return !!rawDb()
+		.prepare(
+			`SELECT 1 FROM lastfm_albums a JOIN items i ON i.id = a.item_id
+			 WHERE a.user_id = ? AND i.category_id = ? AND a.plays > 0 LIMIT 1`
+		)
+		.get(userId, categoryId);
+}
+
 /** Some listening is stored (the page then offers to delete it, also with no account) */
 export function hasImportedListening(userId: number): boolean {
 	return !!rawDb().prepare('SELECT 1 FROM lastfm_albums WHERE user_id = ? LIMIT 1').get(userId);
@@ -772,7 +783,7 @@ function allowAlbumKind(userId: number, categoryId: number) {
 		.prepare('SELECT user_id AS ownerId, provider_kinds AS kinds FROM categories WHERE id = ?')
 		.get(categoryId) as { ownerId: number; kinds: string } | undefined;
 	if (!c || c.ownerId !== userId) return;
-	const kinds = JSON.parse(c.kinds) as string[];
+	const kinds = parseKinds(c.kinds);
 	if (kinds.includes('lastfm:album')) return;
 	db()
 		.update(schema.categories)
@@ -931,11 +942,6 @@ export function resetLastfmAuthErrors(): number {
 
 // --- Removed albums ----------------------------------------------------------------------------
 
-/** Albums the person deleted from their list (a later play doesn't bring them back) */
-export function removedAlbumCount(userId: number) {
-	return removedCountOf(userId);
-}
-
 /** Brings deleted albums back, with logs for every day they were played. Returns how many. */
 export function readdRemovedAlbums(userId: number): number {
 	const sqlite = rawDb();
@@ -1009,7 +1015,7 @@ function deleteImported(userId: number): DeleteResult {
 		const current = mineOnItem
 			? it.status
 			: ((progressOf.get(a.itemId!, userId) as { status: string | null } | undefined)?.status ?? null);
-		const done = doneKeyOf(JSON.parse((statusesOf.get(it.categoryId) as { statuses: string }).statuses));
+		const done = doneKeyOf(parseStatuses((statusesOf.get(it.categoryId) as { statuses: string }).statuses));
 		if (!done || current !== done) continue;
 		if (mineOnItem) setOwner.run(a.statusBefore, a.itemId);
 		else setOther.run(a.statusBefore, a.itemId, userId);

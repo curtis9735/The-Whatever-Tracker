@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import SharedCard from '$lib/components/SharedCard.svelte';
-	import { categoryColor } from '$lib/kinds';
+	import { categoryTint } from '$lib/kinds';
 
 	let { data } = $props();
 	const list = $derived(data.list);
@@ -42,7 +42,7 @@
 <header class="mb-6 flex items-center gap-3">
 	<span
 		class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-3xl"
-		style="background: color-mix(in srgb, {categoryColor(list.color)} 16%, transparent)"
+		style="background: {categoryTint(list.color)}"
 		aria-hidden="true">{list.icon}</span
 	>
 	<div class="min-w-0">

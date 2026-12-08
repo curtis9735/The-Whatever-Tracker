@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import ProgressBar from './ProgressBar.svelte';
 	import { imageSrc } from '$lib/images';
 	import {
 		formatLength,
@@ -71,17 +72,7 @@
 
 {#snippet progress(cls: string)}
 	{#if live}
-		<div
-			class="overflow-hidden rounded-full bg-surface-2 {cls}"
-			role="progressbar"
-			aria-label="Time watched"
-			aria-valuemin={0}
-			aria-valuemax={100}
-			aria-valuenow={pct}
-			aria-valuetext={leftText}
-		>
-			<div class="h-full rounded-full bg-accent transition-[width] duration-1000" style="width: {pct}%"></div>
-		</div>
+		<ProgressBar {pct} label="Time watched" now={pct} valuetext={leftText} smooth class={cls} />
 	{/if}
 {/snippet}
 

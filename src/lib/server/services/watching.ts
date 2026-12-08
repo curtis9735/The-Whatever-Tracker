@@ -1,5 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { rawDb } from '../db';
+import { localDay } from '../day';
+import { every } from '../scheduler';
+import { parseStatuses } from '../json';
 import { tmdbMovieRuntime, tmdbSeason, tmdbTvShow } from '../providers/tmdb';
 import { ProviderError } from '../providers/util';
 import { getCategoryById, sharedSlug } from './categories';
@@ -18,7 +21,7 @@ import {
 	type WatchImage,
 	type WatchingState
 } from '$lib/watching';
-import type { MetadataFact, StatusDef } from '$lib/types';
+import type { MetadataFact } from '$lib/types';
 
 /*
  * "Watching now": a live check-in for a movie or an episode. It runs for the movie's or episode's
@@ -52,12 +55,6 @@ export class WatchConflict extends Error {
 
 /** Ended check-ins are kept this long (for the "Watched" card and Undo), then pruned */
 const KEEP_ENDED_MS = 30 * 86_400_000;
-
-/** YYYY-MM-DD of `now` in the server's time zone (what todayIso() gives at that moment) */
-function dayOf(now: number) {
-	const d = new Date(now);
-	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 // --- Reading check-ins ------------------------------------------------------------------
 
@@ -151,12 +148,7 @@ function toLive(r: ViewRow): LiveCheckin {
 }
 
 function toFinished(r: ViewRow): FinishedCheckin {
-	let statuses: StatusDef[] = [];
-	try {
-		statuses = JSON.parse(r.statuses);
-	} catch {
-		/* no labels */
-	}
+	const statuses = parseStatuses(r.statuses);
 	return {
 		...target(r),
 		id: r.id,
@@ -386,7 +378,7 @@ export async function startWatching(
 					pick?.episode ?? null,
 					info.title,
 					now,
-					dayOf(now),
+					localDay(now),
 					durationMs,
 					info.runtime || given ? 1 : 0,
 					now + left,
@@ -572,7 +564,7 @@ async function finishRow(r: Row, how: 'auto' | 'early', now: number): Promise<bo
 				r.itemId,
 				{ season: r.season, episode: r.episode },
 				{ date },
-				dayOf(now),
+				localDay(now),
 				{ title }
 			);
 			logId = w.logId;
@@ -662,24 +654,10 @@ export function dismissFinished(userId: number, id: number) {
 
 // --- In the background ------------------------------------------------------------------
 
-let timer: ReturnType<typeof setInterval> | null = null;
-let busy = false;
+let stopTimer: (() => void) | null = null;
 
 /** Every 30 seconds (and shortly after startup), check-ins whose time is up are marked watched */
 export function startWatchingScheduler() {
-	if (timer) return;
-	const tick = async () => {
-		if (busy) return;
-		busy = true;
-		try {
-			await settleDue();
-		} catch (e) {
-			console.error('[watching] settling check-ins failed', e);
-		} finally {
-			busy = false;
-		}
-	};
-	setTimeout(() => void tick(), 5_000).unref();
-	timer = setInterval(() => void tick(), 30_000);
-	timer.unref();
+	if (stopTimer) return;
+	stopTimer = every({ name: 'watching', firstMs: 5_000, everyMs: 30_000, tick: () => void settleDue() });
 }

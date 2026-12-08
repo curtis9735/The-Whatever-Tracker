@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cfg } from './config';
 import { rawDb } from './db';
+import { every } from './scheduler';
 import { pruneProviderCache } from './providers/util';
 
 function stamp(d = new Date()) {
@@ -10,7 +11,7 @@ function stamp(d = new Date()) {
 }
 
 /** Consistent snapshot of the live database (safe while the app is running). */
-export function runBackup(now = new Date()) {
+function runBackup(now = new Date()) {
 	const { backupsDir, backupKeep } = cfg();
 	fs.mkdirSync(backupsDir, { recursive: true });
 	const file = path.join(backupsDir, `tracker-${stamp(now)}.db`);
@@ -35,23 +36,21 @@ export function listBackups() {
 		.sort((a, b) => b.name.localeCompare(a.name));
 }
 
-let timer: NodeJS.Timeout | null = null;
+let stopTimer: (() => void) | null = null;
 
 /** Checks hourly; takes one snapshot per day (after 3am local) and tidies the provider cache. */
 export function startBackupScheduler() {
-	if (timer) return;
-	const tick = () => {
-		try {
+	if (stopTimer) return;
+	stopTimer = every({
+		name: 'backup',
+		firstMs: 30_000,
+		everyMs: 60 * 60 * 1000,
+		tick: () => {
 			const now = new Date();
 			const today = `tracker-${stamp(now)}.db`;
 			const hasToday = listBackups().some((b) => b.name === today);
 			if (!hasToday && (now.getHours() >= 3 || listBackups().length === 0)) runBackup(now);
 			pruneProviderCache();
-		} catch (e) {
-			console.error('[backup] failed', e);
 		}
-	};
-	setTimeout(tick, 30_000).unref();
-	timer = setInterval(tick, 60 * 60 * 1000);
-	timer.unref();
+	});
 }

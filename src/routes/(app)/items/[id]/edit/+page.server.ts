@@ -1,28 +1,15 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { editableCategories, getCategoryById } from '$lib/server/services/categories';
+import { editableCategories, getCategoryById, ownedCategoryIds } from '$lib/server/services/categories';
 import { getItem, getItemTags, statusInList, tagSuggestions, updateItem } from '$lib/server/services/items';
-import { parseItemForm } from '$lib/server/forms';
+import { parseId, parseItemForm } from '$lib/server/forms';
 import { isTrackedShow, ownersProgressFields, PROGRESS_KEYS } from '$lib/episodes';
 import type { Actions, PageServerLoad } from './$types';
 
-function itemId(params: { id: string }) {
-	const id = Number(params.id);
-	if (!Number.isInteger(id) || id <= 0) error(404, 'Item not found');
-	return id;
-}
+const itemId = (params: { id: string }) => parseId(params.id);
 
 /** Lists the item can move to: its owner's lists that the viewer can edit (everyone's progress moves with it) */
 function moveTargets(userId: number, ownerId: number) {
-	const owners = new Set(
-		db()
-			.select({ id: schema.categories.id })
-			.from(schema.categories)
-			.where(eq(schema.categories.userId, ownerId))
-			.all()
-			.map((c) => c.id)
-	);
+	const owners = ownedCategoryIds(ownerId);
 	return editableCategories(userId).filter((c) => owners.has(c.id));
 }
 

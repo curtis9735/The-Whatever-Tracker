@@ -1,11 +1,14 @@
-import { and, asc, count, eq, max } from 'drizzle-orm';
+import { and, asc, count, eq, max, sql } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
 import { db, rawDb, schema } from '../db';
+import { parseKinds, parseStatuses } from '../json';
 import { TEMPLATE_BY_KEY, DEFAULT_STATUSES, type CategoryTemplate } from '../templates';
 import { fieldKey, slugify } from '$lib/fields';
-import type { FieldDef, FieldScope, FieldType, ListAccess, StatusDef } from '$lib/types';
+import { KINDS, LOG_SOURCES, keepHiddenKinds } from '$lib/kinds';
+import { deleteStoredFiles } from '../images/store';
+import type { FieldDef, FieldScope, FieldType, ListAccess, ShareRole, StatusDef } from '$lib/types';
 import type { Category, FieldDefinition } from '../db/schema';
-import { requireAccess } from './access';
+import { requireAccess, saveShares } from './access';
 import type { ListView } from '$lib/list-view';
 
 interface CategoryRow {
@@ -50,8 +53,8 @@ export function listCategories(userId: number) {
 		slug: r.access === 'owner' ? r.slug : sharedSlug(r.slug, r.ownerUsername),
 		icon: r.icon,
 		color: r.color,
-		statuses: JSON.parse(r.statuses) as StatusDef[],
-		providerKinds: JSON.parse(r.providerKinds) as string[],
+		statuses: parseStatuses(r.statuses),
+		providerKinds: parseKinds(r.providerKinds),
 		sortOrder: r.sortOrder,
 		itemCount: r.itemCount,
 		/** The viewer's: owner, edit or view */
@@ -460,6 +463,77 @@ export function deleteCategory(userId: number, id: number) {
 		.run();
 }
 
+/**
+ * Deletes a list with everything on it. The rows go in one transaction (items, logs and photos
+ * cascade with the list); the photo files are removed after it commits. Only the owner can.
+ */
+export async function deleteCategoryWithItems(userId: number, id: number) {
+	const images = db().transaction(() => {
+		const own = db()
+			.select({ id: schema.categories.id })
+			.from(schema.categories)
+			.where(and(eq(schema.categories.id, id), eq(schema.categories.userId, userId)))
+			.get();
+		if (!own) return [];
+		const imgs = db()
+			.select()
+			.from(schema.images)
+			.where(
+				sql`${schema.images.itemId} IN (SELECT id FROM items WHERE category_id = ${id})
+					OR ${schema.images.logId} IN (SELECT l.id FROM item_logs l JOIN items i ON i.id = l.item_id WHERE i.category_id = ${id})`
+			)
+			.all();
+		deleteCategory(userId, id);
+		return imgs;
+	});
+	for (const img of images) await deleteStoredFiles(img);
+}
+
+/** Option choices typed as a comma- or line-separated list: trimmed, de-duplicated, at most 100 of 100 characters */
+export function parseOptions(raw: string) {
+	return Array.from(
+		new Set(
+			String(raw ?? '')
+				.split(/[,\n]/)
+				.map((s) => s.trim().slice(0, 100))
+				.filter(Boolean)
+		)
+	).slice(0, 100);
+}
+
+/** Gives each status a unique key: the one it has, else made from its label, with -2 added to repeats */
+export function uniqueStatusKeys(
+	statuses: { key?: string; label: string; group: StatusDef['group'] }[]
+): StatusDef[] {
+	const used = new Set<string>();
+	return statuses.map((s) => {
+		let key = s.key || slugify(s.label);
+		while (used.has(key)) key = `${key}-2`;
+		used.add(key);
+		return { key, label: s.label, group: s.group };
+	});
+}
+
+/**
+ * The sources a list uses, from the ones ticked on the page: unknown ones dropped, ones the page
+ * can't show (a disabled source) kept as they were, and extras (setlists…) only on the kind of list
+ * they belong to.
+ */
+export function cleanProviderKinds(picked: string[], current: string[]) {
+	const valid = new Set<string>([...KINDS.map((k) => k.key), ...LOG_SOURCES.map((s) => s.key)]);
+	const providerKinds = keepHiddenKinds(
+		picked.filter((k) => valid.has(k)),
+		current
+	);
+	for (const s of LOG_SOURCES) {
+		if (!s.forKinds.some((k) => providerKinds.includes(k))) {
+			const i = providerKinds.indexOf(s.key);
+			if (i !== -1) providerKinds.splice(i, 1);
+		}
+	}
+	return providerKinds;
+}
+
 export function moveCategory(userId: number, id: number, direction: -1 | 1) {
 	const cats = listCategories(userId).filter((c) => c.access === 'owner');
 	const idx = cats.findIndex((c) => c.id === id);
@@ -476,6 +550,34 @@ export function moveCategory(userId: number, id: number, direction: -1 | 1) {
 /** The category a provider result goes into by default: the viewer's own lists first, then ones shared with them to edit. */
 export function findCategoryForKind(userId: number, kindKey: string) {
 	return editableCategories(userId).find((c) => c.providerKinds.includes(kindKey)) ?? null;
+}
+
+/** A list's settings page saved in one go: its settings, fields and sharing together, or none of them. Returns the list's slug. */
+export function saveListSettings(
+	userId: number,
+	id: number,
+	input: CategoryInput,
+	fields: FieldChange[],
+	shares: { userId: number; role: ShareRole | null }[]
+) {
+	return db().transaction(() => {
+		const slug = updateCategory(userId, id, input);
+		saveFieldChanges(id, fields);
+		saveShares(userId, id, shares);
+		return slug;
+	});
+}
+
+/** Ids of every list a person owns */
+export function ownedCategoryIds(userId: number): Set<number> {
+	return new Set(
+		db()
+			.select({ id: schema.categories.id })
+			.from(schema.categories)
+			.where(eq(schema.categories.userId, userId))
+			.all()
+			.map((c) => c.id)
+	);
 }
 
 export function categoryItemCount(categoryId: number) {

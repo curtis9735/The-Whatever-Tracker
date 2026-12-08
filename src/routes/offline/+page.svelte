@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '$lib/dates';
 	import { onMount } from 'svelte';
 	import LogFields from '$lib/components/LogFields.svelte';
 	import {
@@ -131,13 +132,6 @@
 		await discardLog(id);
 		await reload();
 	}
-
-	const when = (d: string) =>
-		new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
-			month: 'short',
-			day: 'numeric',
-			year: 'numeric'
-		});
 </script>
 
 <svelte:head>
@@ -255,7 +249,9 @@
 							{q.label}{#if q.newItem}{' '}<span class="badge">new</span>{/if}
 						</p>
 						<p class="text-xs text-muted">
-							{[when(q.date), q.listName, q.rating ? `${q.rating}/10` : null].filter(Boolean).join(' · ')}
+							{[formatDate(q.date), q.listName, q.rating ? `${q.rating}/10` : null]
+								.filter(Boolean)
+								.join(' · ')}
 						</p>
 					</div>
 					<button type="button" class="btn btn-sm btn-ghost" onclick={() => remove(q.id)}>Remove</button>

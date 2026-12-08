@@ -20,7 +20,7 @@ export interface StoredImage {
 export class ImageError extends Error {}
 
 /** Normalizes any image: EXIF-rotates, strips metadata (incl. GPS), resizes, saves WebP + thumbnail. */
-export async function storeImageBuffer(userId: number, input: Buffer): Promise<StoredImage> {
+async function storeImageBuffer(userId: number, input: Buffer): Promise<StoredImage> {
 	const id = crypto.randomUUID();
 	const rel = `u${userId}/${id}.webp`;
 	const relThumb = `u${userId}/t/${id}.webp`;

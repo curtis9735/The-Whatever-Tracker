@@ -27,7 +27,7 @@ import {
 	parseMatch,
 	refreshMetadata
 } from '$lib/server/services/provider-items';
-import { parseEpisodePick, parseLogForm, todayIso } from '$lib/server/forms';
+import { parseEpisodePick, parseId, parseLogForm, todayIso } from '$lib/server/forms';
 import { ImageError } from '$lib/server/images/store';
 import { canFindSetlists } from '$lib/server/services/concerts';
 import { isTrackedShow } from '$lib/episodes';
@@ -48,11 +48,7 @@ import {
 } from '$lib/server/services/episodes';
 import type { Actions, PageServerLoad } from './$types';
 
-function itemId(params: { id: string }) {
-	const id = Number(params.id);
-	if (!Number.isInteger(id) || id <= 0) error(404, 'Item not found');
-	return id;
-}
+const itemId = (params: { id: string }) => parseId(params.id);
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const detail = getItemDetail(locals.user!.id, itemId(params));

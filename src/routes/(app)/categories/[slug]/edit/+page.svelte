@@ -1,4 +1,6 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
+	import { formatTimestamp } from '$lib/dates';
 	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
@@ -6,7 +8,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import IconPicker from '$lib/components/IconPicker.svelte';
 	import { FIELD_TYPES } from '$lib/fields';
-	import { PROVIDER_LABELS, categoryColor } from '$lib/kinds';
+	import { PROVIDER_LABELS, categoryTint } from '$lib/kinds';
 	import { RELEASE_KINDS } from '$lib/calendar';
 	import { usableView, type ListView } from '$lib/list-view';
 	import type { FieldScope, FieldType, StatusGroup } from '$lib/types';
@@ -236,12 +238,11 @@
 		expiryChoice = link?.expiresAt ? 'custom' : 'none';
 		expiryDate = link?.expiresAt ? localDate(link.expiresAt) : '';
 	});
-	const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' });
 	const views = $derived(
 		link
 			? link.viewCount === 0
 				? 'Not opened yet'
-				: `${link.viewCount === 1 ? '1 view' : `${link.viewCount} views`}${link.lastViewedAt ? ` · last ${when(link.lastViewedAt)}` : ''}`
+				: `${link.viewCount === 1 ? '1 view' : `${link.viewCount} views`}${link.lastViewedAt ? ` · last ${formatTimestamp(link.lastViewedAt)}` : ''}`
 			: ''
 	);
 	async function copyLink() {
@@ -295,11 +296,10 @@
 {:else}
 	<div class="mx-auto max-w-3xl space-y-8">
 		<div>
-			<a href="/c/{c.slug}" class="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-				<Icon name="chevron-left" size={16} />
-				{c.icon}
-				{c.name}
-			</a>
+			<BackLink href="/c/{c.slug}" class="mb-3"
+				>{c.icon}
+				{c.name}</BackLink
+			>
 			<h1 class="text-2xl font-semibold tracking-tight">List settings</h1>
 			{#if data.isNew}
 				<p class="mt-1 text-sm text-muted">
@@ -786,7 +786,7 @@
 						</button>
 					</div>
 					<p class="text-xs text-muted">
-						{`Created ${when(link.createdAt)} · ${views}`}
+						{`Created ${formatTimestamp(link.createdAt)} · ${views}`}
 					</p>
 
 					<form
@@ -819,7 +819,9 @@
 						{/if}
 						<button class="btn" disabled={linkBusy}>Set expiry</button>
 						{#if link.expiresAt && !link.expired}
-							<span class="pb-2 text-sm text-muted">{`Works until the end of ${when(link.expiresAt)}`}</span>
+							<span class="pb-2 text-sm text-muted"
+								>{`Works until the end of ${formatTimestamp(link.expiresAt)}`}</span
+							>
 						{/if}
 					</form>
 
@@ -874,9 +876,7 @@
 		</section>
 
 		<!-- One Save for the whole page, always in reach -->
-		<div
-			class="sticky bottom-[calc(4.5rem+1px+env(safe-area-inset-bottom)+var(--watch-bar,0px))] z-10 md:bottom-4"
-		>
+		<div class="sticky-actions z-10">
 			<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
 				<button class="btn btn-primary" form="list-settings-form" disabled={saving}
 					>{saving ? 'Saving…' : 'Save settings'}</button
@@ -931,18 +931,17 @@
 {#snippet memberSettings()}
 	<div class="mx-auto max-w-3xl space-y-8">
 		<div>
-			<a href="/c/{c.slug}" class="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-				<Icon name="chevron-left" size={16} />
-				{c.icon}
-				{c.name}
-			</a>
+			<BackLink href="/c/{c.slug}" class="mb-3"
+				>{c.icon}
+				{c.name}</BackLink
+			>
 			<h1 class="text-2xl font-semibold tracking-tight">List settings</h1>
 		</div>
 
 		<section class="card flex items-center gap-3 p-4 sm:p-5">
 			<span
 				class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl"
-				style="background: color-mix(in srgb, {categoryColor(c.color)} 16%, transparent)"
+				style="background: {categoryTint(c.color)}"
 				aria-hidden="true">{c.icon}</span
 			>
 			<div class="min-w-0">

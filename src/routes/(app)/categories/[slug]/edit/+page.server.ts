@@ -1,25 +1,19 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { env } from '$env/dynamic/private';
-import { db, schema } from '$lib/server/db';
 import {
 	categoryItemCount,
-	deleteCategory,
+	cleanProviderKinds,
+	deleteCategoryWithItems,
 	getCategoryBySlug,
-	saveFieldChanges,
-	updateCategory,
+	parseOptions,
+	saveListSettings,
+	uniqueStatusKeys,
 	type FieldChange
 } from '$lib/server/services/categories';
-import { deleteItem } from '$lib/server/services/items';
+import { formBool, formString, formText, parseJsonField } from '$lib/server/forms';
 import { cleanDefaultView, isConcertList } from '$lib/server/services/concerts';
-import {
-	householdMembers,
-	leaveList,
-	listSharesOf,
-	saveShares,
-	setMyListSettings
-} from '$lib/server/services/access';
+import { householdMembers, leaveList, listSharesOf, setMyListSettings } from '$lib/server/services/access';
 import {
 	createShareLink,
 	getShareLink,
@@ -29,7 +23,7 @@ import {
 } from '$lib/server/services/share-links';
 import { enabledKinds } from '$lib/server/providers/registry';
 import { setlistfmEnabled } from '$lib/server/providers/setlistfm';
-import { CATEGORY_COLORS, KINDS, LOG_SOURCES, keepHiddenKinds } from '$lib/kinds';
+import { CATEGORY_COLORS, KINDS, LOG_SOURCES } from '$lib/kinds';
 import { cleanIcon } from '$lib/icons';
 import { FIELD_TYPES, slugify } from '$lib/fields';
 import type { FieldType, ShareRole } from '$lib/types';
@@ -106,72 +100,32 @@ const SHARE_CHOICES = new Map<string, ShareRole | null>([
 	['edit', 'edit']
 ]);
 
-function parseOptions(raw: string) {
-	return Array.from(
-		new Set(
-			String(raw ?? '')
-				.split(/[,\n]/)
-				.map((s) => s.trim().slice(0, 100))
-				.filter(Boolean)
-		)
-	).slice(0, 100);
-}
-
 export const actions: Actions = {
 	save: async ({ request, locals, params }) => {
 		const userId = locals.user!.id;
 		const category = ownedCategory(userId, params.slug);
 		const form = await request.formData();
-		const name = String(form.get('name') ?? '')
-			.trim()
-			.slice(0, 60);
+		const name = formText(form, 'name', 60);
 		if (!name) return fail(400, { message: 'Give the list a name.' });
-		const color = String(form.get('color') ?? 'slate');
+		const color = formString(form, 'color', 'slate');
 
-		let statusesRaw: unknown;
-		try {
-			statusesRaw = JSON.parse(String(form.get('statuses_json') ?? '[]'));
-		} catch {
-			return fail(400, { message: 'Statuses could not be read.' });
-		}
-		const parsed = StatusList.safeParse(statusesRaw);
-		if (!parsed.success)
-			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Check the statuses.' });
-		const used = new Set<string>();
-		const statuses = parsed.data.map((s) => {
-			let key = s.key || slugify(s.label);
-			while (used.has(key)) key = `${key}-2`;
-			used.add(key);
-			return { key, label: s.label, group: s.group };
+		const parsedStatuses = parseJsonField(form, 'statuses_json', StatusList, {
+			unreadable: 'Statuses could not be read.',
+			invalid: (e) => e.issues[0]?.message ?? 'Check the statuses.'
 		});
+		if (!parsedStatuses.ok) return fail(400, { message: parsedStatuses.message });
+		const statuses = uniqueStatusKeys(parsedStatuses.data);
 
-		const validKinds = new Set<string>([...KINDS.map((k) => k.key), ...LOG_SOURCES.map((s) => s.key)]);
-		const providerKinds = keepHiddenKinds(
-			form
-				.getAll('providerKinds')
-				.map(String)
-				.filter((k) => validKinds.has(k)),
+		const providerKinds = cleanProviderKinds(
+			form.getAll('providerKinds').map(String),
 			category.providerKinds
 		);
-		// Extras (setlists…) only go with the kind of list they belong to
-		for (const s of LOG_SOURCES) {
-			if (!s.forKinds.some((k) => providerKinds.includes(k))) {
-				const i = providerKinds.indexOf(s.key);
-				if (i !== -1) providerKinds.splice(i, 1);
-			}
-		}
 
 		// Fields: renamed, reordered, added or removed on the page, all saved here
-		let fieldsRaw: unknown;
-		try {
-			fieldsRaw = JSON.parse(String(form.get('fields_json') ?? '[]'));
-		} catch {
-			return fail(400, { message: 'The fields could not be read. Reload the page and try again.' });
-		}
-		const fieldList = FieldList.safeParse(fieldsRaw);
-		if (!fieldList.success) {
-			return fail(400, { message: 'The fields could not be read. Reload the page and try again.' });
-		}
+		const fieldList = parseJsonField(form, 'fields_json', FieldList, {
+			unreadable: 'The fields could not be read. Reload the page and try again.'
+		});
+		if (!fieldList.ok) return fail(400, { message: fieldList.message });
 		const fields: FieldChange[] = [];
 		for (const f of fieldList.data) {
 			const label = f.label.trim();
@@ -195,44 +149,36 @@ export const actions: Actions = {
 			shares.push({ userId: p.id, role: SHARE_CHOICES.get(String(choice))! });
 		}
 
-		const slug = db().transaction(() => {
-			const s = updateCategory(userId, category.id, {
+		const slug = saveListSettings(
+			userId,
+			category.id,
+			{
 				name,
 				icon: cleanIcon(form.get('icon')),
 				color: color in CATEGORY_COLORS ? color : 'slate',
 				statuses,
 				providerKinds,
-				showUpNext: form.get('showUpNext') === 'on',
+				showUpNext: formBool(form, 'showUpNext'),
 				defaultView: cleanDefaultView(userId, category.id, form.get('defaultView')),
 				// Only on the page for lists of shows, movies or games; otherwise left as it is
-				showInCalendar: form.has('calendar_setting') ? form.get('showInCalendar') === 'on' : undefined,
+				showInCalendar: form.has('calendar_setting') ? formBool(form, 'showInCalendar') : undefined,
 				// Only on the page for shared lists; otherwise left as it is
-				compareEnabled: form.has('compare_setting') ? form.get('compareEnabled') === 'on' : undefined
-			});
-			saveFieldChanges(category.id, fields);
-			saveShares(userId, category.id, shares);
-			return s;
-		});
+				compareEnabled: form.has('compare_setting') ? formBool(form, 'compareEnabled') : undefined
+			},
+			fields,
+			shares
+		);
 		redirect(303, `/categories/${slug}/edit?saved=1`);
 	},
 
 	delete: async ({ request, locals, params }) => {
 		const userId = locals.user!.id;
 		const category = ownedCategory(userId, params.slug);
-		const confirmName = String((await request.formData()).get('confirm') ?? '').trim();
+		const confirmName = formText(await request.formData(), 'confirm');
 		if (confirmName !== category.name) {
 			return fail(400, { deleteMessage: `Type “${category.name}” to confirm.` });
 		}
-		if (categoryItemCount(category.id) > 0) {
-			// Remove stored photo files first; rows cascade with the category
-			const ids = db()
-				.select({ id: schema.items.id })
-				.from(schema.items)
-				.where(eq(schema.items.categoryId, category.id))
-				.all();
-			for (const { id } of ids) await deleteItem(userId, id);
-		}
-		deleteCategory(userId, category.id);
+		await deleteCategoryWithItems(userId, category.id);
 		redirect(303, '/categories');
 	},
 
@@ -254,7 +200,7 @@ export const actions: Actions = {
 		const userId = locals.user!.id;
 		const category = ownedCategory(userId, params.slug);
 		const form = await request.formData();
-		const expiresAt = parseExpiry(String(form.get('expiry') ?? ''), String(form.get('expiry_date') ?? ''));
+		const expiresAt = parseExpiry(formString(form, 'expiry'), formString(form, 'expiry_date'));
 		if (expiresAt === 'invalid') return fail(400, { shareMessage: 'Pick a day that is still to come.' });
 		setShareExpiry(userId, category.id, expiresAt);
 		return { share: shareLinkView(userId, category.id, url) };

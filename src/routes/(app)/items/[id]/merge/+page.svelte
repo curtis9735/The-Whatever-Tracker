@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 
@@ -11,10 +12,7 @@
 
 <div class="mx-auto max-w-2xl space-y-6">
 	<div>
-		<a href="/items/{item.id}" class="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-			<Icon name="chevron-left" size={16} />
-			{item.title}
-		</a>
+		<BackLink href="/items/{item.id}" class="mb-3">{item.title}</BackLink>
 		<h1 class="text-2xl font-semibold tracking-tight">Merge with another item</h1>
 		<p class="mt-1 text-sm text-muted">
 			“{item.title}” stays. Pick the other {cat.icon}

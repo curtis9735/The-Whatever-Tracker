@@ -19,7 +19,7 @@ export function db(): DB {
 	return instance;
 }
 
-export function openDatabase(file: string, migrationsDir: string): DB {
+function openDatabase(file: string, migrationsDir: string): DB {
 	sqlite = new Database(file);
 	sqlite.pragma('journal_mode = WAL');
 	sqlite.pragma('synchronous = NORMAL');

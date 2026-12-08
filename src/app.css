@@ -166,3 +166,17 @@ body {
 .pb-safe {
 	padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* The Save / Cancel bar pinned above the bottom navigation (and the now-watching bar) on phones */
+@utility sticky-actions {
+	@apply sticky bottom-[calc(4.5rem+1px+env(safe-area-inset-bottom)+var(--watch-bar,0px))] md:bottom-4;
+}
+
+/* A row of chips or cards that scrolls sideways on phones, bleeding to the screen edges */
+@utility scroll-strip {
+	@apply -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0;
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}

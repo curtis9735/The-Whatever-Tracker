@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { rawDb } from '../db';
+import { parseKinds, parseObject, parseStatuses } from '../json';
 import { isSafeRelativePath } from '../images/store';
 import { listAccess, requireAccess } from './access';
 import { getItemTags, localDay, logEpisodesSql } from './items';
@@ -161,8 +162,8 @@ function resolve(token: string, now: number): Shared | null {
 	return {
 		...r,
 		token,
-		statuses: JSON.parse(r.statuses) as StatusDef[],
-		providerKinds: JSON.parse(r.providerKinds) as string[],
+		statuses: parseStatuses(r.statuses),
+		providerKinds: parseKinds(r.providerKinds),
 		itemFields: defs.filter((f) => f.scope === 'item'),
 		logFields: defs.filter((f) => f.scope === 'log')
 	};
@@ -268,7 +269,7 @@ export function viewSharedList(token: string, now = Date.now()): SharedList {
 	const items = rows.map((r): SharedCard => {
 		const status = r.status ? (groups.get(r.status) ?? null) : null;
 		if (status?.group === 'planned') used.add(status.key);
-		const custom = parseJson(r.custom);
+		const custom = parseObject(r.custom);
 		const parts: string[] = [];
 		for (const f of cardFields) {
 			// TV progress reads "S3 E5" rather than "3 · 5"
@@ -378,7 +379,7 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 		| undefined;
 	if (!item) notFound();
 
-	const custom = parseJson(item.custom);
+	const custom = parseObject(item.custom);
 	const filled = (def: FieldDef, values: Record<string, unknown>) => {
 		const v = values[def.key];
 		return v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length);
@@ -432,8 +433,8 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 		: [];
 
 	const logs = logRows.map((l): SharedLog => {
-		const lc = parseJson(l.custom);
-		const setlist = (parseJson(l.external).setlist ?? null) as Partial<SetlistEvent> | null;
+		const lc = parseObject(l.custom);
+		const setlist = (parseObject(l.external).setlist ?? null) as Partial<SetlistEvent> | null;
 		return {
 			id: l.id,
 			date: l.date,
@@ -456,7 +457,7 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 		)
 		.get(s.ownerId, item.id) as { plays: number | null; lastUts: number | null };
 
-	const meta = (item.metadata ? parseJson(item.metadata) : {}) as {
+	const meta = (item.metadata ? parseObject(item.metadata) : {}) as {
 		genres?: unknown;
 		facts?: unknown;
 	};
@@ -522,13 +523,4 @@ export function sharedImageFile(token: string, imageId: number, size: 'thumb' | 
 	if (!row || row.kind === 'url_link') return null;
 	const rel = size === 'thumb' ? row.thumb || row.path : row.path;
 	return rel && isSafeRelativePath(rel) ? rel : null;
-}
-
-function parseJson(s: string | null): Record<string, unknown> {
-	try {
-		const v = s ? JSON.parse(s) : {};
-		return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-	} catch {
-		return {};
-	}
 }

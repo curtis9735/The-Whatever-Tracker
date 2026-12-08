@@ -101,6 +101,20 @@ describe('bulk edit', () => {
 		expect(exists(h.c.id)).toBe(true);
 	});
 
+	it('a failure part-way through deletes nothing', async () => {
+		const h = setup();
+		rawDb().exec(
+			`CREATE TRIGGER fail_delete BEFORE DELETE ON items WHEN old.id = ${h.b.id} BEGIN SELECT RAISE(ABORT, 'boom'); END`
+		);
+		try {
+			await expect(bulk.bulkDelete(h.owner.id, h.list.id, [h.a.id, h.b.id])).rejects.toThrow('boom');
+			expect(exists(h.a.id)).toBe(true);
+			expect(exists(h.b.id)).toBe(true);
+		} finally {
+			rawDb().exec('DROP TRIGGER fail_delete');
+		}
+	});
+
 	it('an editor skips items others have tracked', async () => {
 		const h = setup();
 		// The owner has a status on every item, so the editor may not delete them

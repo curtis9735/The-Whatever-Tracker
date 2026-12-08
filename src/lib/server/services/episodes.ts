@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { rawDb } from '../db';
+import { parseObject } from '../json';
 import { tmdbSeason, tmdbTvShow } from '../providers/tmdb';
 import { ProviderError } from '../providers/util';
 import { getCategoryById } from './categories';
@@ -547,12 +548,7 @@ export function applySavedProgress(userId: number, itemId: number, guide: Episod
 		const row = sqlite
 			.prepare('SELECT custom FROM items WHERE id = ? AND user_id = ?')
 			.get(itemId, userId) as { custom: string } | undefined;
-		let custom: Record<string, unknown> = {};
-		try {
-			custom = JSON.parse(row?.custom ?? '{}');
-		} catch {
-			/* nothing saved */
-		}
+		const custom = parseObject(row?.custom);
 		const season = Number(custom.current_season);
 		const episode = Number(custom.current_episode);
 		if (!Number.isInteger(season) || season < 1) return 'none';

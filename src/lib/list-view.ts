@@ -4,7 +4,7 @@
  */
 export type ListView = 'grid' | 'list' | 'shows' | 'compare';
 
-export const LIST_VIEWS: readonly ListView[] = ['grid', 'list', 'shows', 'compare'];
+const LIST_VIEWS: readonly ListView[] = ['grid', 'list', 'shows', 'compare'];
 
 /** A stored or submitted view name, or null if it isn't one */
 export function parseListView(raw: unknown): ListView | null {
