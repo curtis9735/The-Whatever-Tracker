@@ -50,24 +50,25 @@
 	let open = $state<{ episode: number; mode: 'when' | 'plays'; otherDate: boolean } | null>(null);
 	let seasonWhen = $state<false | 'choose' | 'date'>(false);
 
+	// Fetch again when the season or `version` (bumped after every change) changes. Only the newest
+	// request counts: a change can land while an older fetch is still out, so that one is aborted.
 	$effect(() => {
 		void version;
-		load();
+		const c = new AbortController();
+		load(itemId, season, c.signal);
+		return () => c.abort();
 	});
 
-	let latest = 0;
-	async function load() {
-		// Only the newest request counts (a change can land while an older fetch is still out)
-		const mine = ++latest;
+	async function load(id: number, n: number, signal: AbortSignal) {
 		try {
-			const res = await fetch(`/items/${itemId}/episodes?season=${season}`);
+			const res = await fetch(`/items/${id}/episodes?season=${n}`, { signal });
 			if (!res.ok) throw new Error();
 			const fresh = await res.json();
-			if (mine !== latest) return;
+			if (signal.aborted) return;
 			view = fresh;
 			failed = false;
 		} catch {
-			if (mine === latest) failed = true;
+			if (!signal.aborted) failed = true;
 		}
 	}
 

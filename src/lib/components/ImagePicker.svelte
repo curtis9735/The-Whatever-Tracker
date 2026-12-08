@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
 
 	let {
@@ -11,8 +11,7 @@
 	let previews = $state<{ key: string; url: string }[]>([]);
 	let cameraInput: HTMLInputElement;
 	let galleryInput: HTMLInputElement;
-	// svelte-ignore state_referenced_locally
-	let showUrl = $state(!!defaultUrl);
+	let showUrl = $state(untrack(() => !!defaultUrl));
 
 	function refresh() {
 		for (const p of previews) URL.revokeObjectURL(p.url);

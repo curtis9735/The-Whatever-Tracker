@@ -1,5 +1,6 @@
 <script lang="ts">
 	import BackLink from '$lib/components/BackLink.svelte';
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { imageSrc } from '$lib/images';
 	import type { SetlistEvent } from '$lib/types';
@@ -13,23 +14,31 @@
 	let { data, form } = $props();
 	const existing = $derived((data.log.external as { setlist?: SetlistEvent } | null)?.setlist ?? null);
 
-	// svelte-ignore state_referenced_locally
-	let chosen = $state<SetlistEvent | null>(existing);
-	// svelte-ignore state_referenced_locally
-	let logDate = $state<string>(data.log.date);
-	// svelte-ignore state_referenced_locally
-	let logLocation = $state<string>(data.log.location ?? '');
+	// Form fields start from the log being edited, then belong to the user
+	let chosen = $state<SetlistEvent | null>(untrack(() => existing));
+	let logDate = $state<string>(untrack(() => data.log.date));
+	let logLocation = $state<string>(untrack(() => data.log.location ?? ''));
 	let keepSetlist = $state(true);
 	let busy = $state(false);
 
 	// Shows linked to TMDB: which episode this log is for
-	// svelte-ignore state_referenced_locally
-	let epSeason = $state<number | null>(data.plays.length === 1 ? data.plays[0].season : null);
-	// svelte-ignore state_referenced_locally
-	let epNumber = $state<number | null>(data.plays.length === 1 ? data.plays[0].episode : null);
+	let epSeason = $state<number | null>(
+		untrack(() => (data.plays.length === 1 ? data.plays[0].season : null))
+	);
+	let epNumber = $state<number | null>(
+		untrack(() => (data.plays.length === 1 ? data.plays[0].episode : null))
+	);
 	let seasons = $state<{ number: number; aired: number; episodeCount: number }[]>([]);
 	$effect(() => {
-		data.seasons?.then((s) => (seasons = s));
+		const p = data.seasons;
+		if (!p) return;
+		let live = true;
+		p.then((s) => {
+			if (live) seasons = s;
+		});
+		return () => {
+			live = false;
+		};
 	});
 	const playsLabel = $derived(
 		data.plays.length > 1

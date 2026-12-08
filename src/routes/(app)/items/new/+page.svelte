@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -22,8 +23,7 @@
 	const setlistShow = $derived(data.setlistReady && cat.providerKinds.includes(SETLIST_SOURCE));
 
 	// Look the name up on this list's metadata sources (e.g. TMDB for Movies) as it's typed
-	// svelte-ignore state_referenced_locally
-	let title = $state(data.defaults.title);
+	let title = $state(untrack(() => data.defaults.title));
 	let match = $state<SearchResult | null>(null);
 	const matchKinds = $derived(data.searchKinds.filter((k) => cat.providerKinds.includes(k)));
 	const missingSources = $derived(

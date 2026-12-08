@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { RATING_MAX, toDisplay } from '$lib/ratings';
 
 	let {
@@ -15,8 +16,7 @@
 	} = $props();
 
 	// Whole number out of 10; null = unrated. Seeded once; parents re-key to reset.
-	// svelte-ignore state_referenced_locally
-	let current = $state<number | null>(value === null ? null : Math.round(toDisplay(value)!));
+	let current = $state<number | null>(untrack(() => (value === null ? null : Math.round(toDisplay(value)!))));
 	const numbers = Array.from({ length: RATING_MAX }, (_, i) => i + 1);
 </script>
 

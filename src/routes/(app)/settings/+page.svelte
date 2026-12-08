@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import InstallApp from '$lib/components/InstallApp.svelte';
@@ -48,11 +49,9 @@
 		};
 	};
 	// --- Summary rows of the collapsible cards ---
-	// svelte-ignore state_referenced_locally
-	const lookups = data.integrations.filter((i) => i.fields.length || i.enabled);
-	// svelte-ignore state_referenced_locally
-	const connected = lookups.filter((i) => i.enabled).length;
-	const lookupsSummary = `${connected} of ${lookups.length} connected`;
+	const lookups = $derived(data.integrations.filter((i) => i.fields.length || i.enabled));
+	const connected = $derived(lookups.filter((i) => i.enabled).length);
+	const lookupsSummary = $derived(`${connected} of ${lookups.length} connected`);
 	const plexFailed = (e: { at: number; result: string }) =>
 		Date.now() - e.at < 2 * 86_400_000 && /^(Failed|Couldn't)/.test(e.result);
 	const plexSummary = $derived(
@@ -69,20 +68,26 @@
 		newest ? `Last backup ${ago(new Date(newest.modified).getTime())}` : 'No backups yet'
 	);
 
-	// Open by default only when something needs attention
-	// svelte-ignore state_referenced_locally
+	// Open by default only when something needs attention. Only the starting state: reloading the
+	// data must not fold or unfold a card the user has opened or closed.
 	let lookupsOpen = $state(
-		connected === 0 ||
-			!!(form && 'integration' in form && (form.integration as unknown) && 'error' in form && form.error)
+		untrack(
+			() =>
+				connected === 0 ||
+				!!(form && 'integration' in form && (form.integration as unknown) && 'error' in form && form.error)
+		)
 	);
-	// svelte-ignore state_referenced_locally
 	let plexOpen = $state(
-		(!plex.enabled && !plex.plexUsername && plex.viaUserId === null && plex.tmdbReady) ||
-			plex.events.some(plexFailed)
+		untrack(
+			() =>
+				(!plex.enabled && !plex.plexUsername && plex.viaUserId === null && plex.tmdbReady) ||
+				plex.events.some(plexFailed)
+		)
 	);
-	// svelte-ignore state_referenced_locally
 	let backupsOpen = $state(
-		!data.backups.length || Date.now() - new Date(data.backups[0].modified).getTime() > 2 * 86_400_000
+		untrack(
+			() => !data.backups.length || Date.now() - new Date(data.backups[0].modified).getTime() > 2 * 86_400_000
+		)
 	);
 
 	function size(n: number) {

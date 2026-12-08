@@ -14,13 +14,15 @@
 	const n = (v: number) => v.toLocaleString();
 	const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
 
-	async function poll() {
+	async function poll(signal: AbortSignal) {
 		try {
 			const res = await fetch(`/settings/import/status?token=${encodeURIComponent(token)}`, {
-				cache: 'no-store'
+				cache: 'no-store',
+				signal
 			});
 			if (!res.ok) return;
 			const s = (await res.json()) as JobStatus;
+			if (signal.aborted) return;
 			if (s.state === 'ready' && status?.state !== 'ready') {
 				picks = Object.fromEntries(
 					s.preview.lists.map((l) => [l.kind, l.options[0] ? String(l.options[0].id) : 'new'])
@@ -37,9 +39,14 @@
 
 	$effect(() => {
 		if (!polling) return;
-		void poll();
-		const t = setInterval(poll, 1000);
-		return () => clearInterval(t);
+		const ctrl = new AbortController(); // a poll still in flight when this stops must not land
+		const tick = () => poll(ctrl.signal);
+		void tick();
+		const t = setInterval(tick, 1000);
+		return () => {
+			clearInterval(t);
+			ctrl.abort();
+		};
 	});
 
 	async function start() {

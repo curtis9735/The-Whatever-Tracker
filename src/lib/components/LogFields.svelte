@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { FieldDef } from '$lib/types';
 	import FieldInput from './FieldInput.svelte';
 	import RatingInput from './RatingInput.svelte';
@@ -33,10 +34,10 @@
 	} = $props();
 
 	// Seed unbound values once from the initial props
-	// svelte-ignore state_referenced_locally
-	if (date === undefined) date = values.date ?? dateDefault;
-	// svelte-ignore state_referenced_locally
-	if (location === undefined) location = values.location ?? '';
+	untrack(() => {
+		if (date === undefined) date = values.date ?? dateDefault;
+		if (location === undefined) location = values.location ?? '';
+	});
 </script>
 
 <div class="space-y-4">

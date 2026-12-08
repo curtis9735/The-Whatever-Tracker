@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { formatDate } from '$lib/dates';
 	import { seasonLabel } from '$lib/episodes';
 
@@ -39,8 +40,7 @@
 
 	const choices = $derived(seasons.filter((s) => (airedOnly ? s.aired > 0 : s.episodeCount > 0)));
 	// What it started with (an existing log's episode) stays selectable even if TMDB no longer lists it
-	// svelte-ignore state_referenced_locally
-	const initial = { season, episode };
+	const initial = untrack(() => ({ season, episode }));
 	const initialSeasonGone = $derived(
 		initial.season !== null &&
 			initial.season !== undefined &&
@@ -64,9 +64,12 @@
 		const s = season;
 		if (s === null || s === undefined || !seasons.length) {
 			episodes = [];
+			phase = 'idle';
 			return;
 		}
 		load(s);
+		// A season that is no longer picked must not fill in its episodes late
+		return () => controller?.abort();
 	});
 
 	async function load(s: number) {

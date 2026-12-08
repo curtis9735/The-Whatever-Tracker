@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatTimestamp } from '$lib/dates';
@@ -8,21 +9,16 @@
 	/** Share with a link: people without an account, read-only. Its own forms, apart from the main one. */
 	let { shareLink, message }: { shareLink: PageData['shareLink']; message?: string } = $props();
 
-	// Kept here (not reloaded with the page) so turning it on or off never discards unsaved edits above
-	// svelte-ignore state_referenced_locally
-	let link = $state(shareLink);
-	$effect(() => {
-		link = shareLink;
-	});
+	// Kept here (not reloaded with the page) so turning it on or off never discards unsaved edits above.
+	// It starts from the saved link and is replaced by each action's answer; the page remounts this card
+	// when the saved data changes.
+	let link = $state(untrack(() => shareLink));
 	let linkBusy = $state(false);
 	let copied = $state(false);
 	let linkInput = $state<HTMLInputElement>();
-	let expiryChoice = $state('none');
-	let expiryDate = $state('');
-	$effect(() => {
-		expiryChoice = link?.expiresAt ? 'custom' : 'none';
-		expiryDate = link?.expiresAt ? localDate(link.expiresAt) : '';
-	});
+	// What the Expires boxes show follows the link, and can be changed locally until the link changes
+	let expiryChoice = $derived(link?.expiresAt ? 'custom' : 'none');
+	let expiryDate = $derived(link?.expiresAt ? localDate(link.expiresAt) : '');
 	const views = $derived(
 		link
 			? link.viewCount === 0

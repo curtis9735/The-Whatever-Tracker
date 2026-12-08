@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { FieldDef, StatusDef } from '$lib/types';
 	import FieldInput from './FieldInput.svelte';
 	import RatingInput from './RatingInput.svelte';
@@ -48,14 +48,14 @@
 		showRating?: boolean;
 	} = $props();
 
-	// svelte-ignore state_referenced_locally
-	if (title === undefined) title = values.title ?? '';
-	// svelte-ignore state_referenced_locally
-	if (status === undefined)
-		status = values.status ?? (allowNoStatus ? '' : (category.statuses[0]?.key ?? ''));
+	// Seed unbound values once from the initial props
+	untrack(() => {
+		if (title === undefined) title = values.title ?? '';
+		if (status === undefined)
+			status = values.status ?? (allowNoStatus ? '' : (category.statuses[0]?.key ?? ''));
+	});
 
-	// svelte-ignore state_referenced_locally
-	let showBarcode = $state(!!values.barcode);
+	let showBarcode = $state(untrack(() => !!values.barcode));
 </script>
 
 <div class="space-y-4">

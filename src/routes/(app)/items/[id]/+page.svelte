@@ -62,7 +62,15 @@
 				meta.providerDescription === item.description)
 	);
 
-	let logOpen = $state(false);
+	// Going straight to another item (e.g. from search) starts with its log form closed: these reset
+	// whenever the item id changes, and stay assignable (AddLogPanel binds to them)
+	// (keyed on the id alone: a $derived only notifies when its value changes, so refreshing the same
+	// item's data, e.g. after a status change, leaves an open form alone)
+	const itemId = $derived(data.item.id);
+	let logOpen = $derived.by(() => {
+		void itemId;
+		return false;
+	});
 	let logFormKey = $state(0);
 
 	// Episodes (shows linked to TMDB) are streamed in, so the page never waits for TMDB
@@ -84,18 +92,13 @@
 	/** Bumped after every episode change, so open seasons fetch their episodes again */
 	let episodesVersion = $state(0);
 	const statusGroup = $derived(cat.statuses.find((s) => s.key === item.status)?.group);
-	let logSeason = $state<number | null>(null);
-	let logEpisode = $state<number | null>(null);
-
-	// Going straight to another item (e.g. from search) starts with its log form closed
-	// svelte-ignore state_referenced_locally
-	let shownItem = data.item.id;
-	$effect(() => {
-		if (data.item.id === shownItem) return;
-		shownItem = data.item.id;
-		logOpen = false;
-		logSeason = null;
-		logEpisode = null;
+	let logSeason = $derived.by((): number | null => {
+		void itemId;
+		return null;
+	});
+	let logEpisode = $derived.by((): number | null => {
+		void itemId;
+		return null;
 	});
 
 	/** Opens "Add log", for an episode or (shows) the next one */

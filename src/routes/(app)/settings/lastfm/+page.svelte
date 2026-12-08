@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
@@ -9,12 +10,9 @@
 
 	type Status = NonNullable<typeof data.account>;
 
-	// The status while the page is open: the load data, refreshed by polling while something runs
-	// svelte-ignore state_referenced_locally
-	let live = $state<Status | null>(data.account);
-	$effect(() => {
-		live = data.account;
-	});
+	// The status while the page is open: the load data, refreshed by polling while something runs.
+	// Assigned by the poll below; follows the load data again whenever that is reloaded.
+	let live = $derived<Status | null>(data.account);
 	const a = $derived(live);
 	const running = $derived(!!a && a.state !== 'idle');
 	/** Stuck on an error (the list one aside, which doesn't stop the reading): nothing is moving */
@@ -22,10 +20,11 @@
 
 	$effect(() => {
 		if (!running) return;
+		const ctrl = new AbortController(); // a poll still in flight when this stops must not land
 		const t = setInterval(
 			async () => {
 				try {
-					const res = await fetch('/api/lastfm/status', { cache: 'no-store' });
+					const res = await fetch('/api/lastfm/status', { cache: 'no-store', signal: ctrl.signal });
 					if (!res.ok) return;
 					const s = await res.json();
 					if (!s.connected) {
@@ -42,7 +41,10 @@
 			},
 			stuck ? 30_000 : 3000
 		);
-		return () => clearInterval(t);
+		return () => {
+			clearInterval(t);
+			ctrl.abort();
+		};
 	});
 
 	const n = (v: number) => v.toLocaleString();
@@ -73,13 +75,10 @@
 				(data.lists.some((l) => l.hasAlbumKind) ? data.lists.find((l) => l.hasAlbumKind)!.id : 'new')
 		)
 	);
-	// svelte-ignore state_referenced_locally
-	let pick = $state(defaultPick);
-	// svelte-ignore state_referenced_locally
-	let savePick = $state(String(data.account?.categoryId ?? ''));
-	$effect(() => {
-		savePick = String(data.account?.categoryId ?? '');
-	});
+	// Only the starting choice: the user's pick must not jump when the lists reload
+	let pick = $state(untrack(() => defaultPick));
+	// The list picked for saving follows the connected account's, until the user changes it
+	let savePick = $derived(String(data.account?.categoryId ?? ''));
 
 	function warning(id: string) {
 		const l = data.lists.find((x) => String(x.id) === id);

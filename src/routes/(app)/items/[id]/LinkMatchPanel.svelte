@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import MetadataMatch from '$lib/components/MetadataMatch.svelte';
@@ -14,8 +15,8 @@
 
 	let busy = $state(false);
 	let linkOpen = $state(false);
-	// svelte-ignore state_referenced_locally
-	let linkQuery = $state(title);
+	// Starts as the item's title, then belongs to the user
+	let linkQuery = $state(untrack(() => title));
 	let linkMatch = $state<SearchResult | null>(null);
 </script>
 
