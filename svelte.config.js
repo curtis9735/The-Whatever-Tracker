@@ -14,7 +14,14 @@ const config = {
 			directives: {
 				'default-src': ['self'],
 				// wasm-unsafe-eval lets the barcode scanner compile its (self-hosted) WebAssembly decoder
-				'script-src': ['self', 'wasm-unsafe-eval'],
+				// The hash allows only Svelte's own `onerror="this.__e=event"` on server-rendered images, which
+				// catches an image that fails before the page hydrates so its fallback still runs
+				'script-src': [
+					'self',
+					'wasm-unsafe-eval',
+					'unsafe-hashes',
+					'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='
+				],
 				'style-src': ['self', 'unsafe-inline'],
 				// Linked images and provider artwork (TMDB, IGDB, BGG, Cover Art Archive) load from anywhere
 				'img-src': ['self', 'data:', 'blob:', 'https:', 'http:'],

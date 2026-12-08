@@ -3,12 +3,16 @@
 	import { goto } from '$app/navigation';
 	import ItemForm from '$lib/components/ItemForm.svelte';
 	import { PROGRESS_KEYS } from '$lib/episodes';
+	import { unsavedChanges } from '$lib/unsaved.svelte';
 
 	let { data, form } = $props();
 	const cat = $derived(data.target.category);
 	// On a shared list, status and favorite are each person's own
 	const shared = $derived(cat.access !== 'owner' || cat.sharedWith > 0);
 	let busy = $state(false);
+	// Only one of the two forms below is on the page
+	let formEl = $state<HTMLFormElement>();
+	const unsaved = unsavedChanges(() => formEl);
 </script>
 
 <svelte:head
@@ -47,11 +51,14 @@
 		<form
 			method="POST"
 			class="space-y-6"
+			bind:this={formEl}
 			use:enhance={() => {
 				busy = true;
+				unsaved.markSaving();
 				return async ({ update }) => {
 					await update({ reset: false });
 					busy = false;
+					unsaved.doneSaving();
 				};
 			}}
 		>
@@ -74,11 +81,14 @@
 					allowNoStatus={!data.item.status}
 				/>
 			{/key}
-			<div class="sticky-actions flex gap-3">
-				<button class="btn btn-primary flex-1 shadow-lg sm:flex-none" disabled={busy}
-					>{busy ? 'Saving…' : 'Save changes'}</button
-				>
-				<a class="btn shadow-lg" href="/items/{data.item.id}">Cancel</a>
+			<div class="sticky-actions">
+				<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
+					<button class="btn btn-primary flex-1 sm:flex-none" disabled={busy}
+						>{busy ? 'Saving…' : 'Save changes'}</button
+					>
+					<a class="btn" href="/items/{data.item.id}">Cancel</a>
+					{#if unsaved.dirty}<p class="text-sm text-muted">You have unsaved changes.</p>{/if}
+				</div>
 			</div>
 		</form>
 	{:else}
@@ -89,11 +99,14 @@
 		<form
 			method="POST"
 			class="space-y-4"
+			bind:this={formEl}
 			use:enhance={() => {
 				busy = true;
+				unsaved.markSaving();
 				return async ({ update }) => {
 					await update({ reset: false });
 					busy = false;
+					unsaved.doneSaving();
 				};
 			}}
 		>

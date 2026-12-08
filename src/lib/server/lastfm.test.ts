@@ -937,6 +937,43 @@ describe('deleted albums', () => {
 		expect(sync.getLastfmAccount(w.user.id)!.removedCount).toBe(0);
 		expect(sync.readdRemovedAlbums(w.user.id)).toBe(0);
 	});
+
+	it('re-adding that fails part-way leaves them deleted, to try again', async () => {
+		const w = listener();
+		server.plays.set(w.lfm, [{ uts: local(2024, 6, 1), artist: 'Band', album: 'Gone2', track: 'a' }]);
+		await connect(w);
+		await drain(w.user.id);
+		await items.deleteItem(w.user.id, itemByTitle(w.list.id, 'Gone2')!.id);
+		rawDb().exec("CREATE TRIGGER boom BEFORE INSERT ON item_logs BEGIN SELECT RAISE(ABORT, 'boom'); END");
+		try {
+			expect(() => sync.readdRemovedAlbums(w.user.id)).toThrow('boom');
+		} finally {
+			rawDb().exec('DROP TRIGGER boom');
+		}
+		expect(itemByTitle(w.list.id, 'Gone2')).toBeUndefined();
+		expect(albumRow(w.user.id, 'Gone2').linkedAt).not.toBeNull();
+		expect(sync.getLastfmAccount(w.user.id)!.removedCount).toBe(1);
+		expect(sync.readdRemovedAlbums(w.user.id)).toBe(1);
+	});
+});
+
+describe('connecting', () => {
+	it('a failure while saving the account leaves no new list behind', async () => {
+		const user = person();
+		server.plays.set(`fm${user.id}`, []);
+		rawDb().exec(
+			"CREATE TRIGGER boom BEFORE INSERT ON lastfm_accounts BEGIN SELECT RAISE(ABORT, 'boom'); END"
+		);
+		try {
+			await expect(
+				sync.connectLastfm(user.id, { username: `fm${user.id}`, categoryId: 'new' })
+			).rejects.toThrow('boom');
+		} finally {
+			rawDb().exec('DROP TRIGGER boom');
+		}
+		expect(categories.listCategories(user.id)).toHaveLength(0);
+		expect(sync.getLastfmAccount(user.id)).toBeNull();
+	});
 });
 
 // --- 13: errors ---------------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import BackLink from '$lib/components/BackLink.svelte';
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
+	import { unsavedChanges } from '$lib/unsaved.svelte';
 	import { page } from '$app/state';
 	import IconPicker from '$lib/components/IconPicker.svelte';
 	import { RELEASE_KINDS } from '$lib/calendar';
@@ -57,34 +57,10 @@
 
 	// --- Unsaved changes ------------------------------------------------------------------
 	let formEl = $state<HTMLFormElement>();
-	let baseline = '';
-	let dirty = $state(false);
+	const unsaved = unsavedChanges(() => formEl);
+	const dirty = $derived(unsaved.dirty);
+	const changed = () => unsaved.check();
 	let saving = $state(false);
-	const snapshot = () =>
-		formEl ? JSON.stringify([...new FormData(formEl)].map(([k, v]) => [k, String(v)])) : '';
-
-	/** Compares the form with what was last saved (after the DOM has caught up). */
-	async function changed() {
-		await tick();
-		dirty = snapshot() !== baseline;
-	}
-	// Once the freshly rendered form has settled, that is the saved state to compare against
-	$effect(() => {
-		let cancelled = false;
-		tick().then(() => {
-			if (cancelled) return;
-			baseline = snapshot();
-			dirty = false;
-		});
-		return () => (cancelled = true);
-	});
-
-	beforeNavigate((nav) => {
-		if (!dirty || saving) return;
-		if (nav.willUnload)
-			nav.cancel(); // the browser asks "Leave site?"
-		else if (!confirm('You have unsaved changes. Leave without saving them?')) nav.cancel();
-	});
 
 	const title = $derived(`List settings · ${c.name}`);
 </script>
@@ -126,14 +102,13 @@
 			id="list-settings-form"
 			class="space-y-8"
 			bind:this={formEl}
-			oninput={changed}
-			onchange={changed}
 			use:enhance={() => {
 				saving = true;
+				unsaved.markSaving();
 				return async ({ update }) => {
 					await update({ reset: false });
 					saving = false;
-					changed();
+					unsaved.doneSaving();
 				};
 			}}
 		>

@@ -7,7 +7,7 @@ import {
 	localDay,
 	refreshAverageRating,
 	refreshLastLogged,
-	setTags
+	writeTags
 } from '../services/items';
 import {
 	buildRows,
@@ -167,20 +167,21 @@ function applyPlan(
 			}
 			touched.add(itemId);
 		}
+		// Tags go in the same transaction, so a list never ends up with items but not their tags
+		for (const [itemId, names] of tagWork) {
+			const current = db()
+				.select({ name: schema.tags.name })
+				.from(schema.itemTags)
+				.innerJoin(schema.tags, eq(schema.itemTags.tagId, schema.tags.id))
+				.where(eq(schema.itemTags.itemId, itemId))
+				.all()
+				.map((t) => t.name);
+			// The importer owns the list, so the tags are theirs
+			writeTags(userId, itemId, [...new Set([...current, ...names])]);
+		}
 	});
 
-	// Tags and the search index, once everything is saved
-	for (const [itemId, names] of tagWork) {
-		const current = db()
-			.select({ name: schema.tags.name })
-			.from(schema.itemTags)
-			.innerJoin(schema.tags, eq(schema.itemTags.tagId, schema.tags.id))
-			.where(eq(schema.itemTags.itemId, itemId))
-			.all()
-			.map((t) => t.name);
-		// The importer owns the list, so the tags are theirs
-		setTags(userId, itemId, [...new Set([...current, ...names])]);
-	}
+	// The search index, once everything is saved
 	for (const id of touched) reindexItem(id);
 
 	const counts = { ...countRows(rows, skip), created, updated, logs: logsAdded };

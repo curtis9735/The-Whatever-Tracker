@@ -320,27 +320,9 @@ export function previewYamtrackImport(userId: number, plan: ImportPlan) {
 }
 
 export function applyYamtrackImport(userId: number, plan: ImportPlan) {
-	// Categories first (they use their own transactions)
 	const targets = resolveTargets(userId, Object.keys(plan.counts));
 	const categoryIds: Record<string, number> = {};
 	const createdCategories: string[] = [];
-	for (const [type, target] of Object.entries(targets)) {
-		if (target.categoryId) {
-			categoryIds[type] = target.categoryId;
-			continue;
-		}
-		const template = TEMPLATE_FOR[type as MainType];
-		const cat = template
-			? createCategoryFromTemplate(userId, template)
-			: createCategory(userId, {
-					...GENERIC[type],
-					statuses: YAMTRACK_STATUSES,
-					providerKinds: []
-				});
-		categoryIds[type] = cat.id;
-		createdCategories.push(cat.name);
-	}
-	const statusesFor = new Map(ownLists(userId).map((c) => [c.id, c.statuses]));
 
 	let created = 0;
 	let updated = 0;
@@ -348,7 +330,25 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 	let episodesAdded = 0;
 	const touched: number[] = [];
 
+	// Any new lists and every item go in one transaction: a failure part-way saves none of it
 	db().transaction(() => {
+		for (const [type, target] of Object.entries(targets)) {
+			if (target.categoryId) {
+				categoryIds[type] = target.categoryId;
+				continue;
+			}
+			const template = TEMPLATE_FOR[type as MainType];
+			const cat = template
+				? createCategoryFromTemplate(userId, template)
+				: createCategory(userId, {
+						...GENERIC[type],
+						statuses: YAMTRACK_STATUSES,
+						providerKinds: []
+					});
+			categoryIds[type] = cat.id;
+			createdCategories.push(cat.name);
+		}
+		const statusesFor = new Map(ownLists(userId).map((c) => [c.id, c.statuses]));
 		for (const p of plan.items) {
 			const categoryId = categoryIds[p.mediaType];
 			const statuses = statusesFor.get(categoryId) ?? [];

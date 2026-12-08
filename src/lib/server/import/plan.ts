@@ -8,7 +8,7 @@ import { db, rawDb, schema } from '../db';
 import { reindexItem } from '../search/local';
 import { createCategoryFromTemplate, listCategories } from '../services/categories';
 import { insertWatches, watchedEpisodes } from '../services/episodes';
-import { localDay, refreshAverageRating, refreshLastLogged, setTags } from '../services/items';
+import { localDay, refreshAverageRating, refreshLastLogged, writeTags } from '../services/items';
 import { findExisting } from '../services/provider-items';
 import { TEMPLATE_BY_KEY } from '../templates';
 import { normTitle } from '$lib/import/sheet';
@@ -554,15 +554,19 @@ export async function applyPlan(
 	const kinds = kindsOf(plan);
 	const createdLists: string[] = [];
 	const ctxs = new Map<string, KindCtx>();
-	for (const kind of kinds) {
-		let choice = options.lists[kind] ?? 'new';
-		if (choice === 'new') {
-			const cat = createCategoryFromTemplate(userId, KIND_TARGETS[kind].template);
-			createdLists.push(cat.name);
-			choice = cat.id;
+	// New lists are made in the same transaction as the first chunk of items (or alone if there are none),
+	// so a failure there leaves no empty lists behind
+	const makeLists = () => {
+		for (const kind of kinds) {
+			let choice = options.lists[kind] ?? 'new';
+			if (choice === 'new') {
+				const cat = createCategoryFromTemplate(userId, KIND_TARGETS[kind].template);
+				createdLists.push(cat.name);
+				choice = cat.id;
+			}
+			ctxs.set(kind, kindContext(userId, kind, choice));
 		}
-		ctxs.set(kind, kindContext(userId, kind, choice));
-	}
+	};
 	const totals = new Map(kinds.map((k) => [k, emptyTotals(k)]));
 	const todo = plan.items.filter((p) => p.ref || options.includeUnmatched);
 	let skippedUnmatched = 0;
@@ -573,17 +577,23 @@ export async function applyPlan(
 			totals.get(p.kind)!.unmatched++;
 		}
 	}
+	if (!todo.length) db().transaction(makeLists);
 	for (let i = 0; i < todo.length; i += CHUNK) {
-		const written: number[] = [];
+		const written = new Set<number>();
+		// One chunk is all or nothing: its items, logs, episodes and tags go in together. Only a chunk that
+		// committed is skipped on a re-run; the search index follows once it has.
 		db().transaction(() => {
+			if (i === 0) makeLists();
 			for (const p of todo.slice(i, i + CHUNK)) {
 				const { delta, itemId } = processItem(userId, ctxs.get(p.kind)!, p, false, plan.source);
 				addTo(totals.get(p.kind)!, delta);
-				if (itemId) written.push(itemId);
+				if (itemId) written.add(itemId);
+			}
+			for (const p of todo.slice(i, i + CHUNK)) {
+				const id = applyTags(userId, ctxs.get(p.kind)!, p);
+				if (id) written.add(id);
 			}
 		});
-		// Tags and the search index once the chunk is saved
-		for (const p of todo.slice(i, i + CHUNK)) applyTags(userId, ctxs.get(p.kind)!, p);
 		for (const id of written) reindexItem(id);
 		hooks.onProgress?.(Math.min(i + CHUNK, todo.length), todo.length);
 		await tick();
@@ -592,12 +602,12 @@ export async function applyPlan(
 }
 
 /** Tags are added to the item's own (the importer owns the list) */
-function applyTags(userId: number, ctx: KindCtx, p: PlanItem) {
-	if (!p.tags.length) return;
+function applyTags(userId: number, ctx: KindCtx, p: PlanItem): number | null {
+	if (!p.tags.length) return null;
 	const id = p.ref
 		? findExisting(userId, p.ref.provider, p.ref.providerKind, p.ref.providerId, { ownOnly: true })
 		: (ctx.manual?.get(normTitle(p.title)) ?? null);
-	if (!id) return;
+	if (!id) return null;
 	const current = db()
 		.select({ name: schema.tags.name })
 		.from(schema.itemTags)
@@ -609,5 +619,6 @@ function applyTags(userId: number, ctx: KindCtx, p: PlanItem) {
 	const add = [...new Map(p.tags.map((t) => [t.toLowerCase(), t])).values()].filter(
 		(t) => !have.has(t.toLowerCase())
 	);
-	if (add.length) setTags(userId, id, [...current, ...add]);
+	if (add.length) writeTags(userId, id, [...current, ...add]);
+	return id;
 }

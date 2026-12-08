@@ -27,8 +27,11 @@ export function parseTagInput(raw: string | null | undefined): string[] {
 	).slice(0, 30);
 }
 
-/** Tags belong to the list's owner (`ownerId`), like its items */
-export function setTags(ownerId: number, itemId: number, names: string[]) {
+/**
+ * The database half of setTags (synchronous, no search reindex), so a caller can run it inside its own
+ * transaction and reindex once that has committed. It nests safely inside an outer transaction.
+ */
+export function writeTags(ownerId: number, itemId: number, names: string[]) {
 	db().transaction(() => {
 		db().delete(schema.itemTags).where(eq(schema.itemTags.itemId, itemId)).run();
 		for (const name of names) {
@@ -51,6 +54,11 @@ export function setTags(ownerId: number, itemId: number, names: string[]) {
 			)
 			.run();
 	});
+}
+
+/** Tags belong to the list's owner (`ownerId`), like its items */
+export function setTags(ownerId: number, itemId: number, names: string[]) {
+	writeTags(ownerId, itemId, names);
 	reindexItem(itemId);
 }
 

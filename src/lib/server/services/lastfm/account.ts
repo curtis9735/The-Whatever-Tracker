@@ -105,23 +105,28 @@ export async function connectLastfm(
 			'user'
 		);
 	}
-	const id = input.categoryId === 'new' ? createCategoryFromTemplate(userId, 'albums').id : input.categoryId;
-	allowAlbumKind(userId, id);
-	const values = {
-		userId,
-		username: name,
-		categoryId: id,
-		errorCode: null,
-		errorMessage: null,
-		errorCount: 0,
-		nextSyncAt: 0
-	};
-	if (existing && same) {
-		db().update(schema.lastfmAccounts).set(values).where(eq(schema.lastfmAccounts.userId, userId)).run();
-	} else {
-		db().delete(schema.lastfmAccounts).where(eq(schema.lastfmAccounts.userId, userId)).run();
-		db().insert(schema.lastfmAccounts).values(values).run();
-	}
+	// A new list (if asked for), its album setting and the account are saved together or not at all
+	db().transaction(() => {
+		const id =
+			input.categoryId === 'new' ? createCategoryFromTemplate(userId, 'albums').id : input.categoryId;
+		allowAlbumKind(userId, id);
+		const values = {
+			userId,
+			username: name,
+			categoryId: id,
+			errorCode: null,
+			errorMessage: null,
+			errorCount: 0,
+			nextSyncAt: 0
+		};
+		if (existing && same) {
+			db().update(schema.lastfmAccounts).set(values).where(eq(schema.lastfmAccounts.userId, userId)).run();
+		} else {
+			// Replacing the account: a failed insert must not leave the person with none
+			db().delete(schema.lastfmAccounts).where(eq(schema.lastfmAccounts.userId, userId)).run();
+			db().insert(schema.lastfmAccounts).values(values).run();
+		}
+	});
 	// A new account, or one that never finished its first import, starts from the beginning
 	const fresh = accountRow(userId)!;
 	if (!fresh.backfilledAt && !fresh.job) startBackfill(userId);
@@ -206,21 +211,24 @@ export function resetLastfmAuthErrors(): number {
 
 /** Brings deleted albums back, with logs for every day they were played. Returns how many. */
 export function readdRemovedAlbums(userId: number): number {
-	const sqlite = rawDb();
-	const r = sqlite
-		.prepare(
-			'UPDATE lastfm_albums SET linked_at = NULL WHERE user_id = ? AND item_id IS NULL AND linked_at IS NOT NULL'
-		)
-		.run(userId);
-	if (!r.changes) return 0;
-	const n = relinkPending(userId);
-	if (!n) {
-		// No list to put them in right now: they come back once one is picked
-		db()
-			.update(schema.lastfmAccounts)
-			.set({ nextSyncAt: 0 })
-			.where(eq(schema.lastfmAccounts.userId, userId))
-			.run();
-	}
-	return r.changes;
+	// Un-hiding the albums and linking them again are one step: a failure leaves them as they were
+	return rawDb().transaction(() => {
+		const sqlite = rawDb();
+		const r = sqlite
+			.prepare(
+				'UPDATE lastfm_albums SET linked_at = NULL WHERE user_id = ? AND item_id IS NULL AND linked_at IS NOT NULL'
+			)
+			.run(userId);
+		if (!r.changes) return 0;
+		const n = relinkPending(userId);
+		if (!n) {
+			// No list to put them in right now: they come back once one is picked
+			db()
+				.update(schema.lastfmAccounts)
+				.set({ nextSyncAt: 0 })
+				.where(eq(schema.lastfmAccounts.userId, userId))
+				.run();
+		}
+		return r.changes;
+	})();
 }

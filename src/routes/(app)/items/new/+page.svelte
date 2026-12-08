@@ -12,10 +12,13 @@
 	import { KIND_BY_KEY, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
 	import { isFinished } from '$lib/status';
 	import type { SearchResult } from '$lib/types';
+	import { unsavedChanges } from '$lib/unsaved.svelte';
 
 	let { data, form } = $props();
 	const cat = $derived(data.chosen.category);
 	let busy = $state(false);
+	let formEl = $state<HTMLFormElement>();
+	const unsaved = unsavedChanges(() => formEl);
 
 	// Picking a finished status (Completed, Tasted, Seen…) asks "When" instead of a separate log step
 	let status = $state<string | undefined>(undefined);
@@ -49,6 +52,7 @@
 
 	function onMatch(r: SearchResult | null) {
 		if (r) title = r.title;
+		unsaved.check(); // the lookup filled the name from code, not from typing
 	}
 
 	function switchCategory(slug: string) {
@@ -62,6 +66,8 @@
 			const el = document.getElementById(name) as HTMLInputElement | null;
 			if (el?.value) sp.set(name, el.value);
 		}
+		// Typed name, subtitle and barcode travel with it, so this is not leaving
+		unsaved.skipNext(true);
 		goto(`?${sp}`, { replaceState: true, keepFocus: true, noScroll: true });
 	}
 </script>
@@ -102,11 +108,14 @@
 		method="POST"
 		enctype="multipart/form-data"
 		class="space-y-6"
+		bind:this={formEl}
 		use:enhance={() => {
 			busy = true;
+			unsaved.markSaving();
 			return async ({ update }) => {
 				await update({ reset: false });
 				busy = false;
+				unsaved.doneSaving();
 			};
 		}}
 	>
@@ -184,11 +193,14 @@
 			<ImagePicker prefix="img_" label="Photos" defaultUrl={data.defaults.image} />
 		</div>
 
-		<div class="sticky-actions flex gap-3">
-			<button class="btn btn-primary flex-1 shadow-lg sm:flex-none" disabled={busy}>
-				{busy ? 'Saving…' : 'Save'}
-			</button>
-			<a class="btn shadow-lg" href="/c/{cat.slug}">Cancel</a>
+		<div class="sticky-actions">
+			<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
+				<button class="btn btn-primary flex-1 sm:flex-none" disabled={busy}>
+					{busy ? 'Saving…' : 'Save'}
+				</button>
+				<a class="btn" href="/c/{cat.slug}">Cancel</a>
+				{#if unsaved.dirty}<p class="text-sm text-muted">You have unsaved changes.</p>{/if}
+			</div>
 		</div>
 	</form>
 </div>

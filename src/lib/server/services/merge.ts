@@ -209,6 +209,14 @@ function parseObject(json: string | null): Record<string, unknown> {
  * the list may merge.
  */
 export function mergeItems(userId: number, keepId: number, dropId: number): MergeSummary {
+	const summary = mergeRows(userId, keepId, dropId);
+	reindexItem(dropId); // gone: leaves the search index
+	reindexItem(keepId);
+	return summary;
+}
+
+/** The database half of mergeItems (synchronous, no search reindex), so mergeGroup can run several in one transaction */
+function mergeRows(userId: number, keepId: number, dropId: number): MergeSummary {
 	const sqlite = rawDb();
 	const get = sqlite.prepare('SELECT * FROM items WHERE id = ?');
 	const keep = get.get(keepId) as ItemRow | undefined;
@@ -360,8 +368,6 @@ export function mergeItems(userId: number, keepId: number, dropId: number): Merg
 		}
 	})();
 
-	reindexItem(dropId); // gone: leaves the search index
-	reindexItem(keepId);
 	return summary;
 }
 
@@ -372,10 +378,13 @@ export function mergeGroup(userId: number, keepId: number, dropIds: number[]): M
 	if (!drops.length) error(400, 'Pick two different items to merge.');
 	rawDb().transaction(() => {
 		for (const id of drops) {
-			const s = mergeItems(userId, keepId, id);
+			const s = mergeRows(userId, keepId, id);
 			for (const k of Object.keys(total) as (keyof MergeSummary)[]) total[k] += s[k];
 		}
 	})();
+	// The search index follows once everything is saved
+	for (const id of drops) reindexItem(id);
+	reindexItem(keepId);
 	return total;
 }
 

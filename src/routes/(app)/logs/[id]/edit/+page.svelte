@@ -10,6 +10,7 @@
 	import SetlistPicker from '$lib/components/SetlistPicker.svelte';
 	import EpisodeSelect from '$lib/components/EpisodeSelect.svelte';
 	import { logEpisodeLabel } from '$lib/episodes';
+	import { unsavedChanges } from '$lib/unsaved.svelte';
 
 	let { data, form } = $props();
 	const existing = $derived((data.log.external as { setlist?: SetlistEvent } | null)?.setlist ?? null);
@@ -20,6 +21,8 @@
 	let logLocation = $state<string>(untrack(() => data.log.location ?? ''));
 	let keepSetlist = $state(true);
 	let busy = $state(false);
+	let formEl = $state<HTMLFormElement>();
+	const unsaved = unsavedChanges(() => formEl);
 
 	// Shows linked to TMDB: which episode this log is for
 	let epSeason = $state<number | null>(
@@ -70,11 +73,14 @@
 		action="?/save"
 		enctype="multipart/form-data"
 		class="space-y-5"
+		bind:this={formEl}
 		use:enhance={() => {
 			busy = true;
+			unsaved.markSaving();
 			return async ({ update }) => {
 				await update({ reset: false });
 				busy = false;
+				unsaved.doneSaving();
 			};
 		}}
 	>
@@ -141,9 +147,10 @@
 
 		<ImagePicker prefix="logimg_" label="Add photos" />
 
-		<div class="flex gap-3">
+		<div class="flex flex-wrap items-center gap-3">
 			<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
 			<a class="btn" href="/items/{data.item.id}">Cancel</a>
+			{#if unsaved.dirty}<p class="text-sm text-muted">You have unsaved changes.</p>{/if}
 		</div>
 	</form>
 
@@ -178,7 +185,13 @@
 			const unwatch = data.plays.length
 				? ` ${data.plays.length === 1 ? 'Its episode' : 'Its episodes'} will be marked unwatched.`
 				: '';
-			if (!confirm(`Delete this log and its photos?${unwatch}`)) cancel();
+			if (!confirm(`Delete this log and its photos?${unwatch}`)) return cancel();
+			// Leaving after the delete is expected: no second question about unsaved edits
+			unsaved.markSaving();
+			return async ({ update }) => {
+				await update();
+				unsaved.doneSaving();
+			};
 		}}
 	>
 		<button class="btn btn-ghost btn-sm text-danger"><Icon name="trash" size={14} /> Delete log</button>

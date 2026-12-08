@@ -9,7 +9,7 @@ import type { Item } from '../../db/schema';
 import type { ListAccess, StatusDef } from '$lib/types';
 import { ownersProgressFields, PROGRESS_KEYS } from '$lib/episodes';
 import { PERSONAL, type ItemInput, type Progress, type ViewItem } from './types';
-import { setTags } from './tags';
+import { writeTags } from './tags';
 
 /**
  * The item, if its list is the viewer's or shared with them. `need`: 'view' for reading and for the
@@ -140,38 +140,43 @@ export function createItem(userId: number, input: ItemInput, tagNames: string[] 
 	const ownerId = category.userId;
 	const theirs = ownerId === userId;
 	const now = new Date();
-	const item = db()
-		.insert(schema.items)
-		.values({
-			userId: ownerId,
-			categoryId: input.categoryId,
-			title: input.title,
-			subtitle: input.subtitle || null,
-			description: input.description || null,
-			status: theirs ? input.status || null : null,
-			favorite: theirs ? (input.favorite ?? false) : false,
-			barcode: input.barcode || null,
-			custom:
-				theirs || !ownersProgressFields(input, category.providerKinds)
-					? (input.custom ?? {})
-					: keepOwnersProgress(input.custom ?? {}),
-			provider: input.provider || null,
-			providerKind: input.providerKind || null,
-			providerId: input.providerId || null,
-			externalUrl: input.externalUrl || null,
-			metadata: input.metadata ?? null,
-			createdAt: now,
-			updatedAt: now
-		})
-		.returning()
-		.get();
-	if (!theirs) {
-		setProgress(userId, item, {
-			status: input.status || null,
-			favorite: input.favorite ?? false
-		});
-	}
-	setTags(ownerId, item.id, tagNames);
+	// The item, the creator's own status and the tags are saved together or not at all
+	const item = db().transaction(() => {
+		const row = db()
+			.insert(schema.items)
+			.values({
+				userId: ownerId,
+				categoryId: input.categoryId,
+				title: input.title,
+				subtitle: input.subtitle || null,
+				description: input.description || null,
+				status: theirs ? input.status || null : null,
+				favorite: theirs ? (input.favorite ?? false) : false,
+				barcode: input.barcode || null,
+				custom:
+					theirs || !ownersProgressFields(input, category.providerKinds)
+						? (input.custom ?? {})
+						: keepOwnersProgress(input.custom ?? {}),
+				provider: input.provider || null,
+				providerKind: input.providerKind || null,
+				providerId: input.providerId || null,
+				externalUrl: input.externalUrl || null,
+				metadata: input.metadata ?? null,
+				createdAt: now,
+				updatedAt: now
+			})
+			.returning()
+			.get();
+		if (!theirs) {
+			setProgress(userId, row, {
+				status: input.status || null,
+				favorite: input.favorite ?? false
+			});
+		}
+		writeTags(ownerId, row.id, tagNames);
+		return row;
+	});
+	reindexItem(item.id);
 	return getItem(userId, item.id);
 }
 
@@ -209,25 +214,28 @@ export function updateItem(userId: number, itemId: number, patch: Partial<ItemIn
 			if (sameValue(shared[k], item[k as keyof Item])) delete shared[k];
 		}
 	}
-	if (item.userId === userId) {
-		db()
-			.update(schema.items)
-			.set({ ...shared, ...personal, updatedAt: new Date() })
-			.where(eq(schema.items.id, itemId))
-			.run();
-	} else {
-		if (Object.keys(shared).length) {
+	// The edit, the viewer's own progress, the status remap and the tags are saved together or not at all
+	db().transaction(() => {
+		if (item.userId === userId) {
 			db()
 				.update(schema.items)
-				.set({ ...shared, updatedAt: new Date() })
+				.set({ ...shared, ...personal, updatedAt: new Date() })
 				.where(eq(schema.items.id, itemId))
 				.run();
+		} else {
+			if (Object.keys(shared).length) {
+				db()
+					.update(schema.items)
+					.set({ ...shared, updatedAt: new Date() })
+					.where(eq(schema.items.id, itemId))
+					.run();
+			}
+			if (Object.keys(personal).length) setProgress(userId, item, personal);
 		}
-		if (Object.keys(personal).length) setProgress(userId, item, personal);
-	}
-	if (move) remapStatuses(item, move.from, move.to, personal.status !== undefined ? userId : null);
-	if (tagNames) setTags(item.userId, itemId, tagNames);
-	else reindexItem(itemId);
+		if (move) remapStatuses(item, move.from, move.to, personal.status !== undefined ? userId : null);
+		if (tagNames) writeTags(item.userId, itemId, tagNames);
+	});
+	reindexItem(itemId);
 }
 
 /** Whether anyone but `userId` has tracked the item: a status, rating, favorite, log or episode */

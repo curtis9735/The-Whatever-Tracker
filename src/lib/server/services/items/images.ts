@@ -58,31 +58,34 @@ export async function addImage(
 
 	const itemId = 'itemId' in target ? target.itemId : null;
 	const logId = 'logId' in target ? target.logId : null;
-	const img = db()
-		.insert(schema.images)
-		.values({
-			userId: ownerId,
-			itemId,
-			logId,
-			kind,
-			path: stored?.path ?? null,
-			thumbPath: stored?.thumbPath ?? null,
-			sourceUrl,
-			width: stored?.width ?? null,
-			height: stored?.height ?? null,
-			sortOrder: Date.now() % 1_000_000_000
-		})
-		.returning()
-		.get();
+	// The photo and (for an item's first one) the cover go in together
+	return db().transaction(() => {
+		const img = db()
+			.insert(schema.images)
+			.values({
+				userId: ownerId,
+				itemId,
+				logId,
+				kind,
+				path: stored?.path ?? null,
+				thumbPath: stored?.thumbPath ?? null,
+				sourceUrl,
+				width: stored?.width ?? null,
+				height: stored?.height ?? null,
+				sortOrder: Date.now() % 1_000_000_000
+			})
+			.returning()
+			.get();
 
-	// The first item image becomes the cover automatically
-	if (itemId) {
-		const item = db().select().from(schema.items).where(eq(schema.items.id, itemId)).get();
-		if (item && !item.coverImageId) {
-			db().update(schema.items).set({ coverImageId: img.id }).where(eq(schema.items.id, itemId)).run();
+		// The first item image becomes the cover automatically
+		if (itemId) {
+			const item = db().select().from(schema.items).where(eq(schema.items.id, itemId)).get();
+			if (item && !item.coverImageId) {
+				db().update(schema.items).set({ coverImageId: img.id }).where(eq(schema.items.id, itemId)).run();
+			}
 		}
-	}
-	return img;
+		return img;
+	});
 }
 
 /** Collects image inputs from a form: `<prefix>files` (multiple), `<prefix>url`, `<prefix>link_only`. */
@@ -108,23 +111,26 @@ export function getEditableImage(userId: number, imageId: number) {
 
 export async function deleteImage(userId: number, imageId: number) {
 	const img = getEditableImage(userId, imageId);
-	db().delete(schema.images).where(eq(schema.images.id, imageId)).run();
-	if (img.itemId) {
-		const item = db().select().from(schema.items).where(eq(schema.items.id, img.itemId)).get();
-		if (item?.coverImageId === imageId) {
-			const next = db()
-				.select({ id: schema.images.id })
-				.from(schema.images)
-				.where(eq(schema.images.itemId, img.itemId))
-				.orderBy(asc(schema.images.sortOrder))
-				.get();
-			db()
-				.update(schema.items)
-				.set({ coverImageId: next?.id ?? null })
-				.where(eq(schema.items.id, img.itemId))
-				.run();
+	// The row and the cover that pointed at it change together; the files go once that has saved
+	db().transaction(() => {
+		db().delete(schema.images).where(eq(schema.images.id, imageId)).run();
+		if (img.itemId) {
+			const item = db().select().from(schema.items).where(eq(schema.items.id, img.itemId)).get();
+			if (item?.coverImageId === imageId) {
+				const next = db()
+					.select({ id: schema.images.id })
+					.from(schema.images)
+					.where(eq(schema.images.itemId, img.itemId))
+					.orderBy(asc(schema.images.sortOrder))
+					.get();
+				db()
+					.update(schema.items)
+					.set({ coverImageId: next?.id ?? null })
+					.where(eq(schema.items.id, img.itemId))
+					.run();
+			}
 		}
-	}
+	});
 	await deleteStoredFiles(img);
 }
 
