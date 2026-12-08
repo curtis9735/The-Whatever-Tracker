@@ -3,27 +3,9 @@
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { episodeCode, seasonLabel } from '$lib/episodes';
+	import { parseSeasonView, selectableEpisodes, type Play, type SeasonView } from '$lib/episode-data';
+	import { jsonLoader } from '$lib/episode-loader.svelte';
 	import Icon from './Icon.svelte';
-
-	interface Play {
-		id: number;
-		logId: number | null;
-		date: string | null;
-		shared: number;
-	}
-	interface Episode {
-		number: number;
-		name: string | null;
-		airDate: string | null;
-		aired: boolean;
-		plays: Play[];
-	}
-	interface View {
-		ok: boolean;
-		error?: string;
-		episodes: Episode[];
-		unlisted: { number: number; plays: Play[] }[];
-	}
 
 	let {
 		itemId,
@@ -44,36 +26,18 @@
 		onlog: (season: number, episode: number) => void;
 	} = $props();
 
-	let view = $state<View | null>(null);
-	let failed = $state(false);
+	// Fetched again when `version` (bumped after every change) changes; only the newest request counts
+	const loader = jsonLoader(() => `/items/${itemId}/episodes?season=${season}`, {
+		parse: parseSeasonView,
+		refetchOn: () => version
+	});
+	const view = $derived(loader.data);
 	/** The episode whose choices are open, and which choices */
 	let open = $state<{ episode: number; mode: 'when' | 'plays'; otherDate: boolean } | null>(null);
 	let seasonWhen = $state<false | 'choose' | 'date'>(false);
 
-	// Fetch again when the season or `version` (bumped after every change) changes. Only the newest
-	// request counts: a change can land while an older fetch is still out, so that one is aborted.
-	$effect(() => {
-		void version;
-		const c = new AbortController();
-		load(itemId, season, c.signal);
-		return () => c.abort();
-	});
-
-	async function load(id: number, n: number, signal: AbortSignal) {
-		try {
-			const res = await fetch(`/items/${id}/episodes?season=${n}`, { signal });
-			if (!res.ok) throw new Error();
-			const fresh = await res.json();
-			if (signal.aborted) return;
-			view = fresh;
-			failed = false;
-		} catch {
-			if (!signal.aborted) failed = true;
-		}
-	}
-
 	/** "Oct 3, 2026 · watched Oct 4, 2026 · 2×" */
-	function episodeMeta(e: Episode) {
+	function episodeMeta(e: SeasonView['episodes'][number]) {
 		const parts: string[] = [];
 		if (e.airDate) parts.push(e.aired ? formatDate(e.airDate) : `Airs ${formatDate(e.airDate)}`);
 		else if (!e.aired) parts.push('Not out yet');
@@ -186,7 +150,9 @@
 
 <div class="pb-2">
 	{#if !view}
-		<p class="py-3 text-sm text-muted">{failed ? 'Could not load this season.' : 'Loading episodes…'}</p>
+		<p class="py-3 text-sm text-muted">
+			{loader.status === 'failed' ? 'Could not load this season.' : 'Loading episodes…'}
+		</p>
 	{:else}
 		{#if !view.ok}<p class="mb-2 text-sm text-muted">
 				{view.error} Showing the episodes you've watched.
@@ -269,7 +235,7 @@
 
 		{#if view.ok && view.episodes.some((e) => e.aired)}
 			<div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-				{#if watchedCount < view.episodes.filter((e) => e.aired).length}
+				{#if watchedCount < selectableEpisodes(view.episodes, true).length}
 					<button
 						type="button"
 						class="btn btn-sm"

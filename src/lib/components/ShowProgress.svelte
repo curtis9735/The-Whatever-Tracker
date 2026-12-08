@@ -2,14 +2,11 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { episodeCode } from '$lib/episodes';
 	import type { StatusDef } from '$lib/types';
+	import { parseShowGuide } from '$lib/episode-data';
+	import { jsonLoader } from '$lib/episode-loader.svelte';
 	import EpisodeSelect from './EpisodeSelect.svelte';
 
 	type Mode = 'none' | 'some' | 'all';
-	interface Guide {
-		ended: boolean;
-		lastAired: { season: number; episode: number } | null;
-		seasons: { number: number; aired: number; episodeCount: number }[];
-	}
 
 	let {
 		tmdbId,
@@ -23,8 +20,9 @@
 		status?: string;
 	} = $props();
 
-	let guide = $state<Guide | null>(null);
-	let failed = $state(false);
+	const loader = jsonLoader(() => `/api/tv/${tmdbId}`, { parse: parseShowGuide });
+	const guide = $derived(loader.data);
+	const failed = $derived(loader.status === 'failed');
 	let mode = $state<Mode>('none');
 	let season = $state<number | null>(null);
 	let episode = $state<number | null>(null);
@@ -35,16 +33,6 @@
 		// Another show: start over, giving back a status this picker set for the last one
 		if (shownFor !== undefined && shownFor !== id) untrack(() => reset());
 		shownFor = id;
-		guide = null;
-		failed = false;
-		const c = new AbortController();
-		fetch(`/api/tv/${id}`, { signal: c.signal })
-			.then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-			.then((g: Guide) => (guide = g))
-			.catch((e) => {
-				if ((e as Error).name !== 'AbortError') failed = true;
-			});
-		return () => c.abort();
 	});
 
 	const regular = $derived(guide?.seasons.filter((s) => s.number > 0) ?? []);

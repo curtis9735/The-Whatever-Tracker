@@ -2,14 +2,8 @@
 	import { untrack } from 'svelte';
 	import { formatDate } from '$lib/dates';
 	import { seasonLabel } from '$lib/episodes';
-
-	interface Episode {
-		number: number;
-		name: string | null;
-		airDate: string | null;
-		aired: boolean;
-		plays?: unknown[];
-	}
+	import { parseEpisodeList, pickEpisode, selectableEpisodes, selectableSeasons } from '$lib/episode-data';
+	import { jsonLoader } from '$lib/episode-loader.svelte';
 
 	let {
 		seasons,
@@ -38,7 +32,7 @@
 		id?: string;
 	} = $props();
 
-	const choices = $derived(seasons.filter((s) => (airedOnly ? s.aired > 0 : s.episodeCount > 0)));
+	const choices = $derived(selectableSeasons(seasons, airedOnly));
 	// What it started with (an existing log's episode) stays selectable even if TMDB no longer lists it
 	const initial = untrack(() => ({ season, episode }));
 	const initialSeasonGone = $derived(
@@ -46,9 +40,24 @@
 			initial.season !== undefined &&
 			!choices.some((c) => c.number === initial.season)
 	);
-	let episodes = $state<Episode[]>([]);
-	const shown = $derived(airedOnly ? episodes.filter((e) => e.aired) : episodes);
-	let phase = $state<'idle' | 'loading' | 'error'>('idle');
+	// The season's episode list, fetched whenever another season is picked (a season that is no longer
+	// picked can't fill in its episodes late). Without a season or a season list there is nothing to load.
+	const loader = jsonLoader(
+		() => (season === null || season === undefined || !seasons.length ? null : episodesUrl(season)),
+		{
+			parse: parseEpisodeList,
+			onload(list) {
+				const usable = selectableEpisodes(list, airedOnly);
+				episode =
+					pickEpisode(usable, episode, season === initial.season && episode === initial.episode) ?? null;
+			}
+		}
+	);
+	const episodes = $derived(loader.data ?? []);
+	const shown = $derived(selectableEpisodes(episodes, airedOnly));
+	const phase = $derived(
+		loader.status === 'failed' ? 'error' : loader.status === 'loading' ? 'loading' : 'idle'
+	);
 	const initialEpisodeGone = $derived(
 		season === initial.season &&
 			initial.episode !== null &&
@@ -56,42 +65,6 @@
 			phase === 'idle' &&
 			!shown.some((e) => e.number === initial.episode)
 	);
-	let controller: AbortController | null = null;
-	let loadedFor: number | null = null;
-
-	// The season's episode list, fetched whenever another season is picked
-	$effect(() => {
-		const s = season;
-		if (s === null || s === undefined || !seasons.length) {
-			episodes = [];
-			phase = 'idle';
-			return;
-		}
-		load(s);
-		// A season that is no longer picked must not fill in its episodes late
-		return () => controller?.abort();
-	});
-
-	async function load(s: number) {
-		controller?.abort();
-		const c = (controller = new AbortController());
-		phase = 'loading';
-		if (s !== loadedFor) episodes = [];
-		try {
-			const res = await fetch(episodesUrl(s), { signal: c.signal });
-			const d = await res.json();
-			if (!res.ok || !Array.isArray(d.episodes) || (d.ok === false && !d.episodes.length)) throw new Error();
-			episodes = d.episodes;
-			loadedFor = s;
-			phase = 'idle';
-			const usable = airedOnly ? episodes.filter((e) => e.aired) : episodes;
-			const keep = s === initial.season && episode === initial.episode;
-			if (!keep && !usable.some((e) => e.number === episode)) episode = usable[0]?.number ?? null;
-		} catch (e) {
-			if ((e as Error).name !== 'AbortError') phase = 'error';
-		}
-	}
-
 	function onSeason(e: Event) {
 		const v = (e.currentTarget as HTMLSelectElement).value;
 		episode = null;
