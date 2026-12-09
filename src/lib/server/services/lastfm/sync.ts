@@ -1,9 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db, rawDb, schema } from '../../db';
 import { keys } from '../../settings';
-import { foldName } from '../../providers/artist-images';
 import { getRecentTracks, LastfmError, type Scrobble } from '../../providers/lastfm';
-import { localDay } from '../items';
 import {
 	accountRow,
 	resolveList,
@@ -15,11 +13,11 @@ import {
 	DEEP_OVERLAP_S,
 	type AccountRow,
 	type CursorPatch,
-	type RunCache,
-	type Work
+	type RunCache
 } from './shared';
 import { hasUnnamedPlays, startBackfill, startNames } from './jobs';
-import { albumFinder, linkAndWrite, recountAlbums, relinkPending } from './link';
+import { relinkPending } from './link';
+import { storePlays } from './plays';
 
 /**
  * Stores a page of plays and everything they cause, in one transaction together with the window
@@ -39,39 +37,7 @@ export function applyScrobbles(
 		const now = Date.now();
 		const { ctx, error } = resolveList(a);
 
-		const albums = albumFinder(userId, a.username);
-		const insertPlay = sqlite.prepare(
-			'INSERT OR IGNORE INTO lastfm_scrobbles (user_id, uts, track_key, album_id, date, track) VALUES (?, ?, ?, ?, ?, ?)'
-		);
-		// A play seen again fills in the name it lacks; one that has a name keeps it. Counts never change.
-		const nameIt = sqlite.prepare(
-			'UPDATE lastfm_scrobbles SET track = ? WHERE user_id = ? AND uts = ? AND track_key = ? AND track IS NULL'
-		);
-		const work: Work = new Map();
-		let inserted = 0;
-		for (const p of plays) {
-			if (!p.album || !p.artist) continue;
-			const date = localDay(p.uts * 1000);
-			const trackKey = `${foldName(p.artist)}|${foldName(p.track)}`;
-			const name = p.track.trim() || null;
-			const known = albums.find(p);
-			const row = known ?? albums.create(p);
-			const albumId = row.id;
-			const r = insertPlay.run(userId, p.uts, trackKey, albumId, date, name);
-			if (!r.changes) {
-				if (name) nameIt.run(name, userId, p.uts, trackKey);
-				// Already stored (an overlap re-read, maybe under another album name): leave no empty album behind
-				if (!known) albums.discard(p, row);
-				continue;
-			}
-			if (known) albums.fill(row, p);
-			inserted++;
-			const days = work.get(albumId);
-			if (days instanceof Set) days.add(date);
-			else work.set(albumId, new Set([date]));
-		}
-		if (ctx) linkAndWrite(userId, ctx, work, run);
-		else recountAlbums(work.keys());
+		const { inserted } = storePlays(userId, plays, { source: 'lastfm', username: a.username, ctx, run });
 
 		// The cursor, the status and the errors
 		const set: Partial<typeof schema.lastfmAccounts.$inferInsert> = {

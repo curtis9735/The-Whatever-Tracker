@@ -1,5 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import { getLastfmAccount } from '$lib/server/services/lastfm-sync';
+import { getListenbrainzAccount } from '$lib/server/services/listenbrainz-sync';
 import { db, rawDb, schema } from '$lib/server/db';
 import { APP_VERSION } from '$lib/server/config';
 import type { Image, ItemLog } from '$lib/server/db/schema';
@@ -113,6 +114,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const sharedWithMe = sharedProgress(userId, logs, episodes, images);
 	// Only the connection itself; the plays are in the logs (and last.fm still has them all)
 	const lastfm = getLastfmAccount(userId);
+	const listenbrainz = getListenbrainzAccount(userId);
 
 	const body = JSON.stringify(
 		{
@@ -135,6 +137,14 @@ export const GET: RequestHandler = async ({ locals }) => {
 			})),
 			...(lastfm
 				? { lastfm: { username: lastfm.username, connectedAt: new Date(lastfm.connectedAt).toISOString() } }
+				: {}),
+			...(listenbrainz
+				? {
+						listenbrainz: {
+							username: listenbrainz.username,
+							connectedAt: new Date(listenbrainz.connectedAt).toISOString()
+						}
+					}
 				: {}),
 			sharedWithMe
 		},

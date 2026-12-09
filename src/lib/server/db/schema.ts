@@ -461,6 +461,43 @@ export const lastfmAccounts = sqliteTable('lastfm_accounts', {
 	connectedAt: createdAt()
 });
 
+/**
+ * One person's ListenBrainz connection (listenbrainz.org, which records their Spotify plays). Plays go
+ * into the same tables as last.fm's: lastfm_albums and lastfm_scrobbles (source 'listenbrainz').
+ * Works with no last.fm account.
+ */
+export const listenbrainzAccounts = sqliteTable('listenbrainz_accounts', {
+	userId: integer('user_id')
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	username: text('username').notNull(),
+	categoryId: integer('category_id').references(() => categories.id, { onDelete: 'set null' }),
+	/** Plays at or before this (unix seconds) are never imported; 0 means everything */
+	startFrom: integer('start_from').notNull().default(0),
+	/** The newest listened_at stored (unix seconds) */
+	syncedUntil: integer('synced_until').notNull().default(0),
+	/** The running read: 'backfill' (the history, paging backwards) or 'sync' (what is new since syncedUntil) */
+	job: text('job').$type<'backfill' | 'sync'>(),
+	/** The running read stops at plays at or before this (unix seconds) */
+	jobFloor: integer('job_floor'),
+	/** The next page's max_ts (unix seconds); NULL: start from now */
+	cursorTs: integer('cursor_ts'),
+	/** The newest listened_at the running read has seen; becomes syncedUntil when it finishes */
+	jobEnd: integer('job_end'),
+	backfilledAt: integer('backfilled_at', { mode: 'timestamp_ms' }),
+	lastSyncAt: integer('last_sync_at', { mode: 'timestamp_ms' }),
+	/** ms since the epoch: when the next sync (or retry) is due */
+	nextSyncAt: integer('next_sync_at').notNull().default(0),
+	errorCode: text('error_code'),
+	errorMessage: text('error_message'),
+	errorCount: integer('error_count').notNull().default(0),
+	/** Running counters of the import: listens read, ones not added (already there), ones added */
+	found: integer('found').notNull().default(0),
+	skipped: integer('skipped').notNull().default(0),
+	added: integer('added').notNull().default(0),
+	connectedAt: createdAt()
+});
+
 /** One row per person per album they've played */
 export const lastfmAlbums = sqliteTable(
 	'lastfm_albums',
@@ -514,7 +551,9 @@ export const lastfmScrobbles = sqliteTable(
 		/** YYYY-MM-DD in the server's time zone */
 		date: text('date').notNull(),
 		/** The track name as last.fm gave it; NULL for plays stored before names were kept */
-		track: text('track')
+		track: text('track'),
+		/** Where the play was read from */
+		source: text('source').$type<'lastfm' | 'listenbrainz'>().notNull().default('lastfm')
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.uts, t.trackKey] }),

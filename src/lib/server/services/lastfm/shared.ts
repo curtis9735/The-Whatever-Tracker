@@ -55,9 +55,12 @@ export interface ListCtx {
 	statuses: StatusDef[];
 }
 
+/** What an account (last.fm's or ListenBrainz's) says about where its albums go */
+export type ListAccount = Pick<AccountRow, 'userId' | 'categoryId'>;
+
 /** The list, if the account still has one it may add to; otherwise why not */
 export function resolveList(
-	a: AccountRow
+	a: ListAccount
 ): { ctx: ListCtx; error?: undefined } | { ctx: null; error: string } {
 	if (!a.categoryId) return { ctx: null, error: "You can't add to a list any more. Pick another list." };
 	const c = rawDb()

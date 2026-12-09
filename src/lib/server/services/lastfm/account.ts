@@ -40,7 +40,7 @@ export function hasImportedListening(userId: number): boolean {
 const USERNAME = /^[A-Za-z][\w-]{1,14}$/;
 
 /** Makes sure an owned list can hold albums from last.fm */
-function allowAlbumKind(userId: number, categoryId: number) {
+export function allowAlbumKind(userId: number, categoryId: number) {
 	const c = rawDb()
 		.prepare('SELECT user_id AS ownerId, provider_kinds AS kinds FROM categories WHERE id = ?')
 		.get(categoryId) as { ownerId: number; kinds: string } | undefined;
@@ -54,7 +54,7 @@ function allowAlbumKind(userId: number, categoryId: number) {
 		.run();
 }
 
-function pickableList(userId: number, categoryId: number) {
+export function pickableList(userId: number, categoryId: number) {
 	if (!lastfmTargetLists(userId).some((l) => l.id === categoryId)) {
 		throw new LastfmUserError("You can't add albums to that list.", 'list');
 	}

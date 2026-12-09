@@ -155,6 +155,13 @@
       "when": 1796270419827,
       "tag": "0021_list_compare_toggle",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796785802928,
+      "tag": "0022_listenbrainz_sync",
+      "breakpoints": true
     }
   ]
 }

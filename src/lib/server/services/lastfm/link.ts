@@ -13,6 +13,7 @@ import { reindexItem } from '../../search/local';
 import {
 	accountRow,
 	resolveList,
+	type ListAccount,
 	canEdit,
 	doneKeyOf,
 	ALBUM_COLS,
@@ -276,7 +277,7 @@ export function linkAndWrite(userId: number, ctx: ListCtx, work: Work, run?: Run
  * keeps a new one only once the play itself was stored, so a play that is already known never leaves
  * an album with no plays behind.
  */
-export function albumFinder(userId: number, username: string) {
+export function albumFinder(userId: number, username: string | null) {
 	const sqlite = rawDb();
 	const byMbid = sqlite.prepare(
 		'SELECT id, mbid, image_url AS imageUrl FROM lastfm_albums WHERE user_id = ? AND mbid = ? LIMIT 1'
@@ -313,7 +314,7 @@ export function albumFinder(userId: number, username: string) {
 				setMbid.run(p.albumMbid, row.id);
 				row.mbid = p.albumMbid;
 			}
-			setName.run(username, row.id);
+			if (username) setName.run(username, row.id);
 		},
 		create(p: Scrobble): Known {
 			const row: Known = {
@@ -348,8 +349,13 @@ export function albumFinder(userId: number, username: string) {
  * Albums with plays that have no item yet because there was no list to put them in, or that the person
  * asked to get back: placed now, with logs for every day they were played.
  */
-export function relinkPending(userId: number, run?: RunCache): number {
-	const a = accountRow(userId);
+export function relinkPending(
+	userId: number,
+	run?: RunCache,
+	/** Whose list to place them in: the last.fm account's by default */
+	account: ListAccount | undefined = accountRow(userId)
+): number {
+	const a = account;
 	if (!a) return 0;
 	// Albums without a single play (left by older versions) are not albums
 	rawDb()

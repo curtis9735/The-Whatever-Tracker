@@ -16,6 +16,7 @@ import { startBackupScheduler } from '$lib/server/backup';
 import { migrateRatingsToLogs } from '$lib/server/services/ratings-migration';
 import { startReleaseScheduler } from '$lib/server/services/releases';
 import { startLastfmScheduler } from '$lib/server/services/lastfm-sync';
+import { startListenbrainzScheduler } from '$lib/server/services/listenbrainz-sync';
 import { startWatchingScheduler } from '$lib/server/services/watching';
 
 export const init: ServerInit = async () => {
@@ -43,6 +44,7 @@ export const init: ServerInit = async () => {
 	startReleaseScheduler();
 	startWatchingScheduler();
 	startLastfmScheduler();
+	startListenbrainzScheduler();
 	console.log(`[startup] data directory: ${c.dataDir}`);
 };
 

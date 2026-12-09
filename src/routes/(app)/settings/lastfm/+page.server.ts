@@ -14,6 +14,15 @@ import {
 	requestSync,
 	updateLastfmSettings
 } from '$lib/server/services/lastfm-sync';
+import {
+	connectListenbrainz,
+	disconnectListenbrainz,
+	getListenbrainzAccount,
+	ListenbrainzUserError,
+	newestPlayUts,
+	requestListenbrainzSync,
+	updateListenbrainzSettings
+} from '$lib/server/services/listenbrainz-sync';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -25,6 +34,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		lastfmReady: !!keys().lastfmKey,
 		isAdmin: locals.user!.isAdmin,
 		account,
+		listenbrainz: getListenbrainzAccount(userId),
+		// The newest play of any source: "after your last play" starts there
+		newestPlayUts: newestPlayUts(userId),
 		// Listening is stored (also after "Stop syncing"), so it can be deleted
 		imported,
 		lists,
@@ -92,5 +104,51 @@ export const actions: Actions = {
 
 	readd: async ({ locals }) => {
 		return { readded: readdRemovedAlbums(locals.user!.id) };
+	},
+
+	// --- ListenBrainz ---
+	lbConnect: async ({ request, locals }) => {
+		const form = await request.formData();
+		const username = String(form.get('username') ?? '');
+		const pick = String(form.get('category') ?? '');
+		const categoryId = pick === 'new' ? 'new' : Number(pick);
+		const mode = String(form.get('mode') ?? '') === 'all' ? 'all' : 'after';
+		if (categoryId !== 'new' && !Number.isInteger(categoryId)) {
+			return fail(400, { lbConnectError: 'Pick the list to put albums in.', lbUsername: username });
+		}
+		try {
+			await connectListenbrainz(locals.user!.id, { username, categoryId, mode }, request.signal);
+		} catch (e) {
+			if (e instanceof ListenbrainzUserError) {
+				return fail(400, { lbConnectError: e.message, lbUsername: username });
+			}
+			throw e;
+		}
+		return {
+			lbConnected: 'Connected. Importing your listens: this runs in the background, you can leave this page.'
+		};
+	},
+
+	lbSave: async ({ request, locals }) => {
+		const category = idOrNull((await request.formData()).get('category'));
+		try {
+			updateListenbrainzSettings(locals.user!.id, { categoryId: category ?? undefined });
+		} catch (e) {
+			if (e instanceof ListenbrainzUserError) return fail(400, { lbSaveError: e.message });
+			throw e;
+		}
+		return { lbSaved: true };
+	},
+
+	lbSync: async ({ locals }) => {
+		const r = requestListenbrainzSync(locals.user!.id);
+		return r.started
+			? { lbSyncStarted: true }
+			: fail(400, { lbSyncError: r.reason ?? "Couldn't start a sync." });
+	},
+
+	lbDisconnect: async ({ locals }) => {
+		disconnectListenbrainz(locals.user!.id);
+		return { lbDisconnected: 'Stopped syncing ListenBrainz. Plays already imported stay.' };
 	}
 };

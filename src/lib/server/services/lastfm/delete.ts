@@ -3,6 +3,7 @@ import { parseStatuses } from '../../json';
 import { refreshAverageRating, refreshLastLogged } from '../items';
 import { ALBUM_COLS, doneKeyOf, type AlbumRow } from './shared';
 import { lastRequest } from './account';
+import { lbLastRequest } from '../listenbrainz/shared';
 
 // --- Deleting what was imported ---------------------------------------------------------------------
 
@@ -94,6 +95,8 @@ function deleteImported(userId: number): DeleteResult {
 
 	sqlite.prepare('DELETE FROM lastfm_albums WHERE user_id = ?').run(userId);
 	sqlite.prepare('DELETE FROM lastfm_accounts WHERE user_id = ?').run(userId);
+	// ListenBrainz plays are part of what was imported: its account goes too, or it would read them all again
+	sqlite.prepare('DELETE FROM listenbrainz_accounts WHERE user_id = ?').run(userId);
 	for (const id of new Set(logIds)) {
 		if (gone.has(id)) continue;
 		refreshLastLogged(id, userId);
@@ -122,5 +125,6 @@ export function previewDeleteImported(userId: number): DeleteResult {
 export function deleteImportedListening(userId: number): DeleteResult {
 	const result = rawDb().transaction(() => deleteImported(userId))();
 	lastRequest.delete(userId);
+	lbLastRequest.delete(userId);
 	return result;
 }

@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import ListenBrainzCard from './ListenBrainzCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { ago } from '$lib/time-ago';
@@ -117,10 +118,10 @@
 	</form>
 {/snippet}
 
-<svelte:head><title>Your last.fm · The Whatever Tracker</title></svelte:head>
+<svelte:head><title>Listening · The Whatever Tracker</title></svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
-	<PageHeader title="Your last.fm" back={{ href: '/settings', label: 'Settings' }} />
+	<PageHeader title="Listening" back={{ href: '/settings', label: 'Settings' }} />
 
 	{#if form?.connected}<p class="ok-box" role="status">{form.connected}</p>{/if}
 	{#if form?.disconnected}<p class="ok-box" role="status">{form.disconnected}</p>{/if}
@@ -323,4 +324,12 @@
 			<div class="border-t border-border pt-4">{@render deleteImported()}</div>
 		</section>
 	{/if}
+
+	<ListenBrainzCard
+		account={data.listenbrainz}
+		lists={data.lists}
+		newestPlayUts={data.newestPlayUts}
+		lastfmCategoryId={data.account?.categoryId ?? null}
+		{form}
+	/>
 </div>
