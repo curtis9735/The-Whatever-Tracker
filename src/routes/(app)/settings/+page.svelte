@@ -279,21 +279,22 @@
 								: 'Waiting for the first sync'}
 				</p>
 				<a class="btn" href="/settings/lastfm"><Icon name="music" size={16} /> Manage listening</a>
-			{:else if data.lastfm.ready}
+			{:else if data.listenbrainz}
 				<p class="mb-3 text-sm text-muted">
-					Bring in everything you've listened to on last.fm: every album becomes part of a list, each
-					listening day a log in your Journal.
+					ListenBrainz as <strong>{data.listenbrainz.username}</strong>{' · '}{data.listenbrainz.status ===
+					'importing'
+						? 'Importing'
+						: data.listenbrainz.lastSyncAt
+							? `Last synced ${ago(data.listenbrainz.lastSyncAt)}`
+							: 'Waiting for the first sync'}
 				</p>
-				<a class="btn" href="/settings/lastfm"><Icon name="music" size={16} /> Connect last.fm</a>
+				<a class="btn" href="/settings/lastfm"><Icon name="music" size={16} /> Manage listening</a>
 			{:else}
-				<p class="text-sm text-muted">
-					Bring in everything you've listened to on last.fm. An admin needs to add a last.fm API key first.
-					{#if data.user.isAdmin}
-						<a class="text-accent underline" href="#integrations" onclick={() => (lookupsOpen = true)}
-							>Add it under Online lookups.</a
-						>
-					{/if}
+				<p class="mb-3 text-sm text-muted">
+					Bring in what you listen to from ListenBrainz (free, records your Spotify plays) or last.fm: every
+					album becomes part of a list, each listening day a log in your Journal.
 				</p>
+				<a class="btn" href="/settings/lastfm"><Icon name="music" size={16} /> Set up listening</a>
 			{/if}
 		</section>
 
@@ -353,6 +354,23 @@
 							</p>
 						</div>
 					{/if}
+					<div>
+						<input type="hidden" name="musicPlaysShown" value="1" />
+						<label class="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								name="musicPlays"
+								checked={plex.musicPlays}
+								class="h-4 w-4 accent-[var(--accent)]"
+							/>
+							Music plays
+						</label>
+						<p class="hint">
+							Songs you play on Plex count in your <a class="text-accent underline" href="/settings/lastfm"
+								>listening history</a
+							>.
+						</p>
+					</div>
 					{#if form?.plexSettingsError}<p class="error-box" role="alert">{form.plexSettingsError}</p>{/if}
 					{#if form?.plexSettingsSaved}<p class="ok-box" role="status">{form.plexSettingsSaved}</p>{/if}
 					<button class="btn btn-primary">Save Plex settings</button>

@@ -18,11 +18,13 @@ import {
 	type CredentialKey
 } from '$lib/server/settings';
 import { getLastfmAccount, kickLastfm, resetLastfmAuthErrors } from '$lib/server/services/lastfm-sync';
+import { getListenbrainzAccount } from '$lib/server/services/listenbrainz-sync';
 import {
 	disablePlex,
 	enablePlex,
 	plexView,
 	PlexUserError,
+	setMusicPlays,
 	setPlexUsername,
 	setPlexVia
 } from '$lib/server/services/plex';
@@ -46,6 +48,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		dataDir: isAdmin ? cfg().dataDir : null,
 		// The "Your last.fm" card: the person's own connection only
 		lastfm: { ready: !!providerKeys().lastfmKey, account: getLastfmAccount(locals.user!.id) },
+		listenbrainz: getListenbrainzAccount(locals.user!.id),
 		// The "Your Plex" card: the person's own webhook address, Plex username and recent events
 		plex: (() => {
 			const { token, ...v } = plexView(locals.user!.id);
@@ -77,6 +80,7 @@ export const actions: Actions = {
 		try {
 			if (hasVia) setPlexVia(locals.user!.id, via);
 			setPlexUsername(locals.user!.id, name);
+			if (form.has('musicPlaysShown')) setMusicPlays(locals.user!.id, form.get('musicPlays') === 'on');
 		} catch (e) {
 			if (e instanceof PlexUserError) return fail(400, { plexSettingsError: e.message });
 			throw e;

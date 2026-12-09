@@ -5,7 +5,7 @@ import { localDay } from '../items';
 import type { ListCtx, RunCache, Work } from './shared';
 import { albumFinder, linkAndWrite, recountAlbums } from './link';
 
-export type PlaySource = 'lastfm' | 'listenbrainz';
+export type PlaySource = 'lastfm' | 'listenbrainz' | 'plex';
 
 /**
  * Spotify reports one listen to last.fm and to ListenBrainz with timestamps a little apart. A play whose

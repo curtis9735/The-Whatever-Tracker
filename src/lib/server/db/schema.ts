@@ -610,6 +610,8 @@ export const plexHooks = sqliteTable(
 		plexUsername: text('plex_username'),
 		/** Whose webhook address their plays come in through (null: their own); cleared when that person goes */
 		viaUserId: integer('via_user_id').references(() => users.id, { onDelete: 'set null' }),
+		/** Songs Plex reports as played go into the listening history (a person without a row has them on) */
+		musicPlays: integer('music_plays', { mode: 'boolean' }).notNull().default(true),
 		createdAt: createdAt()
 	},
 	(t) => [uniqueIndex('plex_hooks_token_idx').on(t.token)]

@@ -4,6 +4,9 @@ import { keys } from '../settings';
 import { tmdbFind, tmdbSearchTitle, tmdbSeason, tmdbTvShow } from '../providers/tmdb';
 import { cached } from '../providers/util';
 import { createCategoryFromTemplate, listCategories } from './categories';
+import { accountRow as lastfmAccountRow, resolveList, type ListCtx } from './lastfm/shared';
+import { accountRow as listenbrainzAccountRow } from './listenbrainz/shared';
+import { storePlays } from './lastfm/plays';
 import { createItem } from './items';
 import { reindexItem } from '../search/local';
 import { addFromProvider, findExisting } from './provider-items';
@@ -30,6 +33,9 @@ import { normTitle } from '$lib/import/sheet';
  * addresses its person opted into. When nobody has that name and the address's owner hasn't set one,
  * the event is the owner's. What happens follows Plex: playing checks in, pausing
  * pauses, stopping cancels, and Plex's "scrobble" (about 90% watched) marks it watched.
+ *
+ * Songs are different: a "scrobble" of a track is one play in the listening history (see
+ * addMusicPlay), and every other event of a track is ignored.
  */
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -60,6 +66,8 @@ export interface PlexView {
 	plexUsername: string | null;
 	/** The household member whose webhook address their plays come in through (null: their own) */
 	viaUserId: number | null;
+	/** Songs played on Plex go into the listening history */
+	musicPlays: boolean;
 	/** Members with a webhook turned on, other than this person */
 	viaOptions: { id: number; name: string }[];
 	events: PlexEventView[];
@@ -69,10 +77,11 @@ export function plexView(userId: number): PlexView {
 	const sqlite = rawDb();
 	const hook = sqlite
 		.prepare(
-			'SELECT token, plex_username AS plexUsername, via_user_id AS viaUserId FROM plex_hooks WHERE user_id = ?'
+			'SELECT token, plex_username AS plexUsername, via_user_id AS viaUserId, music_plays AS musicPlays FROM plex_hooks WHERE user_id = ?'
 		)
 		.get(userId) as
-		{ token: string | null; plexUsername: string | null; viaUserId: number | null } | undefined;
+		| { token: string | null; plexUsername: string | null; viaUserId: number | null; musicPlays: number }
+		| undefined;
 	const viaOptions = sqlite
 		.prepare(
 			`SELECT u.id, u.display_name AS name FROM plex_hooks h JOIN users u ON u.id = h.user_id
@@ -90,6 +99,7 @@ export function plexView(userId: number): PlexView {
 		token: hook?.token ?? null,
 		plexUsername: hook?.plexUsername ?? null,
 		viaUserId: hook?.viaUserId ?? null,
+		musicPlays: hook ? !!hook.musicPlays : true,
 		viaOptions,
 		events
 	};
@@ -156,6 +166,16 @@ export function setPlexVia(userId: number, viaUserId: number | null) {
 		.run(userId, viaUserId, Date.now());
 }
 
+/** Turns songs played on Plex going into the listening history on or off (on unless a person says otherwise) */
+export function setMusicPlays(userId: number, on: boolean) {
+	rawDb()
+		.prepare(
+			`INSERT INTO plex_hooks (user_id, music_plays, created_at) VALUES (?, ?, ?)
+			 ON CONFLICT (user_id) DO UPDATE SET music_plays = excluded.music_plays`
+		)
+		.run(userId, on ? 1 : 0, Date.now());
+}
+
 const same = (a: string | null | undefined, b: string | null | undefined) =>
 	(a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
@@ -201,6 +221,11 @@ interface PlexEventData {
 	tmdb: string | null;
 	imdb: string | null;
 	tvdb: string | null;
+	/** A song's album, and its artist when that isn't the album's (compilations) */
+	album: string;
+	trackArtist: string;
+	/** Seconds since the epoch: when Plex last saw it played (a song's scrobble is that moment) */
+	lastViewedAt: number | null;
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
@@ -249,7 +274,13 @@ export function normalizePlexPayload(raw: unknown): PlexEventData | null {
 		duration: duration !== null && duration > 0 ? duration : null,
 		tmdb: guids.tmdb ?? null,
 		imdb: guids.imdb ?? null,
-		tvdb: guids.tvdb ?? null
+		tvdb: guids.tvdb ?? null,
+		album: str(m.parentTitle),
+		trackArtist: str(m.originalTitle),
+		lastViewedAt: (() => {
+			const t = num(m.lastViewedAt);
+			return t !== null && t > 0 ? Math.trunc(t) : null;
+		})()
 	};
 }
 
@@ -261,9 +292,11 @@ function record(userId: number, d: PlexEventData, result: string, now: number) {
 	const sqlite = rawDb();
 	const title = d.type === 'episode' ? d.showTitle || d.title : d.title;
 	const label =
-		d.type === 'episode' && d.season !== null && d.episode !== null && validEpisode(d.season, d.episode)
-			? `${title} · ${episodeCode(d.season, d.episode)}`
-			: title;
+		d.type === 'track'
+			? [d.trackArtist || d.showTitle, d.title].filter(Boolean).join(' · ')
+			: d.type === 'episode' && d.season !== null && d.episode !== null && validEpisode(d.season, d.episode)
+				? `${title} · ${episodeCode(d.season, d.episode)}`
+				: title;
 	sqlite
 		.prepare(
 			'INSERT INTO plex_events (user_id, at, event, plex_user, title, result) VALUES (?, ?, ?, ?, ?, ?)'
@@ -503,7 +536,60 @@ async function episodeOnDate(
 	}
 }
 
+/**
+ * Where a person's songs go: the list their ListenBrainz account puts albums in, else their last.fm
+ * one's, else their own list for albums (the biggest one, or a new Music list), the way a movie
+ * finds its list. A connected account whose list is gone is passed over rather than failing.
+ */
+function musicListFor(userId: number): ListCtx {
+	for (const a of [listenbrainzAccountRow(userId), lastfmAccountRow(userId)]) {
+		if (!a) continue;
+		const { ctx } = resolveList(a);
+		if (ctx) return ctx;
+	}
+	const own = listCategories(userId)
+		.filter((c) => c.access === 'owner' && c.providerKinds.includes('lastfm:album'))
+		.sort((a, b) => b.itemCount - a.itemCount);
+	const list = own[0] ?? createCategoryFromTemplate(userId, 'albums');
+	return { categoryId: list.id, ownerId: userId, name: list.name, statuses: list.statuses };
+}
+
+/**
+ * One song Plex says was played (its "scrobble") into the listening history, like a ListenBrainz
+ * listen: same writer, source 'plex'. The artist is the song's own (Plex's originalTitle, set when it
+ * differs from the album's), as Spotify and the other services report it, so a listen they also
+ * report within two minutes is recognised as the same one; without it, the album artist. No picture:
+ * Plex's are addresses on the person's own server.
+ */
+function addMusicPlay(userId: number, d: PlexEventData, now: number): string {
+	if (d.event !== 'media.scrobble') return 'Ignored: not a movie or episode';
+	if (rawDb().prepare('SELECT 1 FROM plex_hooks WHERE user_id = ? AND music_plays = 0').get(userId))
+		return 'Ignored: music plays are turned off';
+	const artist = d.trackArtist || d.showTitle;
+	if (!artist || !d.album || !d.title) return 'Ignored: no artist, album or title in the event';
+	const ctx = musicListFor(userId);
+	const { inserted } = rawDb().transaction(() =>
+		storePlays(
+			userId,
+			[
+				{
+					uts: d.lastViewedAt ?? Math.floor(now / 1000),
+					artist,
+					artistMbid: null,
+					album: d.album,
+					albumMbid: null,
+					track: d.title,
+					imageUrl: null
+				}
+			],
+			{ source: 'plex', username: null, ctx }
+		)
+	)();
+	return inserted ? `Added to ${ctx.name}` : 'Already counted';
+}
+
 async function handleEvent(userId: number, d: PlexEventData, now: number): Promise<string> {
+	if (d.type === 'track') return addMusicPlay(userId, d, now);
 	if (d.type !== 'movie' && d.type !== 'episode') return 'Ignored: not a movie or episode';
 	let pick: { season: number; episode: number } | null =
 		d.type === 'episode' && d.season !== null && d.episode !== null && validEpisode(d.season, d.episode)

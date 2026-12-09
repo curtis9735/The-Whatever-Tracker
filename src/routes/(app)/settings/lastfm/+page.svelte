@@ -123,6 +123,11 @@
 <div class="mx-auto max-w-3xl space-y-6">
 	<PageHeader title="Listening" back={{ href: '/settings', label: 'Settings' }} />
 
+	<p class="text-sm text-muted">
+		Songs you play on Plex are included when Plex is connected and its
+		<a class="text-accent underline" href="/settings">Music plays</a> setting is on.
+	</p>
+
 	{#if form?.connected}<p class="ok-box" role="status">{form.connected}</p>{/if}
 	{#if form?.disconnected}<p class="ok-box" role="status">{form.disconnected}</p>{/if}
 	{#if form?.deleted}

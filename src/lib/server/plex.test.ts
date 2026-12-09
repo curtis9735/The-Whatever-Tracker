@@ -949,3 +949,158 @@ describe('titles TMDB does not have', () => {
 		expect(lastResult(a.user.id)).toBe('Checked in (not found on TMDB)');
 	});
 });
+
+describe('songs played on Plex', () => {
+	const UTS = Math.floor(EVENING / 1000);
+	const trackEvent = (event: string, o: { title?: string; lastViewedAt?: number; artist?: string } = {}) => ({
+		event,
+		user: true,
+		owner: true,
+		Account: { id: 1, title: 'daniel' },
+		Server: { title: 'Home', uuid: 'srv-1' },
+		Player: { title: 'Plexamp', uuid: 'p-2', local: true },
+		Metadata: {
+			type: 'track',
+			title: o.title ?? 'Teardrop',
+			grandparentTitle: 'Massive Attack',
+			parentTitle: 'Mezzanine',
+			thumb: '/library/metadata/1/thumb/2',
+			...(o.artist ? { originalTitle: o.artist } : {}),
+			...(o.lastViewedAt ? { lastViewedAt: o.lastViewedAt } : {})
+		}
+	});
+	const musicPlays = (userId: number) =>
+		rawDb()
+			.prepare(
+				'SELECT uts, track, source, track_key AS trackKey FROM lastfm_scrobbles WHERE user_id = ? ORDER BY uts'
+			)
+			.all(userId) as { uts: number; track: string; source: string; trackKey: string }[];
+	const lbPlay = (uts: number, artist = 'Massive Attack', track = 'Teardrop') => ({
+		uts,
+		artist,
+		artistMbid: null,
+		album: 'Mezzanine',
+		albumMbid: null,
+		track,
+		imageUrl: null
+	});
+
+	it('stores a scrobble as a play from Plex, with its album and day log in a new Music list', async () => {
+		const a = account();
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(musicPlays(a.user.id)).toMatchObject([{ uts: UTS, track: 'Teardrop', source: 'plex' }]);
+		const album = rawDb()
+			.prepare('SELECT item_id AS itemId, image_url AS img, username FROM lastfm_albums WHERE user_id = ?')
+			.get(a.user.id) as { itemId: number; img: string | null; username: string | null };
+		expect(album.img).toBeNull();
+		expect(album.username).toBeNull();
+		const item = rawDb()
+			.prepare('SELECT title, category_id AS cat FROM items WHERE id = ?')
+			.get(album.itemId) as { title: string; cat: number };
+		expect(item.title).toBe('Mezzanine');
+		expect(logsOf(a.user.id, album.itemId)).toHaveLength(1);
+		const list = rawDb().prepare('SELECT name FROM categories WHERE id = ?').get(item.cat) as {
+			name: string;
+		};
+		expect(list.name).toBe('Music');
+		expect(lastResult(a.user.id)).toBe('Added to Music');
+	});
+
+	it('adds one play when the same event arrives twice', async () => {
+		const a = account();
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(musicPlays(a.user.id)).toHaveLength(1);
+		expect(lastResult(a.user.id)).toBe('Already counted');
+	});
+
+	it('uses the time of the event when Plex gives no lastViewedAt, and ignores plays and pauses', async () => {
+		const a = account();
+		await send(a.token, trackEvent('media.play'));
+		await send(a.token, trackEvent('media.pause'));
+		expect(musicPlays(a.user.id)).toHaveLength(0);
+		await send(a.token, trackEvent('media.scrobble'));
+		expect(musicPlays(a.user.id).map((p) => p.uts)).toEqual([UTS]);
+	});
+
+	it('is the same listen as a ListenBrainz play 40 s away, whichever arrives first', async () => {
+		const { storePlays } = await import('./services/lastfm/plays');
+		const run = (fn: () => unknown) => rawDb().transaction(fn)();
+		// Plex first, then ListenBrainz
+		const a = account();
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		const ctx = { categoryId: a.movies.id, ownerId: a.user.id, name: 'x', statuses: [] };
+		run(() => storePlays(a.user.id, [lbPlay(UTS + 40)], { source: 'listenbrainz', username: null, ctx }));
+		expect(musicPlays(a.user.id).map((p) => p.source)).toEqual(['plex']);
+		// ListenBrainz first, then Plex
+		const b = account();
+		const list = createCategoryFromTemplate(b.user.id, 'albums');
+		run(() =>
+			storePlays(b.user.id, [lbPlay(UTS - 40)], {
+				source: 'listenbrainz',
+				username: null,
+				ctx: { categoryId: list.id, ownerId: b.user.id, name: list.name, statuses: list.statuses }
+			})
+		);
+		await send(b.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(musicPlays(b.user.id).map((p) => p.source)).toEqual(['listenbrainz']);
+		expect(lastResult(b.user.id)).toBe('Already counted');
+	});
+
+	it("matches other services by the song's own artist on a compilation, else the album artist", async () => {
+		const a = account();
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS, artist: 'Tricky' }));
+		expect(musicPlays(a.user.id)[0].trackKey).toBe('tricky|teardrop');
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS + 600, title: 'Angel' }));
+		expect(musicPlays(a.user.id)[1].trackKey).toBe('massive attack|angel');
+	});
+
+	it('ignores songs when the person turned music plays off, and starts again when on', async () => {
+		const a = account();
+		expect(plexService.plexView(a.user.id).musicPlays).toBe(true);
+		plexService.setMusicPlays(a.user.id, false);
+		expect(plexService.plexView(a.user.id).musicPlays).toBe(false);
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(musicPlays(a.user.id)).toHaveLength(0);
+		expect(lastResult(a.user.id)).toBe('Ignored: music plays are turned off');
+		// The Plex username and webhook are kept
+		expect(plexService.plexView(a.user.id).enabled).toBe(true);
+		plexService.setMusicPlays(a.user.id, true);
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(musicPlays(a.user.id)).toHaveLength(1);
+	});
+
+	it("puts albums in the list of the person's ListenBrainz account, else their last.fm one", async () => {
+		const a = account();
+		const lb = createCategoryFromTemplate(a.user.id, 'albums');
+		db()
+			.insert(schema.listenbrainzAccounts)
+			.values({ userId: a.user.id, username: 'lbx', categoryId: lb.id })
+			.run();
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		const cat = (u: number) =>
+			rawDb()
+				.prepare(
+					'SELECT i.category_id AS cat FROM lastfm_albums l JOIN items i ON i.id = l.item_id WHERE l.user_id = ?'
+				)
+				.all(u) as { cat: number }[];
+		expect(cat(a.user.id)).toEqual([{ cat: lb.id }]);
+		// Without ListenBrainz: last.fm's list
+		const b = account();
+		const fm = createCategoryFromTemplate(b.user.id, 'albums');
+		db()
+			.insert(schema.lastfmAccounts)
+			.values({ userId: b.user.id, username: 'fmx', categoryId: fm.id })
+			.run();
+		await send(b.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(cat(b.user.id)).toEqual([{ cat: fm.id }]);
+	});
+
+	it('leaves movies and episodes as they were', async () => {
+		const a = account();
+		a.movie(603);
+		await send(a.token, movieEvent('media.play', 603, { duration: 100 * MIN }));
+		expect(live(a.user.id)).toBeTruthy();
+		expect(musicPlays(a.user.id)).toHaveLength(0);
+	});
+});

@@ -1,0 +1,1 @@
+ALTER TABLE `plex_hooks` ADD `music_plays` integer DEFAULT true NOT NULL;
