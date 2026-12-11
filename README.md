@@ -63,6 +63,10 @@ Then give the hostname a certificate in **Control Panel → Security → Certifi
 
 Open `https://tracker.yourdomain.com`. The app sends you to **/setup**. Enter the setup code from the logs and create your admin account. Then pick your starting lists. To add household members, open **Household** in the sidebar (or **Me → Household accounts** on a phone). Both are admin-only.
 
+### Locked out?
+
+If the only admin forgets their password, set `RECOVER_ADMIN=1` in the stack's environment variables and redeploy. (If your stack was created before v0.27.0, first add the line `RECOVER_ADMIN: ${RECOVER_ADMIN:-}` under `environment:` in the stack editor, as in `docker-compose.yml`.) The container log then prints a one-time recovery code. Open **/setup**, enter the code, an admin's username and a new password, then sign in. The code works once, expires after an hour, and is burned after 10 wrong attempts (restart to get a new one). It is never stored. Remove `RECOVER_ADMIN` from the stack afterwards. Only admin accounts can be recovered this way; an admin can reset everyone else on the Household page.
+
 ## Updating
 
 GitHub builds a new `latest` image every time you push to `main`. To install it, go to Portainer → **Stacks → whatever-tracker → Editor**, tick **Re-pull image**, and click **Update the stack**. Database changes are applied automatically on startup. Each new version also gets a [release](../../releases) with notes on what changed, and an image tagged with its version number. To stay on a version, set the `TAG` variable in the stack to it (for example `TAG=0.17.6`) instead of `latest`.

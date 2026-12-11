@@ -16,15 +16,39 @@ import {
 	validatePassword,
 	validateUsername
 } from '$lib/server/auth';
+import { recovery } from '$lib/server/recovery';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
-	if (userCount() > 0) redirect(303, '/login');
+	if (userCount() > 0) {
+		// With accounts, /setup only stays open while a RECOVER_ADMIN code is live
+		if (recovery.active()) return { recovery: true };
+		redirect(303, '/login');
+	}
+	return { recovery: false };
 };
 
 export const actions: Actions = {
 	default: async ({ request, cookies, url, getClientAddress }) => {
-		if (userCount() > 0) redirect(303, '/login');
+		if (userCount() > 0) {
+			if (!recovery.active()) redirect(303, '/login');
+			const rf = await request.formData();
+			const rUsername = normalizeUsername(formString(rf, 'username')).slice(0, 64);
+			const result = await recovery.attempt({
+				code: formString(rf, 'code'),
+				username: rUsername,
+				password: formString(rf, 'password'),
+				confirm: formString(rf, 'confirm'),
+				address: clientAddress(getClientAddress)
+			});
+			if (!result.ok)
+				return fail(result.status, {
+					username: rUsername,
+					displayName: '',
+					message: result.message
+				});
+			redirect(303, '/login?recovered=1');
+		}
 		const form = await request.formData();
 		const code = formString(form, 'code');
 		const username = normalizeUsername(formString(form, 'username'));

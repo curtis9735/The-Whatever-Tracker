@@ -32,6 +32,9 @@ services:
       TZ: ${TZ:-UTC}
       # How many nightly database snapshots to keep (minimum 1)
       BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      # Locked out as the only admin? Set to 1 and redeploy: the log prints a one-time code for /setup.
+      # Remove it again afterwards.
+      RECOVER_ADMIN: ${RECOVER_ADMIN:-}
       # Metadata sources (optional). You can instead enter keys in the app under
       # Me → Online lookups; keys saved there take priority over these.
       TMDB_API_KEY: ${TMDB_API_KEY:-}

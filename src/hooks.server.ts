@@ -11,6 +11,7 @@ import {
 	userCount,
 	validateSessionToken
 } from '$lib/server/auth';
+import { recovery } from '$lib/server/recovery';
 import { isCrossSiteWrite } from '$lib/server/csrf';
 import { startBackupScheduler } from '$lib/server/backup';
 import { migrateRatingsToLogs } from '$lib/server/services/ratings-migration';
@@ -40,6 +41,7 @@ export const init: ServerInit = async () => {
 		if (Date.now() - fs.statSync(p).mtimeMs > 86_400_000) fs.rmSync(p, { force: true });
 	}
 	ensureSetupCode();
+	recovery.start();
 	startBackupScheduler();
 	startReleaseScheduler();
 	startWatchingScheduler();

@@ -21,6 +21,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (userCount() === 0) redirect(303, '/setup');
 	if (locals.user) redirect(303, safeRedirectTarget(url.searchParams.get('next'), url.origin));
+	return { recovered: url.searchParams.get('recovered') === '1' };
 };
 
 export const actions: Actions = {

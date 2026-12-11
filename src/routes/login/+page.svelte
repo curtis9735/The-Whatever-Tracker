@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 
-	let { form } = $props();
+	let { form, data } = $props();
 	let busy = $state(false);
 </script>
 
@@ -20,6 +20,7 @@
 			};
 		}}
 	>
+		{#if data.recovered && !form?.message}<p class="ok-box" role="status">Password changed, sign in.</p>{/if}
 		{#if form?.message}<p class="error-box" role="alert">{form.message}</p>{/if}
 		<div>
 			<label class="label" for="username">Username</label>
@@ -48,6 +49,7 @@
 		<button class="btn btn-primary w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
 	</form>
 	<p class="mt-4 text-center text-xs text-muted">
-		Forgot your password? Ask someone in your household with admin access to reset it.
+		Forgot your password? Ask someone in your household with admin access to reset it. Running the server
+		yourself? See the README.
 	</p>
 </AuthShell>
