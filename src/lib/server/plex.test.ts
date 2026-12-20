@@ -402,7 +402,8 @@ describe('webhook addresses and routing', () => {
 		const music = movieEvent('media.play', null);
 		music.Metadata.type = 'track';
 		await send(a.token, music);
-		expect(lastResult(a.user.id)).toBe('Ignored: not a movie or episode');
+		// A song only shows in Recent from Plex once it counts (the scrobble)
+		expect(plexService.plexView(a.user.id).events).toHaveLength(0);
 	});
 });
 
@@ -1018,9 +1019,23 @@ describe('songs played on Plex', () => {
 		const a = account();
 		await send(a.token, trackEvent('media.play'));
 		await send(a.token, trackEvent('media.pause'));
+		await send(a.token, trackEvent('media.stop'));
 		expect(musicPlays(a.user.id)).toHaveLength(0);
+		expect(plexService.plexView(a.user.id).events).toHaveLength(0);
 		await send(a.token, trackEvent('media.scrobble'));
 		expect(musicPlays(a.user.id).map((p) => p.uts)).toEqual([UTS]);
+		expect(plexService.plexView(a.user.id).events.map((e) => e.event)).toEqual(['scrobble']);
+	});
+
+	it('hides song play, pause and stop events recorded before they were left out', async () => {
+		const a = account();
+		const ins = rawDb().prepare(
+			'INSERT INTO plex_events (user_id, at, event, plex_user, title, result) VALUES (?, ?, ?, ?, ?, ?)'
+		);
+		ins.run(a.user.id, 1, 'play', 'daniel', 'Band · Song', 'Ignored: not a movie or episode');
+		ins.run(a.user.id, 2, 'stop', 'daniel', 'Band · Song', 'Ignored: not a movie or episode');
+		ins.run(a.user.id, 3, 'scrobble', 'daniel', 'Band · Song', 'Added to Music');
+		expect(plexService.plexView(a.user.id).events.map((e) => e.event)).toEqual(['scrobble']);
 	});
 
 	it('is the same listen as a ListenBrainz play 40 s away, whichever arrives first', async () => {

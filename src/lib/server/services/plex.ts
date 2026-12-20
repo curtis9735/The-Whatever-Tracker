@@ -91,7 +91,10 @@ export function plexView(userId: number): PlexView {
 	const events = sqlite
 		.prepare(
 			`SELECT id, at, event, plex_user AS plexUser, title, result FROM plex_events
-			 WHERE user_id = ? ORDER BY id DESC LIMIT ?`
+			 WHERE user_id = ?
+			   -- Song play, pause and stop events recorded before they were left out
+			   AND NOT (event != 'scrobble' AND result = 'Ignored: not a movie or episode')
+			 ORDER BY id DESC LIMIT ?`
 		)
 		.all(userId, KEEP_EVENTS) as PlexEventView[];
 	return {
@@ -289,6 +292,8 @@ const HANDLED = new Set(['media.play', 'media.resume', 'media.pause', 'media.sto
 // --- Which person, and in what order -------------------------------------------------------------
 
 function record(userId: number, d: PlexEventData, result: string, now: number) {
+	// A song only counts once Plex says it was played (the scrobble): its play, pause and stop events are noise
+	if (d.type === 'track' && d.event !== 'media.scrobble') return;
 	const sqlite = rawDb();
 	const title = d.type === 'episode' ? d.showTitle || d.title : d.title;
 	const label =
