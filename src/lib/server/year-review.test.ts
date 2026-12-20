@@ -313,6 +313,19 @@ describe('year in review', () => {
 		expect(top.map((t) => `${t.title}:${t.rating}`)).toEqual(['Log rated:90', 'Item rated:80']);
 	});
 
+	it('leaves low ratings out of top rated: a year with only a 1/10 has none', () => {
+		const u = person('harsh');
+		u.log(u.lists.whiskey.id, 'Awful', '2026-03-01', rate(10));
+		u.log(u.lists.whiskey.id, 'Meh', '2026-03-02', rate(50));
+		const r2 = yearInReview(u.user.id, 2026, TODAY);
+		expect(r2.lists[0].topRated).toEqual([]);
+		expect(r2.highlights.topRated).toBeNull();
+		u.log(u.lists.whiskey.id, 'Decent', '2026-03-03', rate(60));
+		const r3 = yearInReview(u.user.id, 2026, TODAY);
+		expect(r3.lists[0].topRated.map((t) => t.title)).toEqual(['Decent']);
+		expect(r3.highlights.topRated).toMatchObject({ title: 'Decent', rating: 60 });
+	});
+
 	it('counts what was watched, with approximate hours', () => {
 		const w = r.watching!;
 		// Heat, and Mystery Movie twice; three episodes of show 99 and one of show 100 dated this year

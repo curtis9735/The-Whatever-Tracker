@@ -269,10 +269,13 @@ const toTile = (t: ItemTally): YearTile => ({
 	count: t.count
 });
 
+/** "Top rated" only shows what was liked: 6/10 (3 stars) and up. A year whose only rating was low has no top rated. */
+export const TOP_RATED_MIN = 60;
+
 /** Best rated first (a log's rating that year, else the item's own), then logged most, then newest */
 function topRated(tallies: ItemTally[], limit: number): YearTile[] {
 	return tallies
-		.filter((t) => (t.logRating ?? t.itemRating) !== null)
+		.filter((t) => (t.logRating ?? t.itemRating ?? -1) >= TOP_RATED_MIN)
 		.sort(
 			(a, b) =>
 				(b.logRating ?? b.itemRating!) - (a.logRating ?? a.itemRating!) ||
@@ -434,7 +437,7 @@ export function yearInReview(userId: number, year: number, today: string = today
 	});
 	let rated: HandLog | null = null;
 	for (const l of logs) {
-		if (l.rating !== null && (!rated || l.rating >= rated.rating!)) rated = l;
+		if (l.rating !== null && l.rating >= TOP_RATED_MIN && (!rated || l.rating >= rated.rating!)) rated = l;
 	}
 	const busiestMonthIndex = months.indexOf(busiestMonthCount);
 
