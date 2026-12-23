@@ -123,6 +123,9 @@ export async function fetchOk(url: string | URL, init: RequestInit & { label: st
 		}
 		if (res.status === 404) throw new ProviderError(`${init.label}: not found`, 404, 'notfound');
 		if (res.status === 429) throw new ProviderError(`${init.label} is rate limiting requests`, 503, 'rate');
+		if (res.status === 503) {
+			throw new ProviderError(`${init.label} is busy right now. Try again in a moment.`, 503, 'rate');
+		}
 		throw new ProviderError(`${init.label} returned HTTP ${res.status}`);
 	}
 	return res;

@@ -9,7 +9,7 @@
 	import MetadataMatch from '$lib/components/MetadataMatch.svelte';
 	import ShowProgress from '$lib/components/ShowProgress.svelte';
 	import { ownersProgressFields, PROGRESS_KEYS } from '$lib/episodes';
-	import { KIND_BY_KEY, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
+	import { KIND_BY_KEY, lookupKinds, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
 	import { isFinished } from '$lib/status';
 	import type { SearchResult } from '$lib/types';
 	import { unsavedChanges } from '$lib/unsaved.svelte';
@@ -28,7 +28,7 @@
 	// Look the name up on this list's metadata sources (e.g. TMDB for Movies) as it's typed
 	let title = $state(untrack(() => data.defaults.title));
 	let match = $state<SearchResult | null>(null);
-	const matchKinds = $derived(data.searchKinds.filter((k) => cat.providerKinds.includes(k)));
+	const matchKinds = $derived(data.searchKinds.filter((k) => lookupKinds(cat.providerKinds).includes(k)));
 	const missingSources = $derived(
 		[
 			...new Set(

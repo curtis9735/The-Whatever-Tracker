@@ -3,7 +3,7 @@ import { listCategories } from '$lib/server/services/categories';
 import { enabledKinds } from '$lib/server/providers/registry';
 import { setlistfmEnabled } from '$lib/server/providers/setlistfm';
 import { currentWatching, settleMine } from '$lib/server/services/watching';
-import { KINDS } from '$lib/kinds';
+import { KINDS, lookupKinds } from '$lib/kinds';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, url }) => {
@@ -16,7 +16,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	// Search only the sources the user has a list to add to (their own, or one shared with them to edit)
 	const addable = categories.filter((c) => c.access !== 'view');
 	const searchKinds = KINDS.filter(
-		(k) => enabled.has(k.key) && addable.some((c) => c.providerKinds.includes(k.key))
+		(k) => enabled.has(k.key) && addable.some((c) => lookupKinds(c.providerKinds).includes(k.key))
 	).map((k) => k.key);
 
 	// A check-in whose time is up is marked watched before the page shows it

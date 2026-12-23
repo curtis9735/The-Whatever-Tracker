@@ -23,7 +23,7 @@ import {
 } from '$lib/server/services/share-links';
 import { enabledKinds } from '$lib/server/providers/registry';
 import { setlistfmEnabled } from '$lib/server/providers/setlistfm';
-import { CATEGORY_COLORS, KINDS, LOG_SOURCES } from '$lib/kinds';
+import { canLookUp, CATEGORY_COLORS, KINDS, LOG_SOURCES } from '$lib/kinds';
 import { cleanIcon } from '$lib/icons';
 import { FIELD_TYPES, slugify } from '$lib/fields';
 import type { FieldType, ShareRole } from '$lib/types';
@@ -73,7 +73,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** The list's link for people without an account (the owner's page only) */
 		shareLink: link,
 		itemCount: categoryItemCount(cat.category.id),
-		kinds: KINDS.map((k) => ({ ...k, enabled: enabled.has(k.key) })),
+		kinds: KINDS.map((k) => ({ ...k, enabled: canLookUp(k.key, enabled) })),
 		logSources: LOG_SOURCES.map((s) => ({ ...s, enabled: setlistfmEnabled() })),
 		colors: Object.entries(CATEGORY_COLORS),
 		/** Concert lists also have a Shows view to open in */

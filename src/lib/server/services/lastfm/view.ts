@@ -37,7 +37,7 @@ export interface LastfmAccountView {
 function errorText(a: AccountRow): string {
 	switch (a.errorCode) {
 		case 'auth':
-			return "last.fm isn't accepting the API key. An admin needs to check it in Settings → Online lookups.";
+			return "last.fm isn't accepting the API key (it now has to come from a paid Pro account). An admin needs to check it in Settings → Online lookups.";
 		case 'notfound':
 			return `There's no last.fm user called '${a.username}' any more. Stop syncing and connect again with the right name.`;
 		case 'private':

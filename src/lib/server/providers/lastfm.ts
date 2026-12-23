@@ -40,6 +40,11 @@ export class LastfmError extends ProviderError {
 }
 
 function lfmError(lfm: number, message: string | undefined): LastfmError {
+	// Since December 2026 reading anything needs a key from a paid account. It counts as a refused key,
+	// so syncing pauses instead of trying again every hour
+	if (/\bpro\b.*(required|subscription)/i.test(message ?? '')) {
+		return new LastfmError('last.fm now needs a paid Pro account for this', lfm, 502, 'auth');
+	}
 	switch (lfm) {
 		case 10:
 		case 26:

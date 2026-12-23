@@ -3,7 +3,7 @@ import { createCategoryFromTemplate, listCategories } from '$lib/server/services
 import { markOnboarded } from '$lib/server/services/users';
 import { enabledKinds } from '$lib/server/providers/registry';
 import { TEMPLATES, TEMPLATE_BY_KEY } from '$lib/server/templates';
-import { KIND_BY_KEY } from '$lib/kinds';
+import { canLookUp, KIND_BY_KEY } from '$lib/kinds';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			description: t.description,
 			// Only search sources matter here; setlist.fm is optional extra detail when logging
 			needsSource: t.providerKinds.some((k) => KIND_BY_KEY.has(k)),
-			sourceReady: t.providerKinds.filter((k) => KIND_BY_KEY.has(k)).every((k) => enabled.has(k)),
+			sourceReady: t.providerKinds.filter((k) => KIND_BY_KEY.has(k)).every((k) => canLookUp(k, enabled)),
 			exists: existing.has(t.name.toLowerCase()),
 			sharedBy: shared.get(t.name.toLowerCase()) ?? null
 		}))

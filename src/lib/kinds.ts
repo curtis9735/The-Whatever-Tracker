@@ -114,6 +114,25 @@ export function keepHiddenKinds(submitted: string[], existing: string[]) {
 	return [...submitted, ...kept];
 }
 
+/** last.fm now needs a paid account for lookups; MusicBrainz is free and knows the same music */
+const BACKUPS: Record<string, string> = {
+	'lastfm:album': 'musicbrainz:album',
+	'lastfm:artist': 'musicbrainz:artist'
+};
+
+/** The free source that is searched alongside this kind, if it has one */
+export const backupKind = (kind: string): string | undefined => BACKUPS[kind];
+
+/** Everything a list is searched with: its own sources, plus the free backup of each */
+export function lookupKinds(kinds: string[]): string[] {
+	return [...new Set(kinds.flatMap((k) => (BACKUPS[k] ? [k, BACKUPS[k]] : [k])))];
+}
+
+/** Whether a source can be looked up right now, itself or through its backup */
+export function canLookUp(kind: string, enabled: Set<string>): boolean {
+	return lookupKinds([kind]).some((k) => enabled.has(k));
+}
+
 export const KIND_BY_KEY = new Map(KINDS.map((k) => [k.key, k]));
 
 /**

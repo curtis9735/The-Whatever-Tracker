@@ -197,7 +197,7 @@ Shows linked to TMDB (added from search, or matched with **Find details on…**)
 
 ### Concerts
 
-On a concert list, the item is the artist, and each show you attend is a log. Once setlist.fm is connected (**Me → Online lookups**), any list with **Concert setlists** ticked under **List settings → Fill in details automatically → Add to each log** gets the lookup. That option appears once the list has **Concerts** ticked, and the Concerts template has both. Searching for artists in the search bar uses last.fm, so it needs a last.fm key; you can also add an artist by hand.
+On a concert list, the item is the artist, and each show you attend is a log. Once setlist.fm is connected (**Me → Online lookups**), any list with **Concert setlists** ticked under **List settings → Fill in details automatically → Add to each log** gets the lookup. That option appears once the list has **Concerts** ticked, and the Concerts template has both. Artists are looked up on MusicBrainz, which is free and only needs an email address or URL as contact info, and on last.fm if you have a Pro key. Either one is enough, and you can also add an artist by hand.
 
 - **Shows view:** the third button next to the grid and list views shows every show you went to, newest first and grouped by year, with the tour, venue, song count and your rating. Tap one to jump to that show on the artist. Search and the status, tag, favorite and rating filters still apply.
 - **When adding the artist** (from search or the Add form): choose **Seen** and the date of the show. The show is saved right away, and if setlist.fm has it, the venue and full setlist come with it. On the rare day with more than one show, you're asked to pick yours.
@@ -269,7 +269,7 @@ Bring in what you listen to. Each album becomes an item, and each day you played
 - **Most played:** a list of albums can be sorted by **Most played** (your own plays).
 - **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete all imported listening** covers all three sources: it removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't rated, noted, tagged or logged yourself, then disconnects last.fm and ListenBrainz. Songs you play on Plex keep arriving while **Music plays** is on. Albums you already had stay.
 - **Albums you delete stay deleted:** a later play doesn't bring them back. **Me → Your listening** shows how many there are, with a **Re-add them** button that restores them, with logs for every day you played them.
-- **Albums from search:** a list with **Music** ticked also searches last.fm for covers, genres and descriptions. Adding an album the list already has opens it.
+- **Albums from search:** a list with **Music** ticked looks albums up on MusicBrainz (free) and, with a Pro key, last.fm. Adding an album the list already has opens it.
 
 ### Importing and exporting
 

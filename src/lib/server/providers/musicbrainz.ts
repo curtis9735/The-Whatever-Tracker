@@ -7,20 +7,36 @@ import { cached, createLimiter, fetchOk, joinNonEmpty, ProviderError, withTimeou
 // MusicBrainz: no key, but a contact User-Agent is required and the limit is 1 request/second.
 const API = 'https://musicbrainz.org/ws/2';
 const DAY = 86_400_000;
-const limiter = createLimiter(1100);
+let limiter = createLimiter(1100);
+/** It often answers "busy, retry in a second" even to callers within the limit, so ask a few times */
+const ATTEMPTS = 5;
+
+/** Changes the spacing between calls (tests don't want to wait) */
+export function setMusicbrainzMinInterval(ms: number) {
+	limiter = createLimiter(ms);
+}
 
 async function mbGet<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
 	const url = new URL(API + path);
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
 	url.searchParams.set('fmt', 'json');
-	return limiter(async () => {
-		const res = await fetchOk(url, {
-			headers: { 'User-Agent': userAgent(), Accept: 'application/json' },
-			signal: withTimeout(signal, 10000),
-			label: 'MusicBrainz'
-		});
-		return (await res.json()) as T;
-	}, signal);
+	const ask = () =>
+		limiter(async () => {
+			const res = await fetchOk(url, {
+				headers: { 'User-Agent': userAgent(), Accept: 'application/json' },
+				signal: withTimeout(signal, 10000),
+				label: 'MusicBrainz'
+			});
+			return (await res.json()) as T;
+		}, signal);
+	for (let left = ATTEMPTS - 1; ; left--) {
+		try {
+			// Every try waits its turn, so retries stay within one request a second
+			return await ask();
+		} catch (e) {
+			if (!left || !(e instanceof ProviderError && e.code === 'rate')) throw e;
+		}
+	}
 }
 
 /** Escapes Lucene query syntax so user text is searched literally. */
@@ -149,7 +165,8 @@ export const musicbrainz: Provider = {
 	label: 'MusicBrainz',
 	kinds: ['musicbrainz:artist', 'musicbrainz:album'],
 	docsUrl: 'https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting',
-	timeoutMs: 10000,
+	// Room for a few retries
+	timeoutMs: 15000,
 	enabled: () => !!keys().musicbrainzContact,
 	async test(signal) {
 		// No key to check; this confirms MusicBrainz accepts our User-Agent (Radiohead lookup)

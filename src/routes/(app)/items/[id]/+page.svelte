@@ -6,7 +6,7 @@
 	import { formatWeekdayDate } from '$lib/dates';
 	import { formatFieldValue } from '$lib/fields';
 	import { imageSrc } from '$lib/images';
-	import { categoryColor, PROVIDER_LABELS } from '$lib/kinds';
+	import { categoryColor, lookupKinds, PROVIDER_LABELS } from '$lib/kinds';
 	import Icon from '$lib/components/Icon.svelte';
 	import EpisodeTracker from '$lib/components/EpisodeTracker.svelte';
 	import AlbumTracks from '$lib/components/AlbumTracks.svelte';
@@ -122,7 +122,7 @@
 	const gap = $derived(ratingGap(people));
 
 	// Items added by hand in a list with a metadata source can be matched afterwards
-	const matchKinds = $derived(data.searchKinds.filter((k) => cat.providerKinds.includes(k)));
+	const matchKinds = $derived(data.searchKinds.filter((k) => lookupKinds(cat.providerKinds).includes(k)));
 	const canLink = $derived(
 		matchKinds.length > 0 &&
 			!(item.provider && data.searchKinds.some((k) => k.startsWith(`${item.provider}:`)))

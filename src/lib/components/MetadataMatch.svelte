@@ -44,7 +44,8 @@
 		status = 'loading';
 		error = '';
 		try {
-			const answers = await Promise.all(
+			// One source failing must not hide what the others found
+			const settled = await Promise.allSettled(
 				providers.map(async (p) => {
 					const pk = kinds.filter((k) => k.startsWith(`${p}:`)).join(',');
 					const res = await fetch(
@@ -59,6 +60,9 @@
 				})
 			);
 			if (c.signal.aborted) return;
+			const answers = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+			const failure = settled.find((s) => s.status === 'rejected');
+			if (failure && !answers.length) throw failure.reason;
 			results = answers.flatMap((a) => a.results).slice(0, 8);
 			inLibrary = Object.assign({}, ...answers.map((a) => a.inLibrary));
 			status = 'done';

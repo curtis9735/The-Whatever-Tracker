@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { PROVIDER_LABELS } from '$lib/kinds';
+	import { backupKind, PROVIDER_LABELS } from '$lib/kinds';
 	import type { PageData } from './$types';
 
 	/** What the list holds decides where new items are looked up. The ticked boxes submit with the main form. */
@@ -34,6 +34,11 @@
 		const names = kinds.filter((k) => !k.hidden && picked.includes(k.key)).map((k) => k.label);
 		return names.length ? `Looks up: ${names.join(', ')}` : 'Off';
 	});
+	/** "MusicBrainz or last.fm" where a free source backs this one up */
+	function sourceNames(key: string, provider: string) {
+		const backup = backupKind(key)?.split(':')[0];
+		return (backup ? `${PROVIDER_LABELS[backup]} or ` : '') + PROVIDER_LABELS[provider];
+	}
 	let lookupOpen = $state(untrack(() => !kinds.some((k) => savedKinds.includes(k.key))));
 </script>
 
@@ -99,11 +104,11 @@
 			<span class="block text-sm font-medium">{label}</span>
 			<span class="block text-xs text-muted">{gives}</span>
 			<span class="mt-1 block text-xs">
-				<span class="text-muted">from {PROVIDER_LABELS[provider]}</span>
+				<span class="text-muted">from {sourceNames(key, provider)}</span>
 				{#if !enabled}
 					·
 					<a class="text-accent underline" href="/settings#integrations">
-						{page.data.user?.isAdmin ? `set up ${PROVIDER_LABELS[provider]} first` : 'not set up yet'}
+						{page.data.user?.isAdmin ? `set up ${sourceNames(key, provider)} first` : 'not set up yet'}
 					</a>
 				{/if}
 			</span>

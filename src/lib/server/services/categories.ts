@@ -4,7 +4,7 @@ import { db, rawDb, schema } from '../db';
 import { parseKinds, parseStatuses } from '../json';
 import { TEMPLATE_BY_KEY, DEFAULT_STATUSES, type CategoryTemplate } from '../templates';
 import { fieldKey, slugify } from '$lib/fields';
-import { KINDS, LOG_SOURCES, keepHiddenKinds } from '$lib/kinds';
+import { KINDS, LOG_SOURCES, keepHiddenKinds, lookupKinds } from '$lib/kinds';
 import { deleteStoredFiles } from '../images/store';
 import type { FieldDef, FieldScope, FieldType, ListAccess, ShareRole, StatusDef } from '$lib/types';
 import type { Category, FieldDefinition } from '../db/schema';
@@ -549,7 +549,7 @@ export function moveCategory(userId: number, id: number, direction: -1 | 1) {
 
 /** The category a provider result goes into by default: the viewer's own lists first, then ones shared with them to edit. */
 export function findCategoryForKind(userId: number, kindKey: string) {
-	return editableCategories(userId).find((c) => c.providerKinds.includes(kindKey)) ?? null;
+	return editableCategories(userId).find((c) => lookupKinds(c.providerKinds).includes(kindKey)) ?? null;
 }
 
 /** A list's settings page saved in one go: its settings, fields and sharing together, or none of them. Returns the list's slug. */

@@ -427,6 +427,16 @@ describe('last.fm', () => {
 		fakeLastfm({ error: 10, message: 'Invalid API key' }, 403);
 		await expect(lfmGet('album.getInfo', {})).rejects.toMatchObject({ code: 'auth', lfm: 10 });
 
+		fakeLastfm({
+			error: 27,
+			message:
+				'Pro Required - The owner of this API key must have an active Pro subscription to call this method'
+		});
+		await expect(lfmGet('artist.search', {})).rejects.toMatchObject({
+			code: 'auth',
+			message: 'last.fm now needs a paid Pro account for this'
+		});
+
 		fakeLastfm({ error: 29, message: 'Rate limit exceeded' }, 429);
 		await expect(lfmGet('album.getInfo', {})).rejects.toMatchObject({ code: 'rate', lfm: 29 });
 

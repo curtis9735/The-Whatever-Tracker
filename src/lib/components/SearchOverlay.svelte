@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
-	import { KINDS, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
+	import { backupKind, KINDS, lookupKinds, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
 	import { newItemFromScan } from '$lib/scan';
 	import { isFinished } from '$lib/status';
 	import type { ListAccess, LocalSearchHit, NormalizedMetadata, SearchResult, StatusDef } from '$lib/types';
@@ -46,17 +46,23 @@
 	let controller: AbortController | null = null;
 
 	const providers = $derived([...new Set(searchKinds.map((k) => k.split(':')[0]))]);
+	const failed = (kind: string) => external[kind.split(':')[0]]?.status === 'error';
 	const groups = $derived(
-		KINDS.filter((k) => searchKinds.includes(k.key)).map((k) => ({
-			...k,
-			// A hidden (MusicBrainz) group next to its last.fm twin gets a neutral title
-			group:
-				k.hidden && searchKinds.includes('lastfm:' + k.key.split(':')[1])
+		KINDS.filter((k) => searchKinds.includes(k.key))
+			// One source failing says nothing while the other one for the same thing still answers
+			.filter((k) => {
+				const backup = backupKind(k.key);
+				return !(failed(k.key) && backup && searchKinds.includes(backup) && !failed(backup));
+			})
+			.map((k) => ({
+				...k,
+				// A MusicBrainz group below a working last.fm one gets a neutral title
+				group: KINDS.some((m) => backupKind(m.key) === k.key && searchKinds.includes(m.key) && !failed(m.key))
 					? `More ${k.group.toLowerCase()}`
 					: k.group,
-			items: results.filter((r) => r.kindKey === k.key),
-			state: external[k.provider]
-		}))
+				items: results.filter((r) => r.kindKey === k.key),
+				state: external[k.provider]
+			}))
 	);
 	const term = $derived(q.trim());
 	// Lists new things can go into: the viewer's own, and shared lists they can edit
@@ -159,8 +165,8 @@
 		preview
 			? [...addable].sort(
 					(a, b) =>
-						Number(b.providerKinds.includes(preview!.kindKey)) -
-						Number(a.providerKinds.includes(preview!.kindKey))
+						Number(lookupKinds(b.providerKinds).includes(preview!.kindKey)) -
+						Number(lookupKinds(a.providerKinds).includes(preview!.kindKey))
 				)
 			: addable
 	);
@@ -181,7 +187,7 @@
 		addError = '';
 		logDate = today();
 		mode = 'preview';
-		const cat = addable.find((c) => c.providerKinds.includes(r.kindKey)) ?? addable[0];
+		const cat = addable.find((c) => lookupKinds(c.providerKinds).includes(r.kindKey)) ?? addable[0];
 		addCategoryId = cat?.id ?? null;
 		addStatus = cat?.statuses[0]?.key ?? '';
 		try {

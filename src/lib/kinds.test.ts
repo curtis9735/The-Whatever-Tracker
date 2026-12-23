@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS, KIND_BY_KEY, LOG_SOURCES, keepHiddenKinds } from './kinds';
+import { KINDS, KIND_BY_KEY, LOG_SOURCES, canLookUp, keepHiddenKinds, lookupKinds } from './kinds';
 import { TEMPLATES, TEMPLATE_BY_KEY } from './server/templates';
 
 describe('hidden MusicBrainz kinds', () => {
@@ -22,6 +22,25 @@ describe('hidden MusicBrainz kinds', () => {
 		expect(keepHiddenKinds([], ['musicbrainz:artist', 'tmdb:movie'])).toEqual(['musicbrainz:artist']);
 		// never adds one the list did not have
 		expect(keepHiddenKinds(['lastfm:album'], ['lastfm:album'])).toEqual(['lastfm:album']);
+	});
+});
+
+describe('free backup sources', () => {
+	it('searches MusicBrainz alongside last.fm, once', () => {
+		expect(lookupKinds(['lastfm:artist', 'setlistfm:setlist'])).toEqual([
+			'lastfm:artist',
+			'musicbrainz:artist',
+			'setlistfm:setlist'
+		]);
+		expect(lookupKinds(['musicbrainz:album', 'lastfm:album'])).toEqual(['musicbrainz:album', 'lastfm:album']);
+		expect(lookupKinds(['tmdb:movie'])).toEqual(['tmdb:movie']);
+	});
+
+	it('music can be looked up with either source connected', () => {
+		expect(canLookUp('lastfm:artist', new Set(['musicbrainz:artist']))).toBe(true);
+		expect(canLookUp('lastfm:artist', new Set(['lastfm:artist']))).toBe(true);
+		expect(canLookUp('lastfm:artist', new Set(['tmdb:movie']))).toBe(false);
+		expect(canLookUp('tmdb:movie', new Set(['musicbrainz:artist']))).toBe(false);
 	});
 });
 
