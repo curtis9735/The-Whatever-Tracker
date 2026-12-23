@@ -77,7 +77,7 @@
 								{/if}
 								{#if other.external?.lastfm}
 									<p class="text-sm text-muted">
-										{`${other.external.lastfm.plays.toLocaleString()} ${other.external.lastfm.plays === 1 ? 'track' : 'tracks'} · last.fm`}
+										{`${other.external.lastfm.plays.toLocaleString()} ${other.external.lastfm.plays === 1 ? 'track' : 'tracks'}`}
 									</p>
 								{/if}
 								{#if other.location}

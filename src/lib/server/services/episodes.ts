@@ -384,14 +384,14 @@ export interface UndatedPlay {
 	createdAt: number | null;
 }
 
+/** Plays marked watched without saying when */
+const UNDATED = 'log_id IS NULL AND watched_at IS NULL';
+
 /**
  * Un-watches an episode's plays marked without a date. Check-ins with a log (they hold ratings,
  * notes and photos) and imported plays with a date are kept; those are removed one by one. Returns
  * what was removed, so it can be put back.
  */
-/** Plays marked watched without saying when */
-const UNDATED = 'log_id IS NULL AND watched_at IS NULL';
-
 export function unwatchEpisode(userId: number, itemId: number, season: number, episode: number) {
 	trackedShow(userId, itemId);
 	const sqlite = rawDb();

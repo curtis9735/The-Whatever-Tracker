@@ -166,7 +166,6 @@ export const igdb: Provider = {
 	id: 'igdb',
 	label: 'IGDB',
 	kinds: ['igdb:game'],
-	env: ['IGDB_CLIENT_ID', 'IGDB_CLIENT_SECRET'],
 	docsUrl: 'https://api-docs.igdb.com/#account-creation',
 	timeoutMs: 9000,
 	enabled: () => !!(keys().igdbClientId && keys().igdbClientSecret),

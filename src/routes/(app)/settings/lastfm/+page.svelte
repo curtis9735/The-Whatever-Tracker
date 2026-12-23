@@ -102,17 +102,17 @@
 		use:enhance={({ cancel }) => {
 			const p = data.deletePreview;
 			const text = p
-				? `Delete everything imported from last.fm? This removes ${plural(p.logs, 'listening log', 'listening logs')} and the ${plural(p.items, 'album', 'albums')} the import added that nobody has rated, noted or logged by hand. Albums you'd already added stay, and get back the status they had before. It then disconnects.`
-				: 'Delete everything imported from last.fm?';
+				? `Delete all imported listening (last.fm, ListenBrainz and Plex)? This removes ${plural(p.logs, 'listening log', 'listening logs')} and ${plural(p.items, 'album', 'albums')} the import added that nobody has changed since. Other albums stay, and any status the import changed is put back. last.fm and ListenBrainz are disconnected. Plex songs you play later still count while Music plays is on.`
+				: 'Delete all imported listening (last.fm, ListenBrainz and Plex)? last.fm and ListenBrainz are disconnected.';
 			if (!confirm(text)) cancel();
 			return async ({ update }) => update();
 		}}
 		class="flex flex-wrap items-center gap-3"
 	>
-		<button class="btn btn-danger"><Icon name="trash" size={16} /> Delete imported listening</button>
+		<button class="btn btn-danger"><Icon name="trash" size={16} /> Delete all imported listening</button>
 		<span class="text-sm text-muted">
 			{data.deletePreview
-				? `${plural(data.deletePreview.logs, 'log', 'logs')} and ${plural(data.deletePreview.items, 'album', 'albums')} would go.`
+				? `${plural(data.deletePreview.logs, 'log', 'logs')} and ${plural(data.deletePreview.items, 'album', 'albums')} would go, from last.fm, ListenBrainz and Plex.`
 				: ''}
 		</span>
 	</form>
@@ -132,7 +132,7 @@
 	{#if form?.disconnected}<p class="ok-box" role="status">{form.disconnected}</p>{/if}
 	{#if form?.deleted}
 		<p class="ok-box" role="status">
-			{`Removed ${plural(form.deleted.logs, 'listening log', 'listening logs')} and ${plural(form.deleted.items, 'album', 'albums')}. Disconnected.`}
+			{`Removed ${plural(form.deleted.logs, 'listening log', 'listening logs')} and ${plural(form.deleted.items, 'album', 'albums')}. last.fm and ListenBrainz are disconnected.`}
 		</p>
 	{/if}
 
@@ -197,15 +197,6 @@
 				</button>
 			</form>
 		</section>
-		{#if data.imported}
-			<section class="card space-y-3 p-4 sm:p-5">
-				<h2 class="font-semibold">Imported listening</h2>
-				<p class="text-sm text-muted">
-					Listening imported from last.fm is still here. To connect a different last.fm user, delete it first.
-				</p>
-				{@render deleteImported()}
-			</section>
-		{/if}
 	{:else}
 		<section class="card space-y-3 p-4 sm:p-5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
@@ -337,4 +328,18 @@
 		lastfmCategoryId={data.account?.categoryId ?? null}
 		{form}
 	/>
+
+	<!-- With last.fm connected, the same button is under "Stop or start over" -->
+	{#if !a && data.imported}
+		<section class="card space-y-3 p-4 sm:p-5">
+			<h2 class="font-semibold">Imported listening</h2>
+			<p class="text-sm text-muted">
+				Your imported listening is still here.
+				{#if data.lastfmReady}
+					If some came from last.fm, delete it before connecting a different last.fm user.
+				{/if}
+			</p>
+			{@render deleteImported()}
+		</section>
+	{/if}
 </div>

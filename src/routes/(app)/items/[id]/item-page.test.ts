@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isBigGap } from '$lib/compare';
 import {
 	buildEntries,
 	buildHistoryChips,
@@ -44,6 +45,16 @@ describe('item page helpers', () => {
 		expect(personLine(statuses, { ...p, logCount: 0 })).toBe('Not tried yet');
 		expect(personLine(statuses, { ...p, status: 'done', logCount: 1 })).toBe('Done · 1 log');
 		expect(personLine(statuses, { ...p, logCount: 3 })).toBe('3 logs');
+	});
+
+	it('rounds the gap, so three points apart counts as far apart', () => {
+		const base = { userId: null, name: '', status: null, favorite: false, logCount: 0 };
+		const gap = ratingGap([
+			{ ...base, key: 'a', rating: 41 },
+			{ ...base, key: 'b', rating: 11 }
+		]);
+		expect(gap).toBe(3);
+		expect(isBigGap(gap)).toBe(true);
 	});
 
 	it('only gives a gap for exactly two rated people', () => {

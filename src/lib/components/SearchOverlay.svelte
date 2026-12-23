@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { KINDS, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
+	import { newItemFromScan } from '$lib/scan';
 	import { isFinished } from '$lib/status';
 	import type { ListAccess, LocalSearchHit, NormalizedMetadata, SearchResult, StatusDef } from '$lib/types';
 	import BarcodeScanner from './BarcodeScanner.svelte';
@@ -251,13 +252,7 @@
 				local = { status: 'done', hits: d.library };
 				return;
 			}
-			const params = new URLSearchParams({ barcode: code });
-			if (d.product) {
-				params.set('title', d.product.title);
-				if (d.product.brand) params.set('subtitle', d.product.brand);
-				if (d.product.imageUrl) params.set('image', d.product.imageUrl);
-			}
-			await go(`/items/new?${params}`);
+			await go(newItemFromScan(code, d.product));
 		} catch (e) {
 			barcodeMessage = (e as Error).message;
 			mode = 'search';

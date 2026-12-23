@@ -11,7 +11,7 @@ A self-hosted tracker for anything: movies, TV, video games, board games, books,
 - **Calendar** of upcoming episodes, movies and games, with a downloadable `.ics` file.
 - **Journal** of everything you've logged, and a **Year in review**.
 - **Concerts** with setlists from setlist.fm and a **Shows** view.
-- **last.fm listening import**, one log per album per day.
+- **Listening history** from ListenBrainz (free), Plex music or last.fm, one log per album per day.
 - **Household sharing**: share a list with per-list view or edit access, and give friends read-only share links.
 - **Spreadsheet, Yamtrack, Letterboxd, Trakt and Goodreads import**, and a JSON export.
 - **Installable phone app**, with your own photos (resized and stripped of location data).
@@ -38,7 +38,7 @@ You'll see something like `uid=1026(you) gid=100(users)`. Those are `PUID=1026` 
 
 1. **Stacks → Add stack**, name it `whatever-tracker`, and choose **Web editor**.
 2. Paste in the contents of [`docker-compose.yml`](docker-compose.yml).
-3. Under **Environment variables**, switch to **Advanced mode** and paste the variables from [`.env.example`](.env.example), filled in. At minimum you need `ORIGIN`, `PUID` and `PGID`. API keys can go here too, or you can add them later inside the app (see below). Set `TZ` to your own time zone too (uncomment it in the variables; for example `America/Chicago`). The app splits days at the server's local midnight, so `TZ` decides which day a log, and each imported last.fm play, lands on. Without `TZ` the server runs on UTC, which can push an evening's listening onto tomorrow.
+3. Under **Environment variables**, switch to **Advanced mode** and paste the variables from [`.env.example`](.env.example), filled in. At minimum you need `ORIGIN`, `PUID` and `PGID`. API keys can go here too, or you can add them later inside the app (see below). Set `TZ` to your own time zone too (uncomment it in the variables; for example `America/Chicago`). The app splits days at the server's local midnight, so `TZ` decides which day a log, and each imported play, lands on. Without `TZ` the server runs on UTC, which can push an evening's listening onto tomorrow.
 4. Click **Deploy the stack**.
 5. Open the container's **Logs**. You'll see a box with a **setup code**. You'll need it in a minute.
 
@@ -57,7 +57,7 @@ Then give the hostname a certificate in **Control Panel → Security → Certifi
 
 **Using Nginx Proxy Manager, Traefik or Caddy instead:** forward `tracker.yourdomain.com` to `http://<nas-ip>:8765` with SSL enabled. Photo uploads can be up to 20 MB, so in NPM add `client_max_body_size 25m;` under **Advanced**.
 
-`ORIGIN` must be exactly the address you type in the browser, for example `https://tracker.yourdomain.com` with no trailing slash. If it doesn't match, saving forms fails with "Cross-site POST form submissions are forbidden".
+`ORIGIN` must be exactly the address you type in the browser, for example `https://tracker.yourdomain.com` with no trailing slash. If it doesn't match, saving forms fails with "Cross-site POST requests are forbidden".
 
 ### 4. First sign-in
 
@@ -124,19 +124,19 @@ Keys saved in the app take priority over the ones in the Portainer stack. **Remo
 
 **Or in the Portainer stack:** set the variables below and update the stack. Household members who aren't admins can see which sources are connected, but can't view or change keys.
 
-| Source            | Gives you                     | How to get access                                                                                                                                    | Variables                                       |
-| ----------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| TMDB              | Movies, TV shows, air dates   | Free account → [API settings](https://www.themoviedb.org/settings/api)                                                                               | `TMDB_API_KEY` (v3 key or v4 read token)        |
-| IGDB              | Video games, release dates    | [Twitch developer console](https://dev.twitch.tv/console/apps) → register an app                                                                     | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`          |
-| BoardGameGeek     | Board games                   | [Register an application](https://boardgamegeek.com/applications), then create a token. Approval is manual and can take a week or more               | `BGG_API_TOKEN`                                 |
-| MusicBrainz       | Artists, albums (+ cover art) | No key needed, just contact info                                                                                                                     | `MUSICBRAINZ_CONTACT` (an email address or URL) |
-| setlist.fm        | Concert setlists              | Free [API key](https://www.setlist.fm/settings/api)                                                                                                  | `SETLISTFM_API_KEY`                             |
-| last.fm           | Albums, listening history     | Free account → [create an API account](https://www.last.fm/api/account/create) (any name and description, no callback URL). Only the API key is used | `LASTFM_API_KEY`                                |
-| Open Library      | Books (+ covers), ISBN scans  | Always on, no key                                                                                                                                    | none                                            |
-| Open Food Facts   | Barcode lookups               | Always on, no key                                                                                                                                    | none                                            |
-| Wikimedia, Deezer | Artist photos                 | Always on, no key. Used when adding a MusicBrainz artist                                                                                             | none                                            |
+| Source            | Gives you                     | How to get access                                                                                                                                | Variables                                       |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| TMDB              | Movies, TV shows, air dates   | Free account → [API settings](https://www.themoviedb.org/settings/api)                                                                           | `TMDB_API_KEY` (v3 key or v4 read token)        |
+| IGDB              | Video games, release dates    | [Twitch developer console](https://dev.twitch.tv/console/apps) → register an app                                                                 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`          |
+| BoardGameGeek     | Board games                   | [Register an application](https://boardgamegeek.com/applications), then create a token. Approval is manual and can take a week or more           | `BGG_API_TOKEN`                                 |
+| MusicBrainz       | Artists, albums (+ cover art) | No key needed, just contact info                                                                                                                 | `MUSICBRAINZ_CONTACT` (an email address or URL) |
+| setlist.fm        | Concert setlists              | Free [API key](https://www.setlist.fm/settings/api)                                                                                              | `SETLISTFM_API_KEY`                             |
+| last.fm           | Albums, artists, listening    | Needs a paid last.fm Pro account since December 2026 → [create an API account](https://www.last.fm/api/account/create). Only the API key is used | `LASTFM_API_KEY`                                |
+| Open Library      | Books (+ covers), ISBN scans  | Always on, no key                                                                                                                                | none                                            |
+| Open Food Facts   | Barcode lookups               | Always on, no key                                                                                                                                | none                                            |
+| Wikimedia, Deezer | Artist photos                 | Always on, no key. Used when adding an artist                                                                                                    | none                                            |
 
-Each list says what it holds under **List settings → Fill in details automatically** (Movies, TV shows, Music artists…). The search bar only asks sources that one of your lists uses. For example, TV results appear only if a list has **TV shows** ticked.
+Each list says what it holds under **List settings → Fill in details automatically** (Movies, TV shows, Concerts…). The search bar only asks sources that one of your lists uses. For example, TV results appear only if a list has **TV shows** ticked.
 
 ## Using it
 
@@ -156,7 +156,7 @@ On Android, open **Me** and tap **Install app**. On iPhone, open the site in Saf
 
 **Manage lists** lets you rename lists, reorder them, pick an emoji and color, and open a list's settings. In **List settings** you can edit the statuses and their groups, choose what the list holds so details fill in automatically, and add, rename, reorder or remove fields. Fields can describe the item (distillery, vintage) or each log (tasting notes, who won), and can be text, number, date, pick-one, pick-several, yes/no or link. Changes are kept until you press **Save settings** in the bar pinned to the bottom of the screen, and the page warns you before you leave with unsaved changes.
 
-- **Sorting:** a list sorts by **Recently logged** (the default), **Highest rated**, **Title A–Z** or **Date added**, plus **Most played** when the list has plays (albums, or anything with last.fm listening).
+- **Sorting:** a list sorts by **Recently logged** (the default), **Highest rated**, **Title A–Z** or **Date added**, plus **Most played** when the list has plays (albums you have listened to).
 - **Default view:** under **Default view** in List settings, pick **Grid**, **List**, or **Shows** (concert lists only). It's per person, and you can still switch at the top of the list.
 - **Ratings:** you rate a log, with a whole number from 1 to 10 (tap a number to rate, **Clear** to remove it). An item's rating is the average of the ratings on _your own_ logs of it, episode logs included, so two logs rated 1 and 10 make it 5.5/10. It shows one decimal only when it isn't a whole number (8/10, 5.5/10). There is nothing to rate on an item directly: its page shows the average, read-only ("5.5/10 · avg of 2"), and the edit form and Bulk edit have no rating. Each person's average is their own, so on a shared list you each get yours, and Compare uses them.
 - **Description:** the text box on an item is its **Description**, shared with everyone who can see the item and editable by anyone who can edit it. Sources (TMDB, Open Library…) fill it when it is empty, and a refresh never replaces one you wrote yourself. There are no personal notes on an item: write them on a log.
@@ -187,7 +187,7 @@ Shows linked to TMDB (added from search, or matched with **Find details on…**)
 - **When the time is up:** the movie is marked Completed, or the episode watched, on its own, with a log for the day you checked in, even if the app is closed. You then get **Rate it** and **Undo**.
 - **Good to know:** one check-in at a time; starting another asks whether to mark the running one watched or cancel it. Cancelling puts the status back. On a shared list, others see "Watching now · S2 E5 · 20 min left" on the item's **Others in your household** card.
 
-**Plex auto check-in:** movies and episodes you play on Plex check in to Watching now by themselves. This needs a **Plex Pass** (Plex only sends webhooks with one) and a TMDB key.
+**Plex auto check-in:** movies and episodes you play on Plex check in to Watching now by themselves. This needs a **Plex Pass** (Plex only sends webhooks with one) and a TMDB key. Songs you play count as listening too (see [Listening](#listening)); they need no key.
 
 - **Setting up:** open **Me → Your Plex**, press **Turn on my webhook**, and copy the address. In Plex, go to **plex.tv → Account → Webhooks** (or **Settings → Webhooks**), add it, and save. Only one person in the household needs to do this. The address is a secret: anyone who has it can send check-ins. **Make a new address** replaces it (the old one stops working), and **Turn off** switches it off.
 - **Who an event belongs to:** set **Your Plex username** (as Plex shows it, case doesn't matter) in each person's settings. Everyone else sets their username and picks that person under **Plays come in through** (the default is "My own webhook"). A play only goes to someone who chose the address it arrived at, so nobody can send plays into another member's account. If nobody has the event's Plex name and the address's owner has set no username, it is the owner's; otherwise it is ignored.
@@ -197,13 +197,13 @@ Shows linked to TMDB (added from search, or matched with **Find details on…**)
 
 ### Concerts
 
-On a concert list, the item is the artist, and each show you attend is a log. Once setlist.fm is connected (**Me → Online lookups**), any list with **Concert setlists** ticked under **List settings → Fill in details automatically → Add to each log** gets the lookup. That option appears once the list has **Concerts** ticked, and the Concerts template has both. To search for artists in the search bar, also connect MusicBrainz, which only needs an email address or URL as contact info.
+On a concert list, the item is the artist, and each show you attend is a log. Once setlist.fm is connected (**Me → Online lookups**), any list with **Concert setlists** ticked under **List settings → Fill in details automatically → Add to each log** gets the lookup. That option appears once the list has **Concerts** ticked, and the Concerts template has both. Searching for artists in the search bar uses last.fm, so it needs a last.fm key; you can also add an artist by hand.
 
 - **Shows view:** the third button next to the grid and list views shows every show you went to, newest first and grouped by year, with the tour, venue, song count and your rating. Tap one to jump to that show on the artist. Search and the status, tag, favorite and rating filters still apply.
 - **When adding the artist** (from search or the Add form): choose **Seen** and the date of the show. The show is saved right away, and if setlist.fm has it, the venue and full setlist come with it. On the rare day with more than one show, you're asked to pick yours.
 - **If setlist.fm doesn't have it yet:** the show is still saved with its date, and gets a **Find the setlist** button. Setlists usually appear within a few days of a show. **Check for updates** under a setlist re-fetches it once fans have filled in more songs.
-- **On the artist's page:** the newest show's setlist is shown open, split into its sets and encores. **Add log** for another show offers the same lookup, searchable by date or year, city and venue. To attach or change the show on an existing log, use its edit page. Artists added by hand (not from MusicBrainz) are looked up by name.
-- **Artist photos:** artists from MusicBrainz get a photo from Wikimedia Commons (via Wikidata), or from Deezer when Commons has none. If one is missing, open **About → Refresh details** on the artist's page.
+- **On the artist's page:** the newest show's setlist is shown open, split into its sets and encores. **Add log** for another show offers the same lookup, searchable by date or year, city and venue. To attach or change the show on an existing log, use its edit page. Artists added by hand are looked up by name.
+- **Artist photos:** artists added from search get a photo from Wikimedia Commons (via Wikidata), or from Deezer when Commons has none. If one is missing, open **About → Refresh details** on the artist's page.
 
 ### Journal and Year in review
 
@@ -216,8 +216,8 @@ On a concert list, the item is the artist, and each show you attend is a log. On
 
 **Year in review** tells the story of a year in one long page you can scroll and screenshot.
 
-- **What's in it:** your numbers (things logged, active days, new items) and a month-by-month chart, then a section for every list with its top rated and most logged items, Watching (movies, episodes and about how many hours), Music from last.fm (top albums, artists and tracks) and Highlights (longest streak, busiest day, new places and artists, your highest rated log).
-- **Which years:** every year you have anything in; the current one is labelled "so far". Only your own activity counts, on lists you can still see, and a day of last.fm listening counts once.
+- **What's in it:** your numbers (things logged, active days, new items) and a month-by-month chart, then a section for every list with its top rated and most logged items, Watching (movies, episodes and about how many hours), Music (top albums, artists and tracks) and Highlights (longest streak, busiest day, new places and artists, your highest rated log).
+- **Which years:** every year you have anything in; the current one is labelled "so far". Only your own activity counts, on lists you can still see, and a day of listening counts once.
 
 **Calendar** shows upcoming releases for the shows, movies and games in your lists.
 
@@ -243,16 +243,20 @@ On a concert list, the item is the artist, and each show you attend is a log. On
 
 **With friends (share links):** **List settings → Share with a link** shows one list to friends who have no account, read-only.
 
-- **What they see:** the list's items with covers, statuses and ratings, plus each item's page (with its description) with its history (dates, ratings, places, prices, notes, log fields and setlists), custom fields and tags. Planned items (Wishlist, Want to see…) sit in their own section below. They see _your_ status, ratings and logs; other household members' progress and logs are never included, and listening imported from last.fm is shown as a play count, not listed. Only the newest 50 logs of an item are shown.
+- **What they see:** the list's items with covers, statuses and ratings, plus each item's page (with its description) with its history (dates, ratings, places, prices, notes, log fields and setlists), custom fields and tags. Planned items (Wishlist, Want to see…) sit in their own section below. They see _your_ status, ratings and logs; other household members' progress and logs are never included, and imported listening is shown as a play count, not listed. Only the newest 50 logs of an item are shown.
 - **The link:** **Create link**, then **Copy**. It is a long random address (`/s/…`) that only you, the list's owner, can create or change. **Make a new link** replaces it (the old one stops working at once), **Turn off** removes it, and **Expires** can end it in 7 or 30 days or after a date you pick. The settings page shows how many times it was opened and when last.
 - **Good to know:** anyone with the link can see the list, its descriptions, log notes, places and prices, so only send it to people you trust. They can't change anything, the pages ask search engines not to list them, and the address isn't passed on to other sites.
 
-### last.fm
+### Listening
 
-Bring in everything you've listened to. Each album becomes an item, and each day you played it a log in your Journal.
+Bring in what you listen to. Each album becomes an item, and each day you played it a log in your Journal. Plays can come from three places, and you can use more than one: when two of them report the same track within two minutes, it counts once.
 
-- **Getting a key (admins):** create an API account at [last.fm/api/account/create](https://www.last.fm/api/account/create) (any name and description, no callback URL), copy the API key (the shared secret isn't used), and paste it under **Me → Online lookups → last.fm**, or set `LASTFM_API_KEY` in the stack. Until then **Me → Your last.fm** says an admin needs to add one.
-- **Connecting:** open **Me → Your last.fm**, enter your last.fm username and pick the list to put albums in. Your profile's listening history has to be public (on last.fm: **Settings → Privacy**, untick **Hide recent listening**). Everyone in the household connects their own username, and only you ever see yours.
+- **ListenBrainz (free, recommended):** records what you play on Spotify and needs no key. Make an account at [listenbrainz.org](https://listenbrainz.org), connect Spotify there under **Settings → Music services**, then open **Me → Your listening**, enter your ListenBrainz username and pick a list. Bring in only what you play from now on, or everything ListenBrainz has. New listens are read every hour. **Disconnect** keeps what was imported.
+- **Plex and Plexamp:** songs count by themselves once your Plex webhook is on (see **Plex auto check-in** above). Plex reports a song when it is mostly played, so skipped ones don't count. The **Music plays** switch under **Me → Your Plex** turns this off.
+- **last.fm:** since December 2026 last.fm only lets paid Pro accounts read plays through its API, so this needs a key from a Pro account. Anything imported earlier stays. The details below are about last.fm, but albums, logs, the Journal and deleting work the same for all three.
+
+- **Getting a key (admins):** create an API account at [last.fm/api/account/create](https://www.last.fm/api/account/create) (any name and description, no callback URL), copy the API key (the shared secret isn't used), and paste it under **Me → Online lookups → last.fm**, or set `LASTFM_API_KEY` in the stack. Until then the page says an admin needs to add one.
+- **Connecting:** open **Me → Your listening**, enter your last.fm username and pick the list to put albums in. Your profile's listening history has to be public (on last.fm: **Settings → Privacy**, untick **Hide recent listening**). Everyone in the household connects their own username, and only you ever see yours.
 - **What's imported:** every album you've ever played, newest plays first, in the background. You can leave the page, and the progress bar picks up where it was after a restart.
   - **Albums:** each becomes an item in the chosen list, unless the list already has it (from MusicBrainz or typed by hand), in which case that item is used. Its cover is linked, not downloaded. It moves to the list's first "done" status (Listened) if it had none or was only planned. A status like Owned is left alone.
   - **Editions stay separate:** "OK Computer (Deluxe Edition)" and "OK Computer" are two albums, since last.fm keeps their plays apart too.
@@ -261,10 +265,10 @@ Bring in everything you've listened to. Each album becomes an item, and each day
   - **Details:** once the import is done, genres, a short description and facts for each album fill in slowly in the background (about one album every 2 seconds).
   - **Tracks:** an album's page lists the tracks you've played, in the album's order, with how often and when you last played each (plays that aren't on the tracklist come under **Also played**). Each imported day opens to show that day's tracks. Only your own plays are shown, even on a shared list.
 - **Sync now / hourly:** after the import, new plays are read every hour (or once a day if you prefer, under **Sync settings**). **Sync now** does it at once, but not while one is running and at most once a minute. Each sync looks back two days and, once a day, two weeks, so plays your phone submits late still land on the right day without doubling anything.
-- **In the Journal:** by default each listening day is one row, "🎧 Listened to 7 albums · 84 tracks", with up to 4 covers, which opens that day's albums, and it counts as one entry in the stats, streak and heatmap. Pick **Grouped by day**, **Every album** or **Hidden** under **Me → Your last.fm → Sync settings**, or with the selector on the Journal page (it appears once you have imported listening). Recent activity on the home page leaves listening out.
+- **In the Journal:** by default each listening day is one row, "🎧 Listened to 7 albums · 84 tracks", with up to 4 covers, which opens that day's albums, and it counts as one entry in the stats, streak and heatmap. Pick **Grouped by day**, **Every album** or **Hidden** under **Me → Your listening → Sync settings**, or with the selector on the Journal page (it appears once you have imported listening). Recent activity on the home page leaves listening out.
 - **Most played:** a list of albums can be sorted by **Most played** (your own plays).
-- **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete imported listening** removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't rated, noted, tagged or logged yourself, then disconnects. Albums you already had stay.
-- **Albums you delete stay deleted:** a later play doesn't bring them back. **Me → Your last.fm** shows how many there are, with a **Re-add them** button that restores them, with logs for every day you played them.
+- **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete all imported listening** covers all three sources: it removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't rated, noted, tagged or logged yourself, then disconnects last.fm and ListenBrainz. Songs you play on Plex keep arriving while **Music plays** is on. Albums you already had stay.
+- **Albums you delete stay deleted:** a later play doesn't bring them back. **Me → Your listening** shows how many there are, with a **Re-add them** button that restores them, with logs for every day you played them.
 - **Albums from search:** a list with **Music** ticked also searches last.fm for covers, genres and descriptions. Adding an album the list already has opens it.
 
 ### Importing and exporting
@@ -315,7 +319,7 @@ Tech stack: SvelteKit 2, Svelte 5, Tailwind CSS 4 and SQLite (better-sqlite3 + D
 Project layout:
 
 - `src/lib/server/providers/`: one file per metadata source, all using the same `Provider` interface.
-- `src/lib/server/services/`: lists, items, logs, images, tags, episodes, releases, Plex and last.fm sync. Every query is scoped to the signed-in user.
+- `src/lib/server/services/`: lists, items, logs, images, tags, episodes, releases, Plex, last.fm and ListenBrainz sync. Every query is scoped to the signed-in user.
 - `src/lib/server/import/`: the importers: `sheet.ts` (spreadsheet and CSV), `yamtrack.ts`, and `letterboxd.ts` / `trakt.ts` / `goodreads.ts`, which plug into the shared preview-and-apply code in `plan.ts`, `jobs.ts` (background matching) and `sources.ts` (the list of sources).
 - `src/lib/components/SearchOverlay.svelte`: the universal search.
 - `src/service-worker.ts`: what makes the app installable, plus a friendly page when the server can't be reached.

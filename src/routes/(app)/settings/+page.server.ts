@@ -46,7 +46,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		version: APP_VERSION,
 		backups: isAdmin ? listBackups().map((b) => ({ ...b, modified: b.modified.toISOString() })) : [],
 		dataDir: isAdmin ? cfg().dataDir : null,
-		// The "Your last.fm" card: the person's own connection only
+		// The "Your listening" card: the person's own connection only
 		lastfm: { ready: !!providerKeys().lastfmKey, account: getLastfmAccount(locals.user!.id) },
 		listenbrainz: getListenbrainzAccount(locals.user!.id),
 		// The "Your Plex" card: the person's own webhook address, Plex username and recent events

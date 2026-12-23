@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import BarcodeScanner from '$lib/components/BarcodeScanner.svelte';
+	import { newItemFromScan } from '$lib/scan';
 
 	let busy = $state(false);
 	let message = $state('');
@@ -19,14 +20,7 @@
 				matches = d.library;
 				return;
 			}
-			const params = new URLSearchParams({ barcode: code });
-			if (d.product) {
-				params.set('title', d.product.title);
-				if (d.product.brand) params.set('subtitle', d.product.brand);
-				if (d.product.imageUrl) params.set('image', d.product.imageUrl);
-				if (d.product.book) params.set('book', '1');
-			}
-			await goto(`/items/new?${params}`);
+			await goto(newItemFromScan(code, d.product));
 		} catch (e) {
 			message = (e as Error).message;
 			attempt++;

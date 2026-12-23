@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
+	import { isBigGap } from '$lib/compare';
 	import { formatPoints, formatRating } from '$lib/ratings';
 	import { clockNow, keepTicking } from '$lib/watching-ui.svelte';
 	import {
@@ -59,10 +60,10 @@
 		{#if gap !== null}
 			<div class="min-w-0">
 				<p class="text-xs text-muted">Gap</p>
-				<p class="text-2xl font-semibold tabular-nums {gap >= 3 ? 'text-warn' : ''}">
+				<p class="text-2xl font-semibold tabular-nums {isBigGap(gap) ? 'text-warn' : ''}">
 					{formatPoints(gap)}
 				</p>
-				<p class="text-xs text-muted">{gap >= 3 ? 'Far apart' : 'Close'}</p>
+				<p class="text-xs text-muted">{isBigGap(gap) ? 'Far apart' : 'Close'}</p>
 			</div>
 		{/if}
 	</div>

@@ -1453,6 +1453,26 @@ describe('review fixes', () => {
 		expect(sync.getLastfmAccount(w.user.id)?.username).toBe('someoneelse');
 	});
 
+	it('lets a mistyped name with no plays be replaced when the stored plays came from elsewhere', async () => {
+		const w = listener();
+		const { id } = rawDb()
+			.prepare(
+				"INSERT INTO lastfm_albums (user_id, key, artist, title) VALUES (?, 'lb', 'Band', 'Record') RETURNING id"
+			)
+			.get(w.user.id) as { id: number };
+		const insert = rawDb().prepare(
+			'INSERT INTO lastfm_scrobbles (user_id, uts, track_key, album_id, date, source) VALUES (?, ?, ?, ?, ?, ?)'
+		);
+		insert.run(w.user.id, 1000, 'band|one', id, '1970-01-01', 'listenbrainz');
+		insert.run(w.user.id, 2000, 'band|two', id, '1970-01-01', 'plex');
+		server.plays.set('mistyped', []);
+		server.plays.set(w.lfm, history(3, 1));
+		await sync.connectLastfm(w.user.id, { username: 'mistyped', categoryId: w.list.id });
+		expect(sync.hasImportedListening(w.user.id)).toBe(true);
+		await connect(w);
+		expect(sync.getLastfmAccount(w.user.id)?.username).toBe(w.lfm);
+	});
+
 	it('keeps imported albums that were edited by hand when deleting the import', async () => {
 		const w = listener();
 		const titles = ['Plain', 'Enriched', 'Described', 'Renamed', 'Retitled'];

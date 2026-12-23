@@ -370,7 +370,8 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 				db()
 					.update(schema.items)
 					.set({
-						status,
+						// A status they already have is never replaced; only an empty one is filled in
+						status: cur.status ?? status,
 						custom,
 						updatedAt: new Date()
 					})

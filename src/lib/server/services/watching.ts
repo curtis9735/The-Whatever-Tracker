@@ -659,5 +659,5 @@ let stopTimer: (() => void) | null = null;
 /** Every 30 seconds (and shortly after startup), check-ins whose time is up are marked watched */
 export function startWatchingScheduler() {
 	if (stopTimer) return;
-	stopTimer = every({ name: 'watching', firstMs: 5_000, everyMs: 30_000, tick: () => void settleDue() });
+	stopTimer = every({ name: 'watching', firstMs: 5_000, everyMs: 30_000, tick: () => settleDue() });
 }

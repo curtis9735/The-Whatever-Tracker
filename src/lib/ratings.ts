@@ -40,10 +40,3 @@ export function parseRatingInput(raw: unknown): number | null {
 	if (!Number.isFinite(n)) return null;
 	return toStored(n);
 }
-
-/** The average of some stored ratings, rounded to a whole number on the 0–100 scale (null for none) */
-export function averageStored(ratings: (number | null | undefined)[]): number | null {
-	const rated = ratings.filter((r): r is number => r !== null && r !== undefined);
-	if (!rated.length) return null;
-	return Math.round(rated.reduce((a, b) => a + b, 0) / rated.length);
-}

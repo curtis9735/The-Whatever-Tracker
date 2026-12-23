@@ -27,7 +27,7 @@ services:
       # adapter-node's default limit is 512K, far too small for phone photos
       BODY_SIZE_LIMIT: 25M
       # Your time zone. Days are split at the server's local midnight, so this decides which day a log or an
-      # imported last.fm play lands on. Set TZ to yours (for example America/Chicago); without it the server
+      # imported play lands on. Set TZ to yours (for example America/Chicago); without it the server
       # runs on UTC, which can push an evening's logs onto tomorrow.
       TZ: ${TZ:-UTC}
       # How many nightly database snapshots to keep (minimum 1)

@@ -54,11 +54,13 @@ function points(item: CompareItem): number[] {
 	return item.entries.flatMap((e) => (e.rating === null ? [] : [toDisplay(e.rating)!]));
 }
 
+/** A gap in points without floating-point noise: averages can have a decimal (4.1 - 1.1) */
+export const roundGap = (gap: number) => Math.round(gap * 10) / 10;
+
 /** Highest minus lowest rating, in points out of 10; null unless at least two people rated it */
 export function gapOf(item: CompareItem): number | null {
 	const p = points(item);
-	// Averages can have a decimal: round away floating-point noise (8.3 - 5.7)
-	return p.length < 2 ? null : Math.round((Math.max(...p) - Math.min(...p)) * 10) / 10;
+	return p.length < 2 ? null : roundGap(Math.max(...p) - Math.min(...p));
 }
 
 export const isBigGap = (gap: number | null) => gap !== null && gap >= DISAGREE_AT;
@@ -146,7 +148,7 @@ export function summarize(items: CompareItem[], people: ComparePerson[]): Compar
 				const rb = i.entries[y].rating;
 				if (ra === null || rb === null) continue;
 				shared++;
-				if (Math.round(Math.abs(toDisplay(ra)! - toDisplay(rb)!) * 10) / 10 <= AGREE_WITHIN) agree++;
+				if (roundGap(Math.abs(toDisplay(ra)! - toDisplay(rb)!)) <= AGREE_WITHIN) agree++;
 			}
 			pairs.push({
 				a: people[x],

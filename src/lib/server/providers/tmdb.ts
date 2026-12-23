@@ -405,7 +405,6 @@ export const tmdb: Provider = {
 	id: 'tmdb',
 	label: 'TMDB',
 	kinds: ['tmdb:movie', 'tmdb:tv'],
-	env: ['TMDB_API_KEY'],
 	docsUrl: 'https://www.themoviedb.org/settings/api',
 	timeoutMs: 8000,
 	enabled: () => !!keys().tmdbKey,

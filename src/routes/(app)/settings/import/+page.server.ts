@@ -11,9 +11,8 @@ import {
 } from '$lib/server/import/yamtrack';
 import { getSource, SOURCES } from '$lib/server/import/sources';
 import { startUpload } from '$lib/server/import/jobs';
+import { LIMITS, tooLargeMessage } from '$lib/server/import/zip';
 import type { Actions, PageServerLoad } from './$types';
-
-const MAX_CSV = 50 * 1024 * 1024;
 
 export const load: PageServerLoad = ({ url }) => {
 	const source = url.searchParams.get('source') ?? '';
@@ -61,7 +60,7 @@ export const actions: Actions = {
 		const file = (await request.formData()).get('file');
 		if (!(file instanceof File) || file.size === 0)
 			return fail(400, { message: 'Choose your Yamtrack CSV export.' });
-		if (file.size > MAX_CSV) return fail(400, { message: 'That file is larger than 50 MB.' });
+		if (file.size > LIMITS.upload) return fail(400, { message: tooLargeMessage('That file') });
 		const text = await file.text();
 		try {
 			const plan = planYamtrackImport(text);

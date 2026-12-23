@@ -3,6 +3,7 @@ import { getLastfmAccount } from '$lib/server/services/lastfm-sync';
 import { getListenbrainzAccount } from '$lib/server/services/listenbrainz-sync';
 import { db, rawDb, schema } from '$lib/server/db';
 import { APP_VERSION } from '$lib/server/config';
+import { groupBy, imagesByItem } from '$lib/server/export';
 import type { Image, ItemLog } from '$lib/server/db/schema';
 import type { ShareRole } from '$lib/types';
 import type { RequestHandler } from './$types';
@@ -27,10 +28,11 @@ interface SharedItemRow {
  */
 function sharedProgress<E extends { itemId: number }>(
 	userId: number,
-	logs: ItemLog[],
-	episodes: E[],
+	logsOf: Map<number, ItemLog[]>,
+	episodesOf: Map<number, E[]>,
 	images: Image[]
 ) {
+	const imagesOfLog = groupBy(images, (im) => im.logId);
 	const sqlite = rawDb();
 	const lists = sqlite
 		.prepare(
@@ -53,10 +55,8 @@ function sharedProgress<E extends { itemId: number }>(
 			.map(({ id: itemId, favorite, ...i }) => ({
 				...i,
 				favorite: !!favorite,
-				logs: logs
-					.filter((l) => l.itemId === itemId)
-					.map((l) => ({ ...l, images: images.filter((im) => im.logId === l.id) })),
-				episodes: episodes.filter((e) => e.itemId === itemId).map((e) => ({ ...e, itemId: undefined }))
+				logs: (logsOf.get(itemId) ?? []).map((l) => ({ ...l, images: imagesOfLog.get(l.id) ?? [] })),
+				episodes: (episodesOf.get(itemId) ?? []).map((e) => ({ ...e, itemId: undefined }))
 			}))
 			// Only what they've tracked
 			.filter(
@@ -111,7 +111,11 @@ export const GET: RequestHandler = async ({ locals }) => {
 		.innerJoin(schema.tags, eq(schema.tags.id, schema.itemTags.tagId))
 		.where(eq(schema.tags.userId, userId))
 		.all();
-	const sharedWithMe = sharedProgress(userId, logs, episodes, images);
+	const logsOf = groupBy(logs, (l) => l.itemId);
+	const episodesOf = groupBy(episodes, (e) => e.itemId);
+	const tagsOf = groupBy(tags, (t) => t.itemId);
+	const imagesOf = imagesByItem(images, logs);
+	const sharedWithMe = sharedProgress(userId, logsOf, episodesOf, images);
 	// Only the connection itself; the plays are in the logs (and last.fm still has them all)
 	const lastfm = getLastfmAccount(userId);
 	const listenbrainz = getListenbrainzAccount(userId);
@@ -128,12 +132,10 @@ export const GET: RequestHandler = async ({ locals }) => {
 			})),
 			items: items.map((i) => ({
 				...i,
-				tags: tags.filter((t) => t.itemId === i.id).map((t) => t.name),
-				logs: logs.filter((l) => l.itemId === i.id),
-				episodes: episodes.filter((e) => e.itemId === i.id).map((e) => ({ ...e, itemId: undefined })),
-				images: images.filter(
-					(im) => im.itemId === i.id || logs.some((l) => l.id === im.logId && l.itemId === i.id)
-				)
+				tags: (tagsOf.get(i.id) ?? []).map((t) => t.name),
+				logs: logsOf.get(i.id) ?? [],
+				episodes: (episodesOf.get(i.id) ?? []).map((e) => ({ ...e, itemId: undefined })),
+				images: imagesOf.get(i.id) ?? []
 			})),
 			...(lastfm
 				? { lastfm: { username: lastfm.username, connectedAt: new Date(lastfm.connectedAt).toISOString() } }

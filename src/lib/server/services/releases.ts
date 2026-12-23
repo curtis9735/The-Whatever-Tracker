@@ -7,17 +7,7 @@ import { tmdbMovieRelease, tmdbTvReleases } from '../providers/tmdb';
 import type { ReleaseInput } from '../providers/types';
 import { RELEASE_KINDS, releaseLabel } from '$lib/calendar';
 import { imageSrc, type ImageRef } from '$lib/images';
-import {
-	listAccess,
-	ME,
-	MINE_IN_CALENDAR,
-	mine,
-	PROGRESS_JOIN,
-	SEES_LIST,
-	SHARE_JOIN,
-	seesList,
-	setMyListSettings
-} from './access';
+import { ME, MINE_IN_CALENDAR, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN, seesList } from './access';
 
 // Upcoming releases for the Calendar: air dates of TV episodes and release dates of movies and
 // games, for items linked to TMDB or IGDB. Looked up on demand, daily, and when something is added.
@@ -328,12 +318,6 @@ export function calendarLists(userId: number) {
 			shown: !!r.show_in_calendar,
 			linked: r.linked
 		}));
-}
-
-/** The viewer's own choice to show a list's releases (lists they can't see are left alone) */
-export function setListInCalendar(userId: number, categoryId: number, shown: boolean) {
-	if (!listAccess(userId, categoryId)) return;
-	setMyListSettings(userId, categoryId, { showInCalendar: shown });
 }
 
 // --- Daily look-up ----------------------------------------------------------------------

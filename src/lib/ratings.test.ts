@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageStored, formatPoints, formatRating, parseRatingInput, toDisplay, toStored } from './ratings';
+import { formatPoints, formatRating, parseRatingInput, toDisplay, toStored } from './ratings';
 
 describe('ratings', () => {
 	it('are whole numbers out of 10, stored as tens', () => {
@@ -38,14 +38,6 @@ describe('ratings', () => {
 		expect(formatPoints(7)).toBe('7');
 		expect(formatPoints(7.04)).toBe('7');
 		expect(formatPoints(7.25)).toBe('7.3');
-	});
-
-	it('average the rated logs, rounded to a whole number on the 0-100 scale', () => {
-		expect(averageStored([10, 100])).toBe(55);
-		expect(averageStored([10, null, 100, undefined])).toBe(55);
-		expect(averageStored([10, 20, 20])).toBe(17);
-		expect(averageStored([null])).toBeNull();
-		expect(averageStored([])).toBeNull();
 	});
 
 	it('parse form input', () => {

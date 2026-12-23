@@ -15,8 +15,6 @@ export interface Provider {
 	label: string;
 	/** Kind keys this provider can return, e.g. `tmdb:movie` */
 	kinds: string[];
-	/** Environment variables that must be set for this provider */
-	env: string[];
 	/** Where to get credentials (shown in Settings → Online lookups) */
 	docsUrl: string;
 	/** Per-request budget in ms (BGG is slow and strictly rate limited) */

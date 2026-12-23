@@ -166,7 +166,6 @@ export const bgg: Provider = {
 	id: 'bgg',
 	label: 'BoardGameGeek',
 	kinds: ['bgg:boardgame'],
-	env: ['BGG_API_TOKEN'],
 	docsUrl: 'https://boardgamegeek.com/applications',
 	timeoutMs: 15000,
 	enabled: () => !!keys().bggToken,

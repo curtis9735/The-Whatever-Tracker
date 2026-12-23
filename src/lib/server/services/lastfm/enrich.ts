@@ -31,14 +31,7 @@ export async function enrichNext(signal?: AbortSignal): Promise<boolean> {
 				metadata: string;
 		  }
 		| undefined;
-	if (!row) {
-		sqlite
-			.prepare(
-				'UPDATE lastfm_accounts SET enriched_at = ? WHERE enriched_at IS NULL AND backfilled_at IS NOT NULL'
-			)
-			.run(Date.now());
-		return false;
-	}
+	if (!row) return false;
 	const meta = JSON.parse(row.metadata) as {
 		genres?: string[];
 		facts?: { label: string; value: string }[];

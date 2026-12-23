@@ -927,10 +927,10 @@ describe('releases', () => {
 		]);
 
 		// The member's own Calendar choice
-		releases.setListInCalendar(member.id, tv.id, false);
+		setMyListSettings(member.id, tv.id, { showInCalendar: false });
 		expect(titles(member.id)).toEqual([]);
 		expect(titles(owner.id)).toHaveLength(3);
-		releases.setListInCalendar(member.id, tv.id, true);
+		setMyListSettings(member.id, tv.id, { showInCalendar: true });
 
 		// The member drops it: gone from their Calendar, still in the owner's, and a look-up keeps it
 		items.updateItem(member.id, show.id, { status: 'dropped' });

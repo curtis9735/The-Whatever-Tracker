@@ -141,7 +141,7 @@ export const TEMPLATES: CategoryTemplate[] = [
 		icon: '💿',
 		color: 'teal',
 		description:
-			'Albums and EPs with cover art, from last.fm. Connect last.fm in Settings to fill it with everything you’ve listened to.',
+			'Albums and EPs with cover art, from last.fm. Set up Your listening in Settings to fill it with what you play.',
 		statuses: [
 			{ key: 'to-listen', label: 'To listen', group: 'planned' },
 			{ key: 'listened', label: 'Listened', group: 'done' },

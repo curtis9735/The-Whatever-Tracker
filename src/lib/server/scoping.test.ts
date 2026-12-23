@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Point the app at a throwaway data directory before anything opens the database
@@ -130,5 +131,23 @@ describe('Yamtrack import (database)', () => {
 				.all(got.item.id)
 		).toEqual([{ season: 1, episode: 10, watched_at: '2019-01-20' }]);
 		expect(got.item.status).toBe('completed');
+	});
+
+	it('keeps a status they already have, and fills in an empty one', () => {
+		const user = makeUser('yamstatus');
+		yam.applyYamtrackImport(user.id, yam.planYamtrackImport(csv));
+		const itemId = searchLocal(user.id, 'dune')[0].id;
+		const status = () => items.getItem(user.id, itemId).status;
+		const setStatus = (value: string | null) =>
+			db().update(schema.items).set({ status: value }).where(eq(schema.items.id, itemId)).run();
+		const reimport = () => yam.applyYamtrackImport(user.id, yam.planYamtrackImport(csv));
+
+		setStatus('dropped');
+		reimport();
+		expect(status()).toBe('dropped');
+
+		setStatus(null);
+		reimport();
+		expect(status()).toBe('completed');
 	});
 });

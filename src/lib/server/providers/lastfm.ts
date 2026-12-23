@@ -369,7 +369,6 @@ export const lastfm: Provider = {
 	id: 'lastfm',
 	label: 'last.fm',
 	kinds: ['lastfm:album', 'lastfm:artist'],
-	env: ['LASTFM_API_KEY'],
 	docsUrl: 'https://www.last.fm/api/account/create',
 	timeoutMs: 10000,
 	enabled: () => !!keys().lastfmKey,

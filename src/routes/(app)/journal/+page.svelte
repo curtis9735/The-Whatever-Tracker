@@ -209,7 +209,7 @@
 											plural(e.tracks, 'track', 'tracks')}
 									</p>
 									<p class="text-xs text-muted">
-										From last.fm · see the {e.albums === 1 ? 'album' : 'albums'}
+										See the {e.albums === 1 ? 'album' : 'albums'}
 									</p>
 								</div>
 								<Icon name="chevron-right" size={16} class="shrink-0 text-muted" />
@@ -245,7 +245,7 @@
 									{#if e.plays}
 										<p class="flex items-center gap-1 text-xs text-muted">
 											<span aria-hidden="true">🎧</span>
-											{plural(e.plays, 'track', 'tracks') + ' · last.fm'}
+											{plural(e.plays, 'track', 'tracks')}
 										</p>
 									{/if}
 									{#if e.setlistSongs}

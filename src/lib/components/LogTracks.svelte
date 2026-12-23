@@ -1,5 +1,5 @@
 <script lang="ts">
-	// "N tracks · last.fm" on an imported log. Opening it loads that day's tracks (once), so a page
+	// "N tracks" on an imported log. Opening it loads that day's tracks (once), so a page
 	// with hundreds of logs doesn't carry every day's list.
 	let { itemId, date, plays }: { itemId: number; date: string; plays: number } = $props();
 
@@ -26,7 +26,7 @@
 <details class="text-sm" ontoggle={toggle}>
 	<summary class="cursor-pointer text-muted">
 		<span aria-hidden="true">🎧</span>
-		{plays + (plays === 1 ? ' track' : ' tracks') + ' · last.fm'}
+		{plays + (plays === 1 ? ' track' : ' tracks')}
 	</summary>
 	<div class="mt-2 rounded-lg bg-surface-2 p-3">
 		{#if loading}

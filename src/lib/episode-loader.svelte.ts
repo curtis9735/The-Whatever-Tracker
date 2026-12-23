@@ -118,6 +118,3 @@ export function jsonLoader<T>(getUrl: () => string | null, opts: LoaderOptions<T
 		}
 	};
 }
-
-/** Forgets the shared answers (tests) */
-export const clearSharedEpisodeCache = () => shared.clear();

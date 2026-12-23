@@ -156,14 +156,6 @@ body {
 	color: var(--accent);
 }
 
-/* Hide scrollbars on horizontal strips but keep them scrollable */
-.no-scrollbar {
-	scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-	display: none;
-}
-
 .pb-safe {
 	padding-bottom: env(safe-area-inset-bottom);
 }

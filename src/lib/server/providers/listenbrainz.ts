@@ -110,18 +110,17 @@ export interface ListensPage {
 
 /**
  * One page of a user's listens, newest first: at most 1000, older than `maxTs` (exclusive); none means
- * the latest. `minTs` (newer than it) is there for completeness, but it pages from the OLD end and
- * ignores max_ts, so the sync reads with max_ts only and stops at its floor itself.
+ * the latest. (The API's min_ts pages from the OLD end, so the sync stops at its floor itself.)
  */
 export async function getListens(
 	username: string,
-	opts: { maxTs?: number; minTs?: number; count?: number } = {},
+	opts: { maxTs?: number; count?: number } = {},
 	signal?: AbortSignal
 ): Promise<ListensPage> {
 	const json = obj(
 		await lbGet(
 			`/user/${encodeURIComponent(username)}/listens`,
-			{ count: opts.count ?? LB_PAGE, max_ts: opts.maxTs, min_ts: opts.minTs },
+			{ count: opts.count ?? LB_PAGE, max_ts: opts.maxTs },
 			signal
 		)
 	);

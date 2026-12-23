@@ -100,7 +100,7 @@ export const items = sqliteTable(
 		subtitle: text('subtitle'),
 		description: text('description'),
 		status: text('status'),
-		/** 0–100 in tens: a whole number out of 10 */
+		/** 0–100, any whole number: the average of the owner's rated logs (see $lib/ratings) */
 		rating: integer('rating'),
 		favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
 		barcode: text('barcode'),
@@ -294,7 +294,7 @@ export const itemProgress = sqliteTable(
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
 		status: text('status'),
-		/** 0–100 in tens, like items.rating */
+		/** 0–100, any whole number: this person's average, like items.rating */
 		rating: integer('rating'),
 		favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
 		notes: text('notes'),
@@ -456,7 +456,7 @@ export const lastfmAccounts = sqliteTable('lastfm_accounts', {
 	albums: integer('albums').notNull().default(0),
 	/** ms since the epoch: the one-time re-read that fills in readable track names finished (or wasn't needed) */
 	namesAt: integer('names_at'),
-	/** The slow "fill in album details" pass finished */
+	/** Unused: nothing writes or reads it (kept so no migration is needed) */
 	enrichedAt: integer('enriched_at', { mode: 'timestamp_ms' }),
 	connectedAt: createdAt()
 });
@@ -553,7 +553,7 @@ export const lastfmScrobbles = sqliteTable(
 		/** The track name as last.fm gave it; NULL for plays stored before names were kept */
 		track: text('track'),
 		/** Where the play was read from */
-		source: text('source').$type<'lastfm' | 'listenbrainz'>().notNull().default('lastfm')
+		source: text('source').$type<'lastfm' | 'listenbrainz' | 'plex'>().notNull().default('lastfm')
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.uts, t.trackKey] }),

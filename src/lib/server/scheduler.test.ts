@@ -43,4 +43,17 @@ describe('every', () => {
 		stop();
 		err.mockRestore();
 	});
+
+	it('catches a tick whose promise rejects, and keeps going', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const tick = vi.fn(async () => {
+			throw new Error('boom');
+		});
+		const stop = every({ name: 'x', firstMs: 10, everyMs: 10, tick });
+		await vi.advanceTimersByTimeAsync(30);
+		expect(tick.mock.calls.length).toBeGreaterThanOrEqual(2);
+		expect(err).toHaveBeenCalledWith('[x] tick failed', expect.any(Error));
+		stop();
+		err.mockRestore();
+	});
 });

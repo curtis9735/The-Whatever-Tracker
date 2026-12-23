@@ -1,5 +1,6 @@
 // Pure helpers for the item page: the comparison card's columns and the merged history
 
+import { roundGap } from '$lib/compare';
 import { episodeCode } from '$lib/episodes';
 import { formatLength, timeLeft } from '$lib/watching';
 import { toDisplay } from '$lib/ratings';
@@ -79,7 +80,7 @@ export function buildPeople(
 export function ratingGap(people: Person[]) {
 	const [a, b] = people;
 	if (people.length !== 2 || a.rating === null || b.rating === null) return null;
-	return Math.abs(toDisplay(a.rating)! - toDisplay(b.rating)!);
+	return roundGap(Math.abs(toDisplay(a.rating)! - toDisplay(b.rating)!));
 }
 
 export function personLine(statuses: Status[], p: Person) {

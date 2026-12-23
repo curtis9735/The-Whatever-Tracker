@@ -44,8 +44,7 @@
 			<span>
 				<span class="font-medium">Show releases in the Calendar</span>
 				<span class="block text-xs text-muted">
-					New episodes, movie and game release dates for what's in this list. Also on the
-					<a class="text-accent underline" href="/calendar">Calendar</a> under Lists.
+					New episodes, movie and game release dates for what's in this list.
 				</span>
 			</span>
 		</label>

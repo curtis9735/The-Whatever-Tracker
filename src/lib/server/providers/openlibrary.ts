@@ -300,7 +300,6 @@ export const openlibrary: Provider = {
 	id: 'openlibrary',
 	label: 'Open Library',
 	kinds: ['openlibrary:book'],
-	env: [],
 	docsUrl: 'https://openlibrary.org/developers/api',
 	timeoutMs: 10000,
 	enabled: () => true,

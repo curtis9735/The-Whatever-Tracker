@@ -13,8 +13,8 @@ export interface UploadedBytes {
 }
 
 export const LIMITS = {
-	/** One uploaded file (as it arrives) */
-	upload: 50 * 1024 * 1024,
+	/** One uploaded file (as it arrives): under the server's 25M request limit (BODY_SIZE_LIMIT) */
+	upload: 24 * 1024 * 1024,
 	/** Everything read out of one ZIP, once unpacked */
 	unpacked: 100 * 1024 * 1024,
 	/** Entries in one ZIP (counting the ones that are skipped) */
@@ -24,6 +24,9 @@ export const LIMITS = {
 const WANTED = /\.(csv|json)$/i;
 const decoder = new TextDecoder('utf-8');
 const slashes = (name: string) => name.replace(/\\/g, '/');
+
+export const tooLargeMessage = (name: string, limit = LIMITS.upload) =>
+	`${name} is larger than ${Math.round(limit / 1024 / 1024)} MB.`;
 
 /** The name an entry goes by: its last path part. Entries are only ever held in memory, never saved by name. */
 export const baseName = (name: string) => slashes(name).split('/').pop() ?? name;
@@ -71,7 +74,7 @@ export function readUploads(files: UploadedBytes[], limits = LIMITS): InputFile[
 	const out: InputFile[] = [];
 	let total = 0;
 	for (const f of files) {
-		if (f.bytes.length > limits.upload) throw new ImportError(`${f.name} is larger than 50 MB.`);
+		if (f.bytes.length > limits.upload) throw new ImportError(tooLargeMessage(f.name, limits.upload));
 		if (looksZipped(f.bytes) || /\.zip$/i.test(f.name)) {
 			const entries = readZip(f.bytes, limits);
 			total += entries.reduce((n, e) => n + e.text.length, 0);

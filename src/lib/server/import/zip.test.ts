@@ -60,6 +60,12 @@ describe('readUploads', () => {
 		);
 	});
 
+	it('caps one upload below the 25 MB the server accepts, and says the limit', () => {
+		expect(LIMITS.upload).toBe(24 * 1024 * 1024);
+		const bytes = new Uint8Array(LIMITS.upload + 1);
+		expect(() => readUploads([{ name: 'big.csv', bytes }])).toThrow('big.csv is larger than 24 MB.');
+	});
+
 	it('caps one upload', () => {
 		expect(() => readUploads([{ name: 'a.csv', bytes: strToU8('xxxx') }], { ...LIMITS, upload: 2 })).toThrow(
 			/larger than/

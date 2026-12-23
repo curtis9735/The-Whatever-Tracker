@@ -57,7 +57,7 @@ export const INTEGRATIONS: Integration[] = [
 	fromProvider(
 		'lastfm',
 		'Album and artist details, and your listening history',
-		'Create an API account at last.fm/api/account/create (any name and description, no callback URL needed). Copy the API key; the shared secret isn’t used.'
+		'last.fm needs a paid Pro account for this since December 2026 (ListenBrainz listening is free and needs no key). Create an API account at last.fm/api/account/create (any name and description, no callback URL needed). Copy the API key; the shared secret isn’t used.'
 	),
 	{
 		id: 'setlistfm',

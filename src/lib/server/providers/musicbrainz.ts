@@ -148,7 +148,6 @@ export const musicbrainz: Provider = {
 	id: 'musicbrainz',
 	label: 'MusicBrainz',
 	kinds: ['musicbrainz:artist', 'musicbrainz:album'],
-	env: ['MUSICBRAINZ_CONTACT'],
 	docsUrl: 'https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting',
 	timeoutMs: 10000,
 	enabled: () => !!keys().musicbrainzContact,

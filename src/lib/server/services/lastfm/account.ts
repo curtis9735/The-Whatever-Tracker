@@ -13,7 +13,10 @@ import { kickLastfm } from './scheduler';
 /** The last.fm name listening was imported from, when some is still stored; null when nothing is */
 function importedFrom(userId: number, current?: string): string | null {
 	const sqlite = rawDb();
-	const any = sqlite.prepare('SELECT 1 FROM lastfm_albums WHERE user_id = ? LIMIT 1').get(userId);
+	// Only last.fm's own plays: ListenBrainz and Plex share these tables and belong to no last.fm name
+	const any = sqlite
+		.prepare("SELECT 1 FROM lastfm_scrobbles WHERE user_id = ? AND source = 'lastfm' LIMIT 1")
+		.get(userId);
 	if (!any) return null;
 	if (current) return current;
 	const named = sqlite
@@ -32,7 +35,7 @@ export function hasPlaysInCategory(userId: number, categoryId: number): boolean 
 		.get(userId, categoryId);
 }
 
-/** Some listening is stored (the page then offers to delete it, also with no account) */
+/** Some listening is stored, from any source (the page then offers to delete it, also with no account) */
 export function hasImportedListening(userId: number): boolean {
 	return !!rawDb().prepare('SELECT 1 FROM lastfm_albums WHERE user_id = ? LIMIT 1').get(userId);
 }

@@ -11,6 +11,7 @@ vi.mock('$env/dynamic/private', async () => {
 const { db, schema } = await import('./db');
 const { createCategoryFromTemplate, getCategoryById } = await import('./services/categories');
 const { createItem, updateItem } = await import('./services/items');
+const { setMyListSettings } = await import('./services/access');
 const releases = await import('./services/releases');
 const { normalizeTmdbSeason } = await import('./providers/tmdb');
 
@@ -126,7 +127,7 @@ describe('release look-ups', () => {
 		fakeTmdb();
 		const a = account();
 		await releases.refreshReleases(a.user.id);
-		releases.setListInCalendar(a.user.id, a.movies.id, false);
+		setMyListSettings(a.user.id, a.movies.id, { showInCalendar: false });
 		expect(releases.releasesBetween(a.user.id, '2026-01-01', '2026-12-31').map((e) => e.title)).not.toContain(
 			'The Movie'
 		);
@@ -154,7 +155,8 @@ describe('release look-ups', () => {
 		const b = account();
 		await releases.refreshReleases(a.user.id);
 		expect(releases.releasesBetween(b.user.id, '2026-01-01', '2026-12-31')).toEqual([]);
-		releases.setListInCalendar(b.user.id, a.movies.id, false); // not b's list: no effect
+		// Not b's list: refused, and nothing changes
+		expect(() => setMyListSettings(b.user.id, a.movies.id, { showInCalendar: false })).toThrow();
 		expect(getCategoryById(a.user.id, a.movies.id).category.showInCalendar).toBe(true);
 	});
 
