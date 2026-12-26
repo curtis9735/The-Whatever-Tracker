@@ -41,7 +41,7 @@ export const draftsFrom = (rows: FieldRow[]): FieldDraft[] =>
 export const rolesFrom = (people: { id: number; role: string }[]): Record<number, string> =>
 	Object.fromEntries(people.map((p) => [p.id, p.role]));
 
-/** "Wishlist" or "Planning or Watching next": the statuses that put an item in Up next */
+/** "Wishlist" or "Planning or Watching next": the planned statuses, which put an item in Up next */
 export function plannedLabelsFor(statuses: { label: string; group: string }[]): string {
 	const names = statuses
 		.filter((s) => s.group === 'planned' && s.label.trim())

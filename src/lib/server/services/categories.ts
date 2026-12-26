@@ -217,7 +217,7 @@ export interface CategoryInput {
 	color: string;
 	statuses: StatusDef[];
 	providerKinds: string[];
-	/** Planned items appear in "Up next" on the home page (on unless turned off) */
+	/** Started and planned items appear in "Up next" on the home page (on unless turned off) */
 	showUpNext?: boolean;
 	/** Releases of this list's shows, movies and games appear in the Calendar (on unless turned off) */
 	showInCalendar?: boolean;
@@ -503,14 +503,16 @@ export function parseOptions(raw: string) {
 
 /** Gives each status a unique key: the one it has, else made from its label, with -2 added to repeats */
 export function uniqueStatusKeys(
-	statuses: { key?: string; label: string; group: StatusDef['group'] }[]
+	statuses: { key?: string; label: string; group: StatusDef['group']; started?: boolean }[]
 ): StatusDef[] {
 	const used = new Set<string>();
 	return statuses.map((s) => {
 		let key = s.key || slugify(s.label);
 		while (used.has(key)) key = `${key}-2`;
 		used.add(key);
-		return { key, label: s.label, group: s.group };
+		// "Started" means nothing outside the Active group
+		const started = s.group === 'active' ? s.started : undefined;
+		return { key, label: s.label, group: s.group, ...(started === undefined ? {} : { started }) };
 	});
 }
 

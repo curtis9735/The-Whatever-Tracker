@@ -35,3 +35,14 @@ export function formatWeekdayDate(iso: string, opts: { year?: 'auto' | 'always' 
 		...(withYear ? { year: 'numeric' } : {})
 	});
 }
+
+/** How long ago a day was, in whole days: "Today", "3 days ago", "2 weeks ago", "3 months ago" */
+export function daysAgoLabel(iso: string, todayIso: string) {
+	const days = Math.round((parse(todayIso).getTime() - parse(iso).getTime()) / 86_400_000);
+	if (days <= 0) return 'Today';
+	if (days === 1) return 'Yesterday';
+	if (days < 7) return `${days} days ago`;
+	// Weeks run to two months, so it never jumps from "7 weeks" back to "1 month"
+	if (days < 60) return days < 14 ? '1 week ago' : `${Math.floor(days / 7)} weeks ago`;
+	return `${Math.floor(days / 30)} months ago`;
+}

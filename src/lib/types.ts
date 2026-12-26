@@ -6,6 +6,8 @@ export interface StatusDef {
 	key: string;
 	label: string;
 	group: StatusGroup;
+	/** Active statuses only: show these items in Up next. Absent: see countsAsStarted (lib/status.ts) */
+	started?: boolean;
 }
 
 export type FieldType =

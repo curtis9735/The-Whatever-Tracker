@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatShortDate, formatTimestamp, formatWeekdayDate } from './dates';
+import { daysAgoLabel, formatDate, formatShortDate, formatTimestamp, formatWeekdayDate } from './dates';
 
 describe('dates', () => {
 	it('formats a day without shifting it', () => {
@@ -24,5 +24,41 @@ describe('dates', () => {
 	it('formats a timestamp like a date', () => {
 		const ms = new Date(2025, 9, 20, 15, 30).getTime();
 		expect(formatTimestamp(ms)).toBe(formatDate('2025-10-20'));
+	});
+});
+
+describe('daysAgoLabel', () => {
+	const ago = (iso: string) => daysAgoLabel(iso, '2026-10-20');
+	it('words the gap by day, week and month', () => {
+		const days = [
+			'10-21',
+			'10-20',
+			'10-19',
+			'10-18',
+			'10-14',
+			'10-13',
+			'10-07',
+			'10-06',
+			'09-15',
+			'08-22',
+			'08-21',
+			'07-22',
+			'04-20'
+		];
+		expect(days.map((d) => ago(`2026-${d}`))).toEqual([
+			'Today',
+			'Today',
+			'Yesterday',
+			'2 days ago',
+			'6 days ago',
+			'1 week ago',
+			'1 week ago',
+			'2 weeks ago',
+			'5 weeks ago',
+			'8 weeks ago',
+			'2 months ago',
+			'3 months ago',
+			'6 months ago'
+		]);
 	});
 });

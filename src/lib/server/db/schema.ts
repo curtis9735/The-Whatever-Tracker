@@ -50,7 +50,7 @@ export const categories = sqliteTable(
 			.notNull()
 			.default(sql`'[]'`),
 		templateKey: text('template_key'),
-		/** Planned items from this list appear in "Up next" on the home page */
+		/** Started and planned items from this list appear in "Up next" on the home page */
 		showUpNext: integer('show_up_next', { mode: 'boolean' }).notNull().default(true),
 		/** Releases of this list's shows, movies and games appear in the Calendar */
 		showInCalendar: integer('show_in_calendar', { mode: 'boolean' }).notNull().default(true),
@@ -269,7 +269,7 @@ export const listShares = sqliteTable(
 			.references(() => users.id, { onDelete: 'cascade' }),
 		/** 'edit' can add, change and remove items; 'view' only keeps their own progress */
 		role: text('role').$type<ShareRole>().notNull().default('edit'),
-		/** This person's own choice: the list's planned items in their Up next */
+		/** This person's own choice: the list's started and planned items in their Up next */
 		showUpNext: integer('show_up_next', { mode: 'boolean' }).notNull().default(true),
 		/** This person's own choice: the list's releases in their Calendar */
 		showInCalendar: integer('show_in_calendar', { mode: 'boolean' }).notNull().default(true),

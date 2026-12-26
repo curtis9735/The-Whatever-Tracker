@@ -24,10 +24,10 @@
 		<span>
 			<span class="font-medium">Show in Up next on the home page</span>
 			<span class="block text-xs text-muted">
-				{plannedLabels
-					? `Items marked ${plannedLabels} appear there.`
-					: 'Items in a planned status appear there.'} Turn it off for long wish lists you don't want on the home
-				page. They're still in the list itself.
+				Things you’ve started appear there, followed by {plannedLabels
+					? `items marked ${plannedLabels}`
+					: 'items in a planned status'}. Turn it off to keep this list off the home page, say a long wish
+				list. Its items are still in the list itself.
 			</span>
 		</span>
 	</label>

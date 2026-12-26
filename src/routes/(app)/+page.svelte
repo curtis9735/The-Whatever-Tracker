@@ -168,23 +168,30 @@
 	{/if}
 </section>
 
-{#snippet strip(title: string, rows: typeof data.upNext)}
+{#snippet strip(title: string, rows: ((typeof data.favorites)[number] & { ago?: string; line?: string })[])}
 	<section class="mb-8">
 		<h2 class="section-title mb-3">{title}</h2>
 		<div class="scroll-strip flex gap-3 pb-1">
 			{#each rows as r (r.id)}
 				<a href="/items/{r.id}" class="w-28 shrink-0">
 					<div
-						class="mb-1 flex aspect-[2/3] items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-3xl"
+						class="relative mb-1 flex aspect-[2/3] items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-3xl"
 					>
 						{#if img(r)}
 							<img src={img(r)} alt="" loading="lazy" class="h-full w-full object-cover" />
 						{:else}
 							<span aria-hidden="true">{r.category_icon}</span>
 						{/if}
+						{#if r.ago}
+							<span
+								class="absolute top-1.5 left-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white"
+							>
+								{r.ago}
+							</span>
+						{/if}
 					</div>
 					<p class="truncate text-sm font-medium">{r.title}</p>
-					<p class="truncate text-xs text-muted">{r.category_icon} {r.category_name}</p>
+					<p class="truncate text-xs text-muted">{r.line ?? `${r.category_icon} ${r.category_name}`}</p>
 				</a>
 			{/each}
 		</div>

@@ -1,4 +1,5 @@
 import { rawDb } from '../db';
+import { safeJson } from '../json';
 
 /**
  * `auth` means the source rejected our credentials (used to refuse saving a bad key).
@@ -89,6 +90,13 @@ export async function cached<T>(
 	})();
 	inflight.set(key, p);
 	return p;
+}
+
+/** The saved answer for a key, however old, without ever asking the source; null when there is none */
+export function peekCache<T>(key: string): T | null {
+	const row = rawDb().prepare('SELECT value FROM provider_cache WHERE key = ?').get(key) as
+		{ value: string } | undefined;
+	return row ? safeJson<T | null>(row.value, null) : null;
 }
 
 /** TV show and season answers back up the episode tracker when TMDB is down, so they are kept longer */

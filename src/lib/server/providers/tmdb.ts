@@ -2,7 +2,7 @@ import { keys } from '../settings';
 import type { TmdbEpisode, TmdbSeason, TmdbShow, TmdbShowSeason } from '$lib/episodes';
 import type { NormalizedMetadata, SearchResult } from '$lib/types';
 import type { Provider, ReleaseInput } from './types';
-import { cached, fetchOk, joinNonEmpty, truncate, withTimeout, yearOf } from './util';
+import { cached, fetchOk, joinNonEmpty, peekCache, truncate, withTimeout, yearOf } from './util';
 
 const API = 'https://api.themoviedb.org/3';
 const DAY = 86_400_000;
@@ -183,11 +183,18 @@ const slimEpisode = (e: TmdbEpisode | null | undefined): TmdbEpisode | null =>
 
 const showEnded = (status: string | undefined) => /ended|canceled/i.test(status ?? '');
 
+const showKey = (id: string) => `tmdb:tv-air:${id}`;
+const seasonKey = (id: string, n: number) => `tmdb:tv-season:${id}:${n}`;
+
+/** What is already saved about a show or a season, for pages that must not wait on TMDB */
+export const savedTvShow = (id: string) => peekCache<TmdbShow>(showKey(id));
+export const savedTvSeason = (id: string, n: number) => peekCache<TmdbSeason>(seasonKey(id, n));
+
 /** A show's seasons and its latest and next episodes. Finished shows are re-checked monthly. */
 export async function tmdbTvShow(id: string, signal?: AbortSignal): Promise<TmdbShow> {
 	if (!/^\d+$/.test(id)) throw new Error('Bad TMDB id');
 	return cached<TmdbShow>(
-		`tmdb:tv-air:${id}`,
+		showKey(id),
 		(v) => (showEnded(v.status) ? 30 * DAY : 12 * HOUR),
 		async () => {
 			const t = await tmdbGet(`/tv/${id}`, {}, signal);
@@ -221,7 +228,7 @@ export async function tmdbSeason(
 	if (!/^\d+$/.test(id) || !Number.isInteger(n) || n < 0 || n > 9999) throw new Error('Bad TMDB season');
 	let ended = false;
 	return cached<TmdbSeason>(
-		`tmdb:tv-season:${id}:${n}`,
+		seasonKey(id, n),
 		() => (ended ? 30 * DAY : 12 * HOUR),
 		async () => {
 			// The show's status (usually saved already) is asked alongside, not before

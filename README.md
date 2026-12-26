@@ -146,7 +146,7 @@ On a computer, the sidebar has **Home**, **Journal**, **Calendar**, **Year in re
 
 On a phone, the tab bar has **Home**, **Journal**, **Add**, **Lists** and **Me**, with search in the top bar. The Calendar is behind **Calendar** in **Coming up this week** on the home page, and Year in review is on the Journal page (and on the home page in December and January).
 
-**Home** shows **Up next** (items in a planned status such as Wishlist or Want to see…), **Coming up this week**, favorites and recent activity. To keep a long wish list off the home page, untick **Show in Up next on the home page** in that list's settings. Its items stay in the list, and favorites from it still appear under Favorites.
+**Home** shows **Up next**, **Coming up this week**, favorites and recent activity. Up next starts with up to 8 things you've started (Watching, Reading, Playing, Paused…), most recently used first, each tagged with how long it's been; TV shows linked to TMDB say which episode is next. Shows you're caught up on stay away until a new episode airs, and anything untouched for 6 months drops off. Planned items (Wishlist, Want to see…) follow. "Used" means your newest log or dated episode, or else when you last changed the item. Active statuses that mean having something (Owned, Sealed, Open…) don't count as started; change that with the **Started** tick under each status in the list's settings. To keep a long wish list off the home page, untick **Show in Up next on the home page** in that list's settings. Its items stay in the list, and favorites from it still appear under Favorites.
 
 ### Install on your phone
 

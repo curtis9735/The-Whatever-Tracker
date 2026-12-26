@@ -34,7 +34,8 @@ const StatusList = z
 		z.object({
 			key: z.string().max(60).optional(),
 			label: z.string().trim().min(1).max(60),
-			group: z.enum(['planned', 'active', 'done', 'dropped'])
+			group: z.enum(['planned', 'active', 'done', 'dropped']),
+			started: z.boolean().optional()
 		})
 	)
 	.min(1, 'Keep at least one status.')

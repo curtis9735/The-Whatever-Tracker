@@ -82,9 +82,9 @@
 			<span>
 				<span class="font-medium">Show in Up next on the home page</span>
 				<span class="block text-xs text-muted">
-					{plannedLabels
-						? `Items you mark ${plannedLabels} appear there.`
-						: 'Items in a planned status appear there.'}
+					Things you’ve started appear there, followed by {plannedLabels
+						? `items you mark ${plannedLabels}`
+						: 'items in a planned status'}.
 				</span>
 			</span>
 		</label>
