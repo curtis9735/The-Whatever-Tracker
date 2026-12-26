@@ -48,6 +48,7 @@ interface RawSetlist {
 	url?: string;
 	artist: { mbid: string; name: string };
 	venue?: {
+		id?: string;
 		name?: string;
 		city?: { name?: string; stateCode?: string; country?: { code?: string; name?: string } };
 	};
@@ -81,6 +82,8 @@ export function normalizeSetlist(s: RawSetlist): SetlistEvent {
 		date: `${y}-${m}-${d}`,
 		artist: s.artist.name,
 		venue: s.venue?.name ?? '',
+		venueId: s.venue?.id || undefined,
+		artistMbid: s.artist.mbid || undefined,
 		city: [city?.name, state].filter(Boolean).join(', '),
 		country: city?.country?.name ?? '',
 		tour: s.tour?.name,
@@ -149,4 +152,94 @@ export async function fetchSetlist(id: string, signal?: AbortSignal): Promise<Se
 	if (!/^[0-9a-f]{4,12}$/i.test(id)) throw new ProviderError('Unknown setlist', 400);
 	const res = await setlistGet(`${API}/setlist/${id}`, signal);
 	return normalizeSetlist((await res.json()) as RawSetlist);
+}
+
+/** Where and when to look for everyone who played */
+export interface NightQuery {
+	date: string; // YYYY-MM-DD
+	venueId?: string;
+	venue: string;
+	/** May end in a state ("Indianapolis, IN"); empty when unknown */
+	city?: string;
+}
+
+/** A festival can fill many pages; this many is plenty */
+export const NIGHT_PAGE_CAP = 5;
+
+/** A venue or artist name without accents, case, punctuation or a leading "The", for comparing */
+export function plainName(name: string) {
+	const plain = name
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/&/g, ' and ')
+		.replace(/['’]/g, '')
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim()
+		.replace(/^the /, '');
+	// Names made only of symbols ("!!!") still need to differ from each other
+	return plain || name.trim().toLowerCase();
+}
+
+function cityParts(city: string) {
+	const [name, state] = city.split(',');
+	return { name: name.trim() ? plainName(name) : '', state: state?.trim().toLowerCase() ?? '' };
+}
+
+/** setlist.fm matches venue names loosely, so check each event really is the same place and day */
+export function sameVenue(q: NightQuery, e: SetlistEvent) {
+	if (e.date !== q.date) return false;
+	if (q.venueId && e.venueId) return q.venueId === e.venueId;
+	if (!q.venue.trim() || plainName(q.venue) !== plainName(e.venue)) return false;
+	const a = cityParts(q.city ?? '');
+	const b = cityParts(e.city);
+	if (!a.name) return true;
+	return a.name === b.name && (!a.state || !b.state || a.state === b.state);
+}
+
+export function nightSearchUrl(q: NightQuery, page = 1) {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw new ProviderError('Unknown date', 400);
+	const url = new URL(`${API}/search/setlists`);
+	const [y, m, d] = q.date.split('-');
+	url.searchParams.set('date', [d, m, y].join('-'));
+	if (q.venueId) {
+		url.searchParams.set('venueId', q.venueId);
+	} else {
+		if (!q.venue.trim()) throw new ProviderError('Unknown venue', 400);
+		url.searchParams.set('venueName', q.venue.trim().slice(0, 100));
+		const city = q.city?.split(',')[0].trim();
+		if (city) url.searchParams.set('cityName', city.slice(0, 100));
+	}
+	url.searchParams.set('p', String(page));
+	return url;
+}
+
+/** Every setlist from one venue on one day. `capped` when there were more pages than we read. */
+export async function searchNight(
+	q: NightQuery,
+	signal?: AbortSignal
+): Promise<{ events: SetlistEvent[]; capped: boolean }> {
+	const key = 'setlistfm:night:' + JSON.stringify([q.date, q.venueId ?? '', q.venue, q.city ?? '']);
+	// As above: openers are often added days later, so an incomplete answer is kept only briefly
+	const ttl = (r: { events: SetlistEvent[] }) =>
+		r.events.length && r.events.every((e) => e.songs.length) ? DAY : 10 * 60_000;
+	return cached(key, ttl, async () => {
+		const found = new Map<string, SetlistEvent>();
+		let capped = false;
+		for (let page = 1; page <= NIGHT_PAGE_CAP; page++) {
+			let res: Response;
+			try {
+				res = await setlistGet(nightSearchUrl(q, page), signal);
+			} catch (e) {
+				if (e instanceof ProviderError && e.code === 'notfound') break;
+				throw e;
+			}
+			const json = (await res.json()) as { setlist?: RawSetlist[]; total?: number; itemsPerPage?: number };
+			const list = json.setlist ?? [];
+			for (const e of list.map(normalizeSetlist)) if (sameVenue(q, e)) found.set(e.id, e);
+			if (!list.length || page * (json.itemsPerPage || 20) >= (json.total ?? 0)) break;
+			capped = page === NIGHT_PAGE_CAP;
+		}
+		return { events: [...found.values()], capped };
+	});
 }

@@ -146,11 +146,13 @@ export function selectExtras(members: Member[], tracked: boolean, now: number) {
 }
 
 /** History filter chips: everyone | me | <userId> */
-export function buildHistoryChips(members: Member[]): HistoryChip[] {
+export function buildHistoryChips(members: Member[], played = new Set<number>()): HistoryChip[] {
 	return [
 		{ key: 'everyone', label: 'Everyone' },
 		{ key: 'me', label: 'You' },
-		...members.filter((m) => m.logs.length).map((m) => ({ key: String(m.userId), label: m.name }))
+		...members
+			.filter((m) => m.logs.length || played.has(m.userId))
+			.map((m) => ({ key: String(m.userId), label: m.name }))
 	];
 }
 
@@ -188,6 +190,25 @@ export function buildEntries(
 		}
 	}
 	return all.sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1));
+}
+
+export type PlayEntry = { key: string; date: string; play: PageData['plays'][number] };
+
+/** A game night shows once, in place of the logs it made for each person */
+export function mergePlays(
+	entries: Entry[],
+	plays: PageData['plays'],
+	filter: string,
+	meId: number
+): (Entry | PlayEntry)[] {
+	const ids = new Set(plays.map((p) => p.id));
+	const who = filter === 'me' ? meId : Number(filter);
+	const games: (Entry | PlayEntry)[] = plays
+		.filter((p) => filter === 'everyone' || p.players.some((x) => x.userId === who))
+		.map((play) => ({ key: `play-${play.id}`, date: play.date, play }));
+	const logs = entries.filter((e) => e.log.playId === null || !ids.has(e.log.playId));
+	// Stable: on the same day games come first, each kind in its own order
+	return games.concat(logs).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
 export function cappedHints(members: Member[], filter: string) {

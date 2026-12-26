@@ -152,6 +152,7 @@ export const actions: Actions = {
 				warnings.push(e instanceof ImageError ? e.message : 'One image could not be saved.');
 			}
 		}
+		let next = `/items/${item.id}`;
 		if (log?.ok) {
 			// The form's one rating is this first log's rating.
 			// Concerts: the setlist.fm show from that day is attached when there's exactly one.
@@ -171,10 +172,11 @@ export const actions: Actions = {
 			}
 			if (first.show === 'several') redirect(303, afterAddPath(item.id, first.log.id, first.show));
 			if (first.show === 'failed') warnings.push(SHOW_LOOKUP_FAILED);
+			else next = afterAddPath(item.id, first.log.id, first.show);
 		}
-		redirect(
-			303,
-			`/items/${item.id}${warnings.length ? `?${new URLSearchParams({ warn: warnings[0] })}` : ''}`
-		);
+		if (warnings.length) {
+			next += `${next.includes('?') ? '&' : '?'}${new URLSearchParams({ warn: warnings[0] })}`;
+		}
+		redirect(303, next);
 	}
 };

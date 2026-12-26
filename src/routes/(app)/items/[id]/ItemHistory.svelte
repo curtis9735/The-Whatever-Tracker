@@ -11,7 +11,15 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import LogTracks from '$lib/components/LogTracks.svelte';
 	import Rating from '$lib/components/Rating.svelte';
-	import { buildEntries, buildHistoryChips, cappedHints, resolveHistoryFilter } from './item-page';
+	import SameNight from '$lib/components/SameNight.svelte';
+	import PlayCard from './PlayCard.svelte';
+	import {
+		buildEntries,
+		buildHistoryChips,
+		cappedHints,
+		mergePlays,
+		resolveHistoryFilter
+	} from './item-page';
 	import type { PageData } from './$types';
 
 	let {
@@ -23,8 +31,11 @@
 	const item = $derived(data.item);
 
 	/** History filter, kept in the URL: everyone | me | <userId> */
-	const historyChips = $derived(buildHistoryChips(data.members));
-	const othersHaveLogs = $derived(data.members.some((m) => m.logs.length > 0));
+	const played = $derived(
+		new Set(data.plays.flatMap((p) => p.players.flatMap((x) => (x.userId === null ? [] : [x.userId]))))
+	);
+	const historyChips = $derived(buildHistoryChips(data.members, played));
+	const othersHaveLogs = $derived(data.members.some((m) => m.logs.length > 0 || played.has(m.userId)));
 	const historyParam = $derived(page.url.searchParams.get('history') ?? 'everyone');
 	const historyFilter = $derived(resolveHistoryFilter(historyChips, historyParam));
 	function setHistory(key: string) {
@@ -32,7 +43,14 @@
 		url.searchParams.set('history', key);
 		void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
 	}
-	const entries = $derived(buildEntries(data.logs, data.members, shared, historyFilter));
+	const entries = $derived(
+		mergePlays(
+			buildEntries(data.logs, data.members, shared, historyFilter),
+			data.plays,
+			historyFilter,
+			data.meId
+		)
+	);
 	const hints = $derived(cappedHints(data.members, historyFilter));
 </script>
 
@@ -58,7 +76,15 @@
 {:else}
 	<ol class="relative space-y-4 border-l-2 border-border pl-5">
 		{#each entries as e (e.key)}
-			{#if !e.mine}
+			{#if 'play' in e}
+				<PlayCard
+					play={e.play}
+					meId={data.meId}
+					ownLogId={data.logs.find((l) => l.playId === e.play.id)?.id ?? null}
+					logFields={data.logFields}
+					{onopenimage}
+				/>
+			{:else if !e.mine}
 				{@const other = e.log}
 				{@const episode = logEpisodeLabel(other.episodes)}
 				<li class="relative">
@@ -196,6 +222,9 @@
 							<a href="/logs/{log.id}/edit" class="btn btn-sm mt-3">
 								<Icon name="music" size={14} /> Find the setlist
 							</a>
+						{/if}
+						{#if data.canSetlist && (sl || log.location)}
+							<div class="mt-3"><SameNight logId={log.id} /></div>
 						{/if}
 						{#if log.images.length}
 							<div class="mt-3 flex flex-wrap gap-2">

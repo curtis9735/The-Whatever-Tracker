@@ -21,7 +21,7 @@ import {
 	trackedShow
 } from '$lib/server/services/episodes';
 import { ImageError } from '$lib/server/images/store';
-import { canFindSetlists } from '$lib/server/services/concerts';
+import { afterAddPath, canFindSetlists } from '$lib/server/services/concerts';
 import type { Actions, PageServerLoad } from './$types';
 
 const logId = (params: { id: string }) => parseId(params.id, 'Log');
@@ -100,7 +100,9 @@ export const actions: Actions = {
 				});
 			}
 		}
-		redirect(303, `/items/${item.id}`);
+		// A setlist just picked for this show: the item page then offers who else played
+		const picked = !log.external?.setlist && !!parsed.data.external?.setlist;
+		redirect(303, picked ? afterAddPath(item.id, log.id, 'attached') : `/items/${item.id}`);
 	},
 	deleteImage: async ({ request, locals }) => {
 		await deleteImage(locals.user!.id, Number((await request.formData()).get('imageId')));

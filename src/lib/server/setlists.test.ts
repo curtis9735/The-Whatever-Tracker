@@ -182,7 +182,7 @@ describe('adding a concert saves the show with it', () => {
 		expect(setlist.tour).toBe('Loop Tour');
 		// Logging a "Want to see" artist marks them Seen
 		expect(getItem(user, item.id).status).toBe('seen');
-		expect(afterAddPath(item.id, log.id, show)).toBe(`/items/${item.id}`);
+		expect(afterAddPath(item.id, log.id, show)).toBe(`/items/${item.id}?saved=${log.id}`);
 	}, 15_000);
 
 	it('keeps a venue the user typed', async () => {
@@ -202,7 +202,7 @@ describe('adding a concert saves the show with it', () => {
 		expect(show).toBe('none');
 		expect(log.date).toBe('2026-10-08');
 		expect(log.external).toBeNull();
-		expect(afterAddPath(item.id, log.id, show)).toBe(`/items/${item.id}`);
+		expect(afterAddPath(item.id, log.id, show)).toBe(`/items/${item.id}?saved=${log.id}`);
 	}, 15_000);
 
 	it('sends the user to pick when there were several shows that day', async () => {

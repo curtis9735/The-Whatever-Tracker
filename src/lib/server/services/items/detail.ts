@@ -102,6 +102,8 @@ export interface HouseholdLog {
 	location: string | null;
 	custom: Record<string, unknown>;
 	episodes: LogEpisodes | null;
+	/** The game night this log is for */
+	playId: number | null;
 	/** An imported last.fm log: how many tracks it covers */
 	external: { lastfm: { plays: number } } | null;
 	/** It has a rating, notes, fields or photos that are sealed from the viewer, so they're left out */
@@ -184,7 +186,8 @@ export function householdProgress(
 		| 'rated'
 	> & { owner: number; favorite: number; sealed: number })[];
 	const logsOf = sqlite.prepare(
-		`SELECT l.id, l.date, l.rating, l.notes, l.location, l.custom, ${logEpisodesSql('l')} AS ep,
+		`SELECT l.id, l.date, l.rating, l.notes, l.location, l.custom, l.play_id AS playId,
+			${logEpisodesSql('l')} AS ep,
 			json_extract(l.external, '$.lastfm.plays') AS fmPlays, ${logHasSecret('l')} AS secret
 		 FROM item_logs l WHERE l.item_id = ? AND l.user_id = ? ORDER BY l.date DESC, l.id DESC LIMIT 50`
 	);

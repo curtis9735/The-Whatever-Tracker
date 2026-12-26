@@ -103,11 +103,16 @@ export async function addLogWithShow(
 export const SHOW_LOOKUP_FAILED =
 	"Saved, but setlist.fm couldn't be reached. Use “Find the setlist” on the show to try again.";
 
-/** Where to go after adding: straight to picking the show when setlist.fm has several that day. */
+/**
+ * Where to go after adding: straight to picking the show when setlist.fm has several that day. For a
+ * show, `saved` makes the item page offer who else played (SameNight.svelte).
+ */
 export function afterAddPath(itemId: number, logId: number | null, show: ShowLookup | null) {
 	if (show === 'several' && logId) return `/logs/${logId}/edit?pick=1`;
 	if (show === 'failed') return `/items/${itemId}?${new URLSearchParams({ warn: SHOW_LOOKUP_FAILED })}`;
-	return `/items/${itemId}`;
+	return logId && (show === 'attached' || show === 'none')
+		? `/items/${itemId}?saved=${logId}`
+		: `/items/${itemId}`;
 }
 
 /** One concert the viewer went to: a log on an artist in a concert list */

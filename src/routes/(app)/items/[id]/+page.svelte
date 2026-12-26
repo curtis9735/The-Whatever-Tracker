@@ -2,6 +2,8 @@
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ownersProgressFields, PROGRESS_KEYS, type TrackerView } from '$lib/episodes';
 	import { formatWeekdayDate } from '$lib/dates';
 	import { formatFieldValue } from '$lib/fields';
@@ -21,6 +23,8 @@
 	import ItemHeader from './ItemHeader.svelte';
 	import ItemHistory from './ItemHistory.svelte';
 	import LinkMatchPanel from './LinkMatchPanel.svelte';
+	import PlayRecord from './PlayRecord.svelte';
+	import SameNight from '$lib/components/SameNight.svelte';
 	import { buildPeople, ratingGap, type ItemMeta } from './item-page';
 
 	let { data, form } = $props();
@@ -120,6 +124,15 @@
 		await tick();
 		document.getElementById('add-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
+
+	/** A show that was just saved, here or on the way here: offers who else played that night */
+	let savedShow = $derived.by((): number | null => {
+		void itemId;
+		return Number(page.url.searchParams.get('saved')) || null;
+	});
+	$effect(() => {
+		if (form && 'logId' in form && form.logId) savedShow = form.logId;
+	});
 
 	let showGallery = $state(false);
 	let lightbox = $state<string | null>(null);
@@ -297,15 +310,23 @@
 
 		<!-- Logs -->
 		<section class="mt-8">
-			<div class="mb-3 flex items-center justify-between">
+			<PlayRecord plays={data.plays} meId={data.meId} />
+			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-lg font-semibold">History</h2>
-				<button
-					class="btn btn-primary btn-sm"
-					onclick={() => (logOpen ? (logOpen = false) : openLog())}
-					aria-expanded={logOpen}
-				>
-					<Icon name="plus" size={16} /> Add log
-				</button>
+				<div class="flex gap-2">
+					{#if data.boardGame}
+						<a class="btn btn-sm min-h-11" href="/items/{item.id}/play">
+							<Icon name="play" size={16} /> Play
+						</a>
+					{/if}
+					<button
+						class="btn btn-primary btn-sm {data.boardGame ? 'min-h-11' : ''}"
+						onclick={() => (logOpen ? (logOpen = false) : openLog())}
+						aria-expanded={logOpen}
+					>
+						<Icon name="plus" size={16} /> Add log
+					</button>
+				</div>
 			</div>
 
 			<AddLogPanel
@@ -318,6 +339,12 @@
 				bind:episode={logEpisode}
 				onsaved={() => episodesVersion++}
 			/>
+
+			{#if data.canSetlist && savedShow}
+				<div class="mb-5 empty:hidden">
+					{#key savedShow}<SameNight logId={savedShow} auto onadded={() => invalidateAll()} />{/key}
+				</div>
+			{/if}
 
 			<ItemHistory {data} {shared} onopenimage={(src) => (lightbox = src)} />
 		</section>

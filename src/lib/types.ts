@@ -88,6 +88,10 @@ export interface SetlistEvent {
 	date: string; // YYYY-MM-DD
 	artist: string;
 	venue: string;
+	/** setlist.fm's venue ID (missing on setlists saved by older versions) */
+	venueId?: string;
+	/** The artist's MusicBrainz ID, when setlist.fm has one */
+	artistMbid?: string;
 	city: string;
 	country: string;
 	tour?: string;

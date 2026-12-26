@@ -6,6 +6,7 @@ import { APP_VERSION } from '$lib/server/config';
 import { groupBy, imagesByItem } from '$lib/server/export';
 import type { Image, ItemLog } from '$lib/server/db/schema';
 import type { ShareRole } from '$lib/types';
+import { playResults } from '$lib/server/services/plays';
 import type { RequestHandler } from './$types';
 
 interface SharedItemRow {
@@ -111,7 +112,12 @@ export const GET: RequestHandler = async ({ locals }) => {
 		.innerJoin(schema.tags, eq(schema.tags.id, schema.itemTags.tagId))
 		.where(eq(schema.tags.userId, userId))
 		.all();
-	const logsOf = groupBy(logs, (l) => l.itemId);
+	// A game night's log carries the result of the game
+	const results = playResults(logs.flatMap((l) => (l.playId === null ? [] : [l.playId])));
+	const logsOf = groupBy(
+		logs.map((l) => (l.playId === null ? l : { ...l, play: results.get(l.playId) })),
+		(l) => l.itemId
+	);
 	const episodesOf = groupBy(episodes, (e) => e.itemId);
 	const tagsOf = groupBy(tags, (t) => t.itemId);
 	const imagesOf = imagesByItem(images, logs);

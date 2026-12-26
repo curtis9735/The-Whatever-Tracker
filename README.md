@@ -202,6 +202,7 @@ On a concert list, the item is the artist, and each show you attend is a log. On
 - **Shows view:** the third button next to the grid and list views shows every show you went to, newest first and grouped by year, with the tour, venue, song count and your rating. Tap one to jump to that show on the artist. Search and the status, tag, favorite and rating filters still apply.
 - **When adding the artist** (from search or the Add form): choose **Seen** and the date of the show. The show is saved right away, and if setlist.fm has it, the venue and full setlist come with it. On the rare day with more than one show, you're asked to pick yours.
 - **If setlist.fm doesn't have it yet:** the show is still saved with its date, and gets a **Find the setlist** button. Setlists usually appear within a few days of a show. **Check for updates** under a setlist re-fetches it once fans have filled in more songs.
+- **Who else played:** after you save a show, or with **Who else played?** on any show in the artist's history, you're offered the other acts setlist.fm lists at that venue that day. Tick the ones you saw and each is added as its own show, with the same date and place, and its setlist if there is one. Small openers are often added a few days later, or not at all.
 - **On the artist's page:** the newest show's setlist is shown open, split into its sets and encores. **Add log** for another show offers the same lookup, searchable by date or year, city and venue. To attach or change the show on an existing log, use its edit page. Artists added by hand are looked up by name.
 - **Artist photos:** artists added from search get a photo from Wikimedia Commons (via Wikidata), or from Deezer when Commons has none. If one is missing, open **About → Refresh details** on the artist's page.
 
@@ -226,6 +227,17 @@ On a concert list, the item is the artist, and each show you attend is a log. On
 - **Views:** a month grid, or a list by day. On a phone, tap a day to see its releases.
 - **Lists:** hide a list's releases under **Lists**, or with **Show releases in the Calendar** in that list's settings.
 - **Download:** saves the coming year as a calendar file (`.ics`) for Apple, Google or Outlook Calendar. It's a one-time download, not a live feed.
+
+### Game nights (score pad)
+
+On a board game's page, anyone who can see the list can press **Play**. One person keeps score on one phone.
+
+- **Each for own** (a running score each), **Teams** (pick teams first, or shuffle them; one score per team) or **Co-op** (did you beat the game?). Highest score wins, unless you tick **Lowest score wins**. A game with no scores asks who won.
+- Players are the people the list is shared with, plus guests by name. The next game starts with the same setup. A first game takes co-op or teams from BoardGameGeek, when it says so (items added before this may need their details refreshed).
+- The game in progress is kept on the phone until it is saved, so closing the app or losing the connection doesn't lose it.
+- A saved game appears once in **History**, with a **Household record** above it. Each household member who played gets their own log, to add a rating and notes to. Guests don't.
+- Whoever saved it, anyone who played and the list's owner can change or delete it. A log with its own rating, notes, photos, price or fields is kept.
+- Share links never show players' names or results.
 
 ### Sharing
 

@@ -267,6 +267,8 @@ function mergeRows(userId: number, keepId: number, dropId: number): MergeSummary
 			.run(keepId, dropId).changes;
 		// Plex events and Last.fm scrobbles hang off people and albums, not items; the album's link follows
 		sqlite.prepare('UPDATE lastfm_albums SET item_id = ? WHERE item_id = ?').run(keepId, dropId);
+		// Game nights (their logs moved above)
+		sqlite.prepare('UPDATE plays SET item_id = ? WHERE item_id = ?').run(keepId, dropId);
 
 		// Air dates come from the provider link: the kept item's own stay; otherwise it takes the dropped
 		// item's along with the link below

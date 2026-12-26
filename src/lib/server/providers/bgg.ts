@@ -1,5 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { keys, userAgent } from '../settings';
+import { COOP_MECHANIC, TEAM_MECHANIC } from '$lib/plays';
 import type { NormalizedMetadata, SearchResult } from '$lib/types';
 import type { Provider } from './types';
 import {
@@ -113,6 +114,14 @@ function val(v?: { value: string }) {
 	return v?.value && v.value !== '0' ? v.value : undefined;
 }
 
+/** The first six mechanics, plus the ones that set how the score pad starts, wherever they are */
+function keptMechanics(all: string[]) {
+	const scoring: string[] = [COOP_MECHANIC, TEAM_MECHANIC];
+	const must = all.filter((m) => scoring.includes(m));
+	const others = all.filter((m) => !must.includes(m)).slice(0, 6 - must.length);
+	return all.filter((m) => must.includes(m) || others.includes(m));
+}
+
 export function normalizeBggThing(t: BggThing): NormalizedMetadata {
 	const links = t.link ?? [];
 	const by = (type: string) => links.filter((l) => l.type === type).map((l) => l.value);
@@ -142,7 +151,7 @@ export function normalizeBggThing(t: BggThing): NormalizedMetadata {
 			['Age', val(t.minage) ? `${val(t.minage)}+` : undefined],
 			['Designer', by('boardgamedesigner').join(', ')],
 			['Publisher', by('boardgamepublisher').slice(0, 3).join(', ')],
-			['Mechanics', by('boardgamemechanic').slice(0, 6).join(', ')],
+			['Mechanics', keptMechanics(by('boardgamemechanic')).join(', ')],
 			['BGG rating', avg && Number(avg) > 0 ? `${Number(avg).toFixed(1)}/10` : undefined],
 			['Weight', weight && Number(weight) > 0 ? `${Number(weight).toFixed(2)}/5` : undefined]
 		]

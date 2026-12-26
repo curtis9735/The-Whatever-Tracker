@@ -176,6 +176,13 @@
       "when": 1798272234531,
       "tag": "0024_sealed_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798273382072,
+      "tag": "0025_game_plays",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { ListView } from '$lib/list-view';
+import type { PlayMode } from '$lib/plays';
 import type { FieldScope, FieldType, ShareRole, StatusDef } from '$lib/types';
 
 const createdAt = () =>
@@ -133,6 +134,50 @@ export const items = sqliteTable(
 	]
 );
 
+/** A game played with the score pad: one row for the household, however many people played */
+export const plays = sqliteTable(
+	'plays',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		itemId: integer('item_id')
+			.notNull()
+			.references(() => items.id, { onDelete: 'cascade' }),
+		/** Made by the phone that saved it, so a retried save never makes a second play */
+		clientId: text('client_id').notNull(),
+		/** YYYY-MM-DD */
+		date: text('date').notNull(),
+		place: text('place'),
+		mode: text('mode').$type<PlayMode>().notNull(),
+		lowWins: integer('low_wins', { mode: 'boolean' }).notNull().default(false),
+		/** Co-op only: whether the players beat the game */
+		coopWon: integer('coop_won', { mode: 'boolean' }),
+		/** Teams only: each team's score, by team number */
+		teams: text('teams', { mode: 'json' }).$type<number[]>(),
+		createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+		createdAt: createdAt()
+	},
+	(t) => [uniqueIndex('plays_client_idx').on(t.clientId), index('plays_item_date_idx').on(t.itemId, t.date)]
+);
+
+export const playPlayers = sqliteTable(
+	'play_players',
+	{
+		playId: integer('play_id')
+			.notNull()
+			.references(() => plays.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull(),
+		/** null for a guest, or someone whose account has been deleted */
+		userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+		/** Their name when the game was saved */
+		name: text('name').notNull(),
+		guest: integer('guest', { mode: 'boolean' }).notNull().default(false),
+		team: integer('team'),
+		score: integer('score'),
+		won: integer('won', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [primaryKey({ columns: [t.playId, t.position] }), index('play_players_user_idx').on(t.userId)]
+);
+
 export const itemLogs = sqliteTable(
 	'item_logs',
 	{
@@ -154,6 +199,8 @@ export const itemLogs = sqliteTable(
 			.notNull()
 			.default(sql`'{}'`),
 		external: text('external', { mode: 'json' }).$type<Record<string, unknown>>(),
+		/** The game night (score pad) this log is for */
+		playId: integer('play_id').references(() => plays.id, { onDelete: 'set null' }),
 		/** null = written by hand; 'lastfm' = imported listening */
 		source: text('source'),
 		/** For 'lastfm': `${lastfm_albums.id}:${YYYY-MM-DD}`, so re-running an import updates the same log */
@@ -162,6 +209,7 @@ export const itemLogs = sqliteTable(
 	},
 	(t) => [
 		index('logs_item_idx').on(t.itemId),
+		index('logs_play_idx').on(t.playId),
 		index('logs_user_date_idx').on(t.userId, t.date),
 		// The journal reads days straight from these (covering, no log row needed): newest first across
 		// everything, and per source (imported listening days, hand-written logs)

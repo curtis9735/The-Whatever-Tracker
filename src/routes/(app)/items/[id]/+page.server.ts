@@ -32,6 +32,8 @@ import { parseEpisodePick, parseId, parseLogForm, todayIso } from '$lib/server/f
 import { ImageError } from '$lib/server/images/store';
 import { canFindSetlists } from '$lib/server/services/concerts';
 import { isTrackedShow } from '$lib/episodes';
+import { isBoardGameList } from '$lib/plays';
+import { itemPlays } from '$lib/server/services/plays';
 import { isIsoDate } from '$lib/journal';
 import {
 	EpisodeError,
@@ -57,6 +59,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const tracked = isTrackedShow(detail.item);
 	return {
 		...detail,
+		boardGame: isBoardGameList(detail.category),
+		plays: itemPlays(locals.user!.id, detail.item.id),
+		meId: locals.user!.id,
 		// Only the viewer's own plays, and only when they have some
 		tracks: detail.listening ? listenedTracks(locals.user!.id, detail.item.id, detail.item.metadata) : null,
 		today,
@@ -175,7 +180,7 @@ export const actions: Actions = {
 			logId = addLog(userId, item.id, parsed.data, category.statuses).id;
 		}
 		const warnings = checkedIn?.duplicate ? [] : await saveImages(userId, { logId }, form, 'logimg_');
-		return { logAdded: true, checkedIn, warning: warnings[0] ?? null };
+		return { logAdded: true, logId, checkedIn, warning: warnings[0] ?? null };
 	},
 
 	/** One episode: today, another day, or "don't remember when" (marked watched, no log) */
