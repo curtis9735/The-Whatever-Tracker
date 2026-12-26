@@ -169,6 +169,13 @@
       "when": 1796788318511,
       "tag": "0023_plex_music_plays",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798272234531,
+      "tag": "0024_sealed_scores",
+      "breakpoints": true
     }
   ]
 }

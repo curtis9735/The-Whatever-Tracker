@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { rawDb } from '../db';
 import type { ListAccess, ShareRole } from '$lib/types';
 import { parseListView, type ListView } from '$lib/list-view';
+import { sealedFromMe } from './sealed';
 
 /*
  * Sharing a list with others in the household. The list, its items, fields, tags and photos belong to
@@ -180,16 +181,21 @@ export function setMyListSettings(
 	}
 }
 
-/** A photo file under someone else's folder: shown to people who can see the item (or log's item) it's on */
+/**
+ * A photo file under someone else's folder: shown to people who can see the item (or log's item) it's
+ * on, except a log photo that is still sealed from them (sealed.ts)
+ */
 export function canSeeUpload(userId: number, rel: string) {
 	if (rel.startsWith(`u${userId}/`)) return true;
 	const row = rawDb()
 		.prepare(
-			`SELECT i.category_id AS categoryId FROM images im
+			`SELECT i.category_id AS categoryId,
+				IIF(im.item_id IS NULL AND l.id IS NOT NULL, ${sealedFromMe('l.user_id')}, 0) AS sealed
+			 FROM ${ME} CROSS JOIN images im
 			 LEFT JOIN item_logs l ON l.id = im.log_id
 			 JOIN items i ON i.id = COALESCE(im.item_id, l.item_id)
 			 WHERE im.path = ? OR im.thumb_path = ? LIMIT 1`
 		)
-		.get(rel, rel) as { categoryId: number } | undefined;
-	return !!row && listAccess(userId, row.categoryId) !== null;
+		.get(userId, rel, rel) as { categoryId: number; sealed: number } | undefined;
+	return !!row && !row.sealed && listAccess(userId, row.categoryId) !== null;
 }

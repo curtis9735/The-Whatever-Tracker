@@ -316,6 +316,13 @@ function mergeRows(userId: number, keepId: number, dropId: number): MergeSummary
 		}
 		summary.people = people.size;
 
+		// "Show without rating" choices follow (sealed.ts)
+		sqlite
+			.prepare(
+				'INSERT OR IGNORE INTO item_unseals (item_id, user_id) SELECT ?, user_id FROM item_unseals WHERE item_id = ?'
+			)
+			.run(keepId, dropId);
+
 		// Delete the dropped item before the kept one takes its provider link (one item per link and owner).
 		// Everything worth keeping has moved; what's left (progress rows, dismissals) goes with it.
 		sqlite.prepare('DELETE FROM items WHERE id = ?').run(dropId);

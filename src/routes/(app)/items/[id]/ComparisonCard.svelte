@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import { isBigGap } from '$lib/compare';
 	import { formatPoints, formatRating } from '$lib/ratings';
 	import { clockNow, keepTicking } from '$lib/watching-ui.svelte';
 	import {
 		personLine,
+		sealedSentence,
 		selectExtras,
 		stillWatching,
 		watchedLine,
@@ -19,7 +21,8 @@
 		statuses,
 		members,
 		tracked,
-		serverNow
+		serverNow,
+		onrate
 	}: {
 		people: Person[];
 		gap: number | null;
@@ -27,7 +30,11 @@
 		members: Member[];
 		tracked: boolean;
 		serverNow: number;
+		/** Opens "Add log", where a rating is given */
+		onrate: () => void;
 	} = $props();
+
+	const sealedText = $derived(sealedSentence(people));
 
 	// Someone else's live check-in: their countdown ticks along, until it runs out
 	const now = $derived(clockNow(serverNow));
@@ -52,7 +59,11 @@
 					{/if}
 				</p>
 				<p class="text-2xl font-semibold tabular-nums">
-					{#if p.rating !== null}{formatRating(p.rating)}{:else}<span class="text-muted">—</span>{/if}
+					{#if p.sealed}
+						<span class="inline-flex h-8 items-center text-muted">
+							<Icon name="lock" size={20} /><span class="sr-only">Sealed</span>
+						</span>
+					{:else if p.rating !== null}{formatRating(p.rating)}{:else}<span class="text-muted">—</span>{/if}
 				</p>
 				<p class="text-xs break-words text-muted">{personLine(statuses, p)}</p>
 			</div>
@@ -67,6 +78,19 @@
 			</div>
 		{/if}
 	</div>
+	{#if sealedText}
+		<div class="mt-4 border-t border-border pt-3 text-sm">
+			<p class="break-words">{sealedText}</p>
+			<div class="mt-2 flex flex-wrap gap-2">
+				<button type="button" class="btn btn-sm min-h-11" onclick={onrate}>
+					<Icon name="plus" size={16} /> Add log
+				</button>
+				<form method="POST" action="?/unseal" use:enhance>
+					<button class="btn btn-sm min-h-11">Show without rating</button>
+				</form>
+			</div>
+		</div>
+	{/if}
 	{#if extras.length}
 		<ul class="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
 			{#each extras as m (m.userId)}

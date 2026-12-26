@@ -10,12 +10,13 @@ import {
 	type ComparePerson
 } from '$lib/compare';
 import type { StatusDef } from '$lib/types';
-import { listAccess } from './access';
+import { listAccess, ME } from './access';
+import { sealedFromMe } from './sealed';
 
 /*
  * The Compare view's data: what each person with a shared list rated and how they tagged it. Only
  * rating and status leave here, the same two things the item page already shows the household
- * (never notes, logs or favorites).
+ * (never notes, logs or favorites), and neither when sealed from the viewer (sealed.ts).
  */
 
 /** No list is long enough to need paging here, and the view has no pages */
@@ -64,8 +65,9 @@ export function compareData(
 ): CompareData | null {
 	if (!listAccess(userId, categoryId)) return null;
 	const sqlite = rawDb();
-	const cat = sqlite.prepare('SELECT user_id AS owner FROM categories WHERE id = ?').get(categoryId) as
-		{ owner: number } | undefined;
+	const cat = sqlite
+		.prepare('SELECT user_id AS owner, sealed_scores AS sealed FROM categories WHERE id = ?')
+		.get(categoryId) as { owner: number; sealed: number } | undefined;
 	if (!cat) return null;
 
 	const members = sqlite
@@ -123,14 +125,33 @@ export function compareData(
 		m.set(p.userId, { status: p.status, rating: p.rating });
 	}
 
+	// Who is sealed on which item ("itemId:userId"), when the list seals scores at all
+	const sealed = new Set<string>(
+		cat.sealed
+			? (
+					sqlite
+						.prepare(
+							`SELECT i.id AS itemId, w.id AS userId FROM ${ME} CROSS JOIN items i
+							 JOIN users w ON w.id IN (${people.map(() => '?').join(',')})
+							 WHERE ${where.join(' AND ')} AND ${sealedFromMe('w.id')}`
+						)
+						.all(userId, ...people.map((p) => p.id), ...params) as { itemId: number; userId: number }[]
+				).map((r) => `${r.itemId}:${r.userId}`)
+			: []
+	);
+
 	const items: CompareItem[] = rows.map((r) => ({
 		id: r.id,
 		title: r.title,
-		entries: people.map((p) =>
-			p.id === cat.owner
-				? { status: r.status, rating: r.rating }
-				: (byItem.get(r.id)?.get(p.id) ?? { status: null, rating: null })
-		)
+		entries: people.map((p) => {
+			const e =
+				p.id === cat.owner
+					? { status: r.status, rating: r.rating }
+					: (byItem.get(r.id)?.get(p.id) ?? { status: null, rating: null });
+			return sealed.has(`${r.id}:${p.id}`)
+				? { status: null, rating: null, sealed: true, rated: e.rating !== null }
+				: e;
+		})
 	}));
 	return { people, items };
 }

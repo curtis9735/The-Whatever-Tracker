@@ -164,7 +164,8 @@ export const actions: Actions = {
 				// Only on the page for lists of shows, movies or games; otherwise left as it is
 				showInCalendar: form.has('calendar_setting') ? formBool(form, 'showInCalendar') : undefined,
 				// Only on the page for shared lists; otherwise left as it is
-				compareEnabled: form.has('compare_setting') ? formBool(form, 'compareEnabled') : undefined
+				compareEnabled: form.has('compare_setting') ? formBool(form, 'compareEnabled') : undefined,
+				sealedScores: form.has('sealed_setting') ? formBool(form, 'sealedScores') : undefined
 			},
 			fields,
 			shares

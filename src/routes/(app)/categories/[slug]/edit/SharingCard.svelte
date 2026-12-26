@@ -6,6 +6,8 @@
 	let {
 		people,
 		shareRoles = $bindable(),
+		sharedWith,
+		sealedScores = $bindable(),
 		isAdmin,
 		shareLink,
 		shareMessage,
@@ -13,6 +15,8 @@
 	}: {
 		people: PageData['people'];
 		shareRoles: Record<number, string>;
+		sharedWith: number;
+		sealedScores: boolean;
 		isAdmin: boolean;
 		shareLink: PageData['shareLink'];
 		shareMessage?: string;
@@ -55,6 +59,25 @@
 			<p class="hint">
 				Can edit: add, change and remove items. Can view: see the list and keep their own progress.
 			</p>
+			{#if sharedWith > 0}
+				<input type="hidden" name="sealed_setting" value="1" form="list-settings-form" />
+				<label class="flex min-h-11 items-start gap-3 text-sm">
+					<input
+						type="checkbox"
+						name="sealedScores"
+						form="list-settings-form"
+						bind:checked={sealedScores}
+						onchange={() => onchange()}
+						class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+					/>
+					<span>
+						<span class="font-medium">Sealed scores</span>
+						<span class="block text-xs text-muted">
+							Other people's ratings and notes stay hidden from each person until they've rated it too.
+						</span>
+					</span>
+				</label>
+			{/if}
 		{:else}
 			<p class="text-sm text-muted">
 				Nobody else has an account here yet.

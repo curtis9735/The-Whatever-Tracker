@@ -58,6 +58,8 @@ export const categories = sqliteTable(
 		defaultView: text('default_view').$type<ListView>().notNull().default('grid'),
 		/** A shared list offers the Compare view of everyone's ratings (on unless its owner turns it off) */
 		compareEnabled: integer('compare_enabled', { mode: 'boolean' }).notNull().default(true),
+		/** A shared list hides other people's ratings and notes until you've rated the item too */
+		sealedScores: integer('sealed_scores', { mode: 'boolean' }).notNull().default(false),
 		sortOrder: integer('sort_order').notNull().default(0),
 		createdAt: createdAt()
 	},
@@ -304,6 +306,23 @@ export const itemProgress = sqliteTable(
 			.$defaultFn(() => new Date())
 	},
 	(t) => [primaryKey({ columns: [t.itemId, t.userId] }), index('item_progress_user_idx').on(t.userId)]
+);
+
+/**
+ * "Show without rating" on a list with sealed scores: this person sees what others thought of this
+ * item without having rated it
+ */
+export const itemUnseals = sqliteTable(
+	'item_unseals',
+	{
+		itemId: integer('item_id')
+			.notNull()
+			.references(() => items.id, { onDelete: 'cascade' }),
+		userId: integer('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' })
+	},
+	(t) => [primaryKey({ columns: [t.itemId, t.userId] })]
 );
 
 /**

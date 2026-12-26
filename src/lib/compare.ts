@@ -19,6 +19,13 @@ export interface CompareEntry {
 	status: string | null;
 	/** 0-100 (a person's average of their rated logs), null = not rated */
 	rating: number | null;
+	/**
+	 * What they thought is sealed from the viewer (status and rating are then null): they have tried
+	 * it, and it stays out of gaps, averages and agreement
+	 */
+	sealed?: boolean;
+	/** Set with `sealed`: they have a rating */
+	rated?: boolean;
 }
 
 export interface CompareItem {
@@ -71,8 +78,8 @@ const groupOf = (status: string | null, statuses: StatusDef[]) =>
 /** Planned (want to watch/read/…) */
 const wants = (e: CompareEntry, statuses: StatusDef[]) => groupOf(e.status, statuses) === 'planned';
 
-/** Has got somewhere with it: any status that isn't just "planned" */
-const seen = (e: CompareEntry, statuses: StatusDef[]) => !!e.status && !wants(e, statuses);
+/** Has got somewhere with it: any status that isn't just "planned", or something sealed */
+const seen = (e: CompareEntry, statuses: StatusDef[]) => !!e.sealed || (!!e.status && !wants(e, statuses));
 
 /** Every person has it planned (anyone who hasn't tracked it breaks the "everyone") */
 export function everyoneWants(item: CompareItem, statuses: StatusDef[]) {
@@ -122,10 +129,30 @@ export function filterCounts(items: CompareItem[], people: ComparePerson[], stat
 }
 
 export interface CompareSummary {
-	/** Each person's average rating over the list (points out of 10, one decimal), null if they rated none */
-	averages: { id: number; name: string; you: boolean; average: number | null; rated: number }[];
-	/** For each pair: of the items they both rated, how many are within a point of each other */
-	pairs: { a: ComparePerson; b: ComparePerson; shared: number; agree: number; percent: number | null }[];
+	/**
+	 * Each person's average rating over the list (points out of 10, one decimal), null if they rated
+	 * none. `sealed` counts their ratings left out because they are sealed.
+	 */
+	averages: {
+		id: number;
+		name: string;
+		you: boolean;
+		average: number | null;
+		rated: number;
+		sealed: number;
+	}[];
+	/**
+	 * For each pair: of the items they both rated, how many are within a point of each other.
+	 * `sealed`: some items are left out because one of their ratings is sealed.
+	 */
+	pairs: {
+		a: ComparePerson;
+		b: ComparePerson;
+		shared: number;
+		agree: number;
+		percent: number | null;
+		sealed: boolean;
+	}[];
 }
 
 export function summarize(items: CompareItem[], people: ComparePerson[]): CompareSummary {
@@ -136,14 +163,19 @@ export function summarize(items: CompareItem[], people: ComparePerson[]): Compar
 		const average = rated.length
 			? Math.round((rated.reduce((s, n) => s + n, 0) / rated.length) * 10) / 10
 			: null;
-		return { id: p.id, name: p.name, you: p.you, average, rated: rated.length };
+		const sealed = items.filter((i) => i.entries[col].sealed && i.entries[col].rated).length;
+		return { id: p.id, name: p.name, you: p.you, average, rated: rated.length, sealed };
 	});
 	const pairs: CompareSummary['pairs'] = [];
 	for (let x = 0; x < people.length; x++) {
 		for (let y = x + 1; y < people.length; y++) {
 			let shared = 0;
 			let agree = 0;
+			let sealed = false;
+			const has = (e: CompareEntry) => e.rating !== null || !!(e.sealed && e.rated);
 			for (const i of items) {
+				const [a, b] = [i.entries[x], i.entries[y]];
+				if ((a.sealed || b.sealed) && has(a) && has(b)) sealed = true;
 				const ra = i.entries[x].rating;
 				const rb = i.entries[y].rating;
 				if (ra === null || rb === null) continue;
@@ -155,7 +187,8 @@ export function summarize(items: CompareItem[], people: ComparePerson[]): Compar
 				b: people[y],
 				shared,
 				agree,
-				percent: shared ? Math.round((agree / shared) * 100) : null
+				percent: shared ? Math.round((agree / shared) * 100) : null,
+				sealed
 			});
 		}
 	}

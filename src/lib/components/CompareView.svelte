@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import Icon from '$lib/components/Icon.svelte';
 	import {
 		gapOf,
 		everyoneWants,
@@ -51,27 +52,42 @@
 	const points = (e: CompareEntry) => toDisplay(e.rating);
 	const gapText = (g: number) => `${formatPoints(g)} ${g === 1 ? 'point' : 'points'} apart`;
 
+	type Part = { text: string; sealed?: boolean };
+
 	/** The phone card's line: "You 9 · Sam 5", or what they all want, or where they each are */
-	function cardLine(item: CompareItem) {
-		const rated = people.flatMap((p, i) => {
-			const n = points(item.entries[i]);
-			return n === null ? [] : [`${nameOf(p)} ${formatPoints(n)}`];
+	function cardLine(item: CompareItem): Part[] {
+		const rated = people.flatMap((p, i): Part[] => {
+			const e = item.entries[i];
+			if (e.sealed) return [{ text: nameOf(p), sealed: true }];
+			const n = points(e);
+			return n === null ? [] : [{ text: `${nameOf(p)} ${formatPoints(n)}` }];
 		});
-		if (rated.length) return rated.join(' · ');
-		if (everyoneWants(item, statuses)) return 'Everyone wants this';
-		const where = people.flatMap((p, i) => {
+		if (rated.length) return rated;
+		if (everyoneWants(item, statuses)) return [{ text: 'Everyone wants this' }];
+		const where = people.flatMap((p, i): Part[] => {
 			const label = statusLabel(item.entries[i].status);
-			return label ? [`${nameOf(p)}: ${label}`] : [];
+			return label ? [{ text: `${nameOf(p)}: ${label}` }] : [];
 		});
-		return where.length ? where.join(' · ') : 'Nobody has tracked this';
+		return where.length ? where : [{ text: 'Nobody has tracked this' }];
 	}
 
 	/** "You 7 avg" etc. */
-	const average = (n: number | null) => (n === null ? 'no ratings yet' : `${formatPoints(n)} on average`);
-	const percent = (pr: CompareSummary['pairs'][number]) =>
-		pr.percent === null
-			? `${nameOf(pr.a)} and ${nameOf(pr.b)} haven't rated any of the same items yet.`
-			: `${nameOf(pr.a)} and ${nameOf(pr.b)} agree within 1 point on ${pr.percent}% of shared ratings.`;
+	const average = (a: CompareSummary['averages'][number]) =>
+		a.average !== null
+			? `${formatPoints(a.average)} on average`
+			: a.sealed
+				? 'ratings sealed'
+				: 'no ratings yet';
+	function percent(pr: CompareSummary['pairs'][number]) {
+		const who = `${nameOf(pr.a)} and ${nameOf(pr.b)}`;
+		if (pr.percent === null) {
+			return pr.sealed
+				? `${who}: not enough open ratings to compare yet.`
+				: `${who} haven't rated any of the same items yet.`;
+		}
+		const of = pr.sealed ? 'the shared ratings you can see' : 'shared ratings';
+		return `${who} agree within 1 point on ${pr.percent}% of ${of}.`;
+	}
 </script>
 
 <div class="scroll-strip mb-3 flex gap-2 md:flex-wrap">
@@ -142,7 +158,11 @@
 							{@const label = statusLabel(e.status)}
 							<td class="p-0">
 								<a href="/items/{item.id}?history=everyone" class="block px-3 py-2" tabindex="-1">
-									{#if !e.status && n === null}
+									{#if e.sealed}
+										<span class="inline-flex text-muted">
+											<Icon name="lock" size={16} /><span class="sr-only">Sealed</span>
+										</span>
+									{:else if !e.status && n === null}
 										<span class="text-muted">—</span>
 									{:else}
 										<span class="block font-semibold tabular-nums">{n === null ? '—' : formatPoints(n)}</span>
@@ -184,7 +204,15 @@
 							>
 						{/if}
 					</div>
-					<p class="mt-1 text-sm text-muted">{cardLine(item)}</p>
+					<p class="mt-1 text-sm text-muted">
+						{#each cardLine(item) as part, i (i)}
+							{#if i}{' · '}{/if}{part.text}{#if part.sealed}{' '}<Icon
+									name="lock"
+									size={12}
+									class="inline"
+								/><span class="sr-only">Sealed</span>{/if}
+						{/each}
+					</p>
 				</a>
 			</li>
 		{/each}
@@ -193,7 +221,7 @@
 
 <section class="mt-6 space-y-1 text-sm text-muted" aria-label="Summary">
 	<p>
-		{summary.averages.map((a) => `${nameOf(a)}: ${average(a.average)}`).join(' · ')}
+		{summary.averages.map((a) => `${nameOf(a)}: ${average(a)}`).join(' · ')}
 	</p>
 	{#each summary.pairs as pr (`${pr.a.id}-${pr.b.id}`)}
 		<p>{percent(pr)}</p>

@@ -225,6 +225,8 @@ export interface CategoryInput {
 	defaultView?: ListView;
 	/** A shared list offers the Compare view (left as it is when absent) */
 	compareEnabled?: boolean;
+	/** A shared list hides other people's scores until you've rated too (left as it is when absent) */
+	sealedScores?: boolean;
 }
 
 export function createCategory(userId: number, input: CategoryInput, templateKey: string | null = null) {
@@ -426,7 +428,8 @@ export function updateCategory(userId: number, id: number, input: CategoryInput)
 			...(input.showUpNext !== undefined ? { showUpNext: input.showUpNext } : {}),
 			...(input.showInCalendar !== undefined ? { showInCalendar: input.showInCalendar } : {}),
 			...(input.defaultView !== undefined ? { defaultView: input.defaultView } : {}),
-			...(input.compareEnabled !== undefined ? { compareEnabled: input.compareEnabled } : {})
+			...(input.compareEnabled !== undefined ? { compareEnabled: input.compareEnabled } : {}),
+			...(input.sealedScores !== undefined ? { sealedScores: input.sealedScores } : {})
 		})
 		.where(and(eq(schema.categories.id, id), eq(schema.categories.userId, userId)))
 		.run();

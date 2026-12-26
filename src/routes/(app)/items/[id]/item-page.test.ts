@@ -9,6 +9,7 @@ import {
 	personLine,
 	ratingGap,
 	resolveHistoryFilter,
+	sealedSentence,
 	type Member
 } from './item-page';
 
@@ -45,6 +46,21 @@ describe('item page helpers', () => {
 		expect(personLine(statuses, { ...p, logCount: 0 })).toBe('Not tried yet');
 		expect(personLine(statuses, { ...p, status: 'done', logCount: 1 })).toBe('Done · 1 log');
 		expect(personLine(statuses, { ...p, logCount: 3 })).toBe('3 logs');
+	});
+
+	it('describes a sealed person and says who has something sealed', () => {
+		const p = { userId: null, status: null, rating: null, favorite: false, logCount: 2, sealed: true };
+		const sam = { ...p, key: 's', name: 'Sam', rated: true };
+		const alex = { ...p, key: 'a', name: 'Alex', rated: true };
+		const kim = { ...p, key: 'k', name: 'Kim', rated: false };
+		expect(personLine(statuses, sam)).toBe('Rated it · 2 logs');
+		expect(personLine(statuses, kim)).toBe('2 logs');
+		expect(sealedSentence([{ ...sam, sealed: false }])).toBeNull();
+		expect(sealedSentence([sam])).toBe('Sam has rated this. Rate it to see what they thought.');
+		expect(sealedSentence([sam, alex])).toBe(
+			'Sam and Alex have rated this. Rate it to see what they thought.'
+		);
+		expect(sealedSentence([kim])).toBe('Kim has written about this. Rate it to see what they thought.');
 	});
 
 	it('rounds the gap, so three points apart counts as far apart', () => {

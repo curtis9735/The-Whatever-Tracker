@@ -40,6 +40,26 @@ describe('gap', () => {
 	});
 });
 
+describe('sealed entries', () => {
+	const sealed = { status: null, rating: null, sealed: true, rated: true };
+	const one = item(1, 'b', none, sealed, e('done', 80));
+	const two = item(2, 'a', none, e('done', 40), none);
+
+	it('counts as tried, not as wanted, and stays out of the gap', () => {
+		expect(matchesFilter(one, 'theirs', people, statuses)).toBe(true);
+		expect(everyoneWants(item(3, 'c', e('want'), sealed), statuses)).toBe(false);
+		expect(gapOf(one)).toBeNull();
+	});
+
+	it('sorts with the unrated and is left out of averages and pairs', () => {
+		expect(sortCompare([one, two], 'person:2', people).map((i) => i.id)).toEqual([2, 1]);
+		const s = summarize([one, two], people);
+		expect(s.averages[1]).toMatchObject({ average: 4, rated: 1, sealed: 1 });
+		expect(s.pairs.find((p) => p.a.id === 2 && p.b.id === 3)).toMatchObject({ shared: 0, sealed: true });
+		expect(s.pairs.find((p) => p.a.id === 1 && p.b.id === 2)).toMatchObject({ sealed: false });
+	});
+});
+
 describe('filters', () => {
 	const all = item(1, 'All want', e('want'), e('want'), e('want'));
 	const oneMissing = item(2, 'Sam has not tracked', e('want'), none, e('want'));

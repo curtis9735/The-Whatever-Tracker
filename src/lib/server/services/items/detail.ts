@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db, rawDb, schema } from '../../db';
 import { getCategoryById } from '../categories';
+import { logHasSecret, sealedFromMe } from '../sealed';
 import { localDay } from '../../day';
 import { parseObject } from '../../json';
 import type { Item } from '../../db/schema';
@@ -66,6 +67,15 @@ export function getItemDetail(userId: number, itemId: number) {
 	};
 }
 
+/**
+ * "Show without rating": the viewer sees what others thought of this one item although they haven't
+ * rated it (sealed.ts). Anyone who can see the item may; doing it again changes nothing.
+ */
+export function showWithoutRating(userId: number, itemId: number) {
+	getItem(userId, itemId);
+	rawDb().prepare('INSERT OR IGNORE INTO item_unseals (item_id, user_id) VALUES (?, ?)').run(itemId, userId);
+}
+
 /** The viewer's own last.fm plays of an item: how many, and the day of the latest (server-local YYYY-MM-DD) */
 export interface Listening {
 	plays: number;
@@ -94,6 +104,8 @@ export interface HouseholdLog {
 	episodes: LogEpisodes | null;
 	/** An imported last.fm log: how many tracks it covers */
 	external: { lastfm: { plays: number } } | null;
+	/** It has a rating, notes, fields or photos that are sealed from the viewer, so they're left out */
+	sealed: boolean;
 }
 
 /** Someone else's progress on an item of a shared list */
@@ -105,6 +117,10 @@ export interface HouseholdProgress {
 	status: string | null;
 	rating: number | null;
 	favorite: boolean;
+	/** What they thought is sealed from the viewer: status, rating, favorite and notes are left out */
+	sealed: boolean;
+	/** They have a rating, sealed or not */
+	rated: boolean;
 	lastLoggedAt: string | null;
 	/** Their last.fm plays of it (0 when they haven't imported any) */
 	plays: number;
@@ -131,7 +147,8 @@ export interface HouseholdWatching {
 
 /**
  * Everyone else who has the item's list (its owner, and who it's shared with) and has tracked the
- * item, or is watching it right now; with `all`, the ones who haven't tracked it too
+ * item, or is watching it right now; with `all`, the ones who haven't tracked it too. What is sealed
+ * from the viewer (sealed.ts) never leaves here.
  */
 export function householdProgress(
 	viewerId: number,
@@ -145,8 +162,9 @@ export function householdProgress(
 			`SELECT u.id AS userId, u.display_name AS name, u.id = @owner AS owner,
 				IIF(u.id = @owner, i.status, p.status) AS status, IIF(u.id = @owner, i.rating, p.rating) AS rating,
 				IIF(u.id = @owner, i.favorite, COALESCE(p.favorite, 0)) AS favorite,
-				IIF(u.id = @owner, i.last_logged_at, p.last_logged_at) AS lastLoggedAt
-			 FROM users u JOIN items i ON i.id = @item
+				IIF(u.id = @owner, i.last_logged_at, p.last_logged_at) AS lastLoggedAt,
+				${sealedFromMe('u.id')} AS sealed
+			 FROM (SELECT @viewer AS id) me CROSS JOIN users u JOIN items i ON i.id = @item
 			 LEFT JOIN item_progress p ON p.item_id = i.id AND p.user_id = u.id
 			 WHERE u.id != @viewer AND (u.id = @owner OR u.id IN (SELECT user_id FROM list_shares WHERE category_id = @list))
 			 ORDER BY u.id != @owner, u.display_name COLLATE NOCASE`
@@ -162,10 +180,12 @@ export function householdProgress(
 		| 'watching'
 		| 'plays'
 		| 'tracked'
-	> & { owner: number; favorite: number })[];
+		| 'sealed'
+		| 'rated'
+	> & { owner: number; favorite: number; sealed: number })[];
 	const logsOf = sqlite.prepare(
 		`SELECT l.id, l.date, l.rating, l.notes, l.location, l.custom, ${logEpisodesSql('l')} AS ep,
-			json_extract(l.external, '$.lastfm.plays') AS fmPlays
+			json_extract(l.external, '$.lastfm.plays') AS fmPlays, ${logHasSecret('l')} AS secret
 		 FROM item_logs l WHERE l.item_id = ? AND l.user_id = ? ORDER BY l.date DESC, l.id DESC LIMIT 50`
 	);
 	const logCount = sqlite.prepare('SELECT COUNT(*) AS n FROM item_logs WHERE item_id = ? AND user_id = ?');
@@ -185,16 +205,19 @@ export function householdProgress(
 	const out: HouseholdProgress[] = [];
 	for (const p of people) {
 		const logs = (
-			logsOf.all(item.id, p.userId) as (Omit<HouseholdLog, 'custom' | 'episodes' | 'external'> & {
+			logsOf.all(item.id, p.userId) as (Omit<HouseholdLog, 'custom' | 'episodes' | 'external' | 'sealed'> & {
 				custom: string;
 				ep: string;
 				fmPlays: number | null;
+				secret: number;
 			})[]
-		).map(({ custom, ep, fmPlays, ...l }) => ({
+		).map(({ custom, ep, fmPlays, secret, ...l }) => ({
 			...l,
-			custom: parseObject(custom),
+			...(p.sealed ? { rating: null, notes: null } : {}),
+			custom: p.sealed ? {} : parseObject(custom),
 			episodes: parseLogEpisodes(ep),
-			external: fmPlays ? { lastfm: { plays: fmPlays } } : null
+			external: fmPlays ? { lastfm: { plays: fmPlays } } : null,
+			sealed: !!(p.sealed && secret)
 		}));
 		const w = watched.get(item.id, p.userId) as { n: number; furthest: number | null };
 		const watching = (live.get(item.id, p.userId, now) as HouseholdWatching | undefined) ?? null;
@@ -204,7 +227,11 @@ export function householdProgress(
 		out.push({
 			...p,
 			owner: !!p.owner,
-			favorite: !!p.favorite,
+			// Masked after `tracked` is worked out, so someone sealed still counts as having it
+			...(p.sealed ? { status: null, rating: null } : {}),
+			favorite: !p.sealed && !!p.favorite,
+			sealed: !!p.sealed,
+			rated: p.rating !== null,
 			tracked,
 			plays,
 			logs,

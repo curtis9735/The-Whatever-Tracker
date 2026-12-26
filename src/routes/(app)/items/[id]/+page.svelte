@@ -114,6 +114,13 @@
 		}
 	}
 
+	/** From the comparison card: the log form, where a rating is given */
+	async function rateIt() {
+		await openLog();
+		await tick();
+		document.getElementById('add-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+
 	let showGallery = $state(false);
 	let lightbox = $state<string | null>(null);
 
@@ -190,6 +197,7 @@
 				members={data.members}
 				tracked={data.tracked}
 				serverNow={data.watching.now}
+				onrate={rateIt}
 			/>
 		{/if}
 

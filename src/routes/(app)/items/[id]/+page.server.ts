@@ -11,6 +11,7 @@ import {
 	getOwnedLog,
 	imageSourcesFromForm,
 	setCover,
+	showWithoutRating,
 	updateItem,
 	updateLog
 } from '$lib/server/services/items';
@@ -139,6 +140,11 @@ export const actions: Actions = {
 		const userId = locals.user!.id;
 		const item = getItem(userId, itemId(params));
 		updateItem(userId, item.id, { favorite: !item.favorite });
+	},
+
+	/** "Show without rating": this viewer, this item (lists with sealed scores) */
+	unseal: async ({ locals, params }) => {
+		showWithoutRating(locals.user!.id, itemId(params));
 	},
 
 	addLog: async ({ request, locals, params }) => {

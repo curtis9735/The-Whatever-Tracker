@@ -1,6 +1,7 @@
 import { rawDb } from '../db';
 import { parseStatuses, safeJson } from '../json';
 import { ME, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN } from '../services/access';
+import { CLOSED_TO_ME, logHasWriting } from '../services/sealed';
 import type { LocalSearchHit } from '$lib/types';
 import { imageSrc, type ImageRef } from '$lib/images';
 
@@ -24,8 +25,11 @@ function valuesToText(obj: unknown): string {
 		.join(' ');
 }
 
-/** Rebuilds the search document for one item (title, description, tags, custom fields, log notes...). */
-export function reindexItem(itemId: number) {
+/**
+ * The text one item is found by (title, description, tags, custom fields, log notes...). With
+ * `onlyWritingOf`, other people's log notes and custom fields are left out (their places stay).
+ */
+function searchDocument(itemId: number, onlyWritingOf?: number) {
 	const sqlite = rawDb();
 	const item = sqlite
 		.prepare('SELECT id, title, subtitle, description, custom, barcode, metadata FROM items WHERE id = ?')
@@ -40,8 +44,7 @@ export function reindexItem(itemId: number) {
 				metadata: string | null;
 		  }
 		| undefined;
-	sqlite.prepare('DELETE FROM items_fts WHERE rowid = ?').run(itemId);
-	if (!item) return;
+	if (!item) return null;
 
 	const tagNames = (
 		sqlite
@@ -49,8 +52,8 @@ export function reindexItem(itemId: number) {
 			.all(itemId) as { name: string }[]
 	).map((r) => r.name);
 	const logs = sqlite
-		.prepare('SELECT notes, location, custom FROM item_logs WHERE item_id = ?')
-		.all(itemId) as { notes: string | null; location: string | null; custom: string }[];
+		.prepare('SELECT user_id AS userId, notes, location, custom FROM item_logs WHERE item_id = ?')
+		.all(itemId) as { userId: number; notes: string | null; location: string | null; custom: string }[];
 
 	let genres = '';
 	const meta = safeJson<{ genres?: unknown } | null>(item.metadata, null);
@@ -63,15 +66,48 @@ export function reindexItem(itemId: number) {
 		tagNames.join(' '),
 		valuesToText(safeJson(item.custom, null)),
 		...logs.map((l) =>
-			[l.notes, l.location, valuesToText(safeJson(l.custom, null))].filter(Boolean).join(' ')
+			(onlyWritingOf === undefined || l.userId === onlyWritingOf
+				? [l.notes, l.location, valuesToText(safeJson(l.custom, null))]
+				: [l.location]
+			)
+				.filter(Boolean)
+				.join(' ')
 		)
 	]
 		.filter(Boolean)
 		.join('\n');
 
+	return { title: item.title, subtitle: item.subtitle ?? '', body };
+}
+
+/** Rebuilds the search document for one item */
+export function reindexItem(itemId: number) {
+	const sqlite = rawDb();
+	const doc = searchDocument(itemId);
+	sqlite.prepare('DELETE FROM items_fts WHERE rowid = ?').run(itemId);
+	if (!doc) return;
 	sqlite
 		.prepare('INSERT INTO items_fts (rowid, title, subtitle, body) VALUES (?, ?, ?, ?)')
-		.run(itemId, item.title, item.subtitle ?? '', body);
+		.run(itemId, doc.title, doc.subtitle, doc.body);
+}
+
+/**
+ * Whether the item still matches without the writing sealed from the viewer (sealed.ts): the document
+ * they may search is put in a one-row scratch index with the same tokenizer as items_fts.
+ */
+function matchesOpenText(userId: number, itemId: number, query: string) {
+	const sqlite = rawDb();
+	sqlite.exec(
+		`CREATE VIRTUAL TABLE IF NOT EXISTS temp.open_fts USING fts5(title, subtitle, body,
+			tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3')`
+	);
+	sqlite.prepare('DELETE FROM temp.open_fts').run();
+	const doc = searchDocument(itemId, userId);
+	if (!doc) return false;
+	sqlite
+		.prepare('INSERT INTO temp.open_fts (title, subtitle, body) VALUES (?, ?, ?)')
+		.run(doc.title, doc.subtitle, doc.body);
+	return !!sqlite.prepare('SELECT 1 FROM temp.open_fts WHERE open_fts MATCH ?').get(query);
 }
 
 interface HitRow {
@@ -132,21 +168,28 @@ function toHit(r: HitRow): LocalSearchHit {
 export function searchLocal(userId: number, q: string, limit = 20): LocalSearchHit[] {
 	const query = buildFtsQuery(q);
 	if (!query) return [];
-	const sqlite = rawDb();
-	const rows = sqlite
-		.prepare(
-			`SELECT ${HIT_COLUMNS}
-			 FROM ${ME} CROSS JOIN items_fts f
-			 JOIN items i ON i.id = f.rowid
-			 JOIN categories c ON c.id = i.category_id
-			 ${SHARE_JOIN}
-			 ${HIT_JOINS}
-			 WHERE items_fts MATCH ? AND ${SEES_LIST}
-			 ORDER BY bm25(items_fts, 10.0, 4.0, 1.0)
-			 LIMIT ?`
-		)
-		.all(userId, query, limit) as HitRow[];
-	return rows.map(toHit);
+	// `sealed`: the index also holds someone else's writing on this item that the viewer may not see yet
+	const stmt = rawDb().prepare(
+		`SELECT ${HIT_COLUMNS},
+			(${CLOSED_TO_ME} AND EXISTS (SELECT 1 FROM item_logs sl
+				WHERE sl.item_id = i.id AND sl.user_id != me.id AND ${logHasWriting('sl')})) AS sealed
+		 FROM ${ME} CROSS JOIN items_fts f
+		 JOIN items i ON i.id = f.rowid
+		 JOIN categories c ON c.id = i.category_id
+		 ${SHARE_JOIN}
+		 ${HIT_JOINS}
+		 WHERE items_fts MATCH ? AND ${SEES_LIST}
+		 ORDER BY bm25(items_fts, 10.0, 4.0, 1.0)
+		 LIMIT ? OFFSET ?`
+	);
+	const out: HitRow[] = [];
+	// A batch at a time, as hits that only matched sealed writing are dropped
+	for (let offset = 0; out.length < limit; offset += limit) {
+		const rows = stmt.all(userId, query, limit, offset) as (HitRow & { sealed: number })[];
+		out.push(...rows.filter((r) => !r.sealed || matchesOpenText(userId, r.id, query)));
+		if (rows.length < limit) break;
+	}
+	return out.slice(0, limit).map(toHit);
 }
 
 /** Items with this barcode on lists the viewer can see, their own first */

@@ -19,6 +19,10 @@ export type Person = {
 	rating: number | null;
 	favorite: boolean;
 	logCount: number;
+	/** What they thought is sealed from the viewer */
+	sealed?: boolean;
+	/** They have a rating, sealed or not */
+	rated?: boolean;
 };
 
 export type HistoryChip = { key: string; label: string };
@@ -71,7 +75,9 @@ export function buildPeople(
 			status: m.status,
 			rating: m.rating,
 			favorite: m.favorite,
-			logCount: m.logCount
+			logCount: m.logCount,
+			sealed: m.sealed,
+			rated: m.rated
 		}))
 	];
 }
@@ -84,9 +90,37 @@ export function ratingGap(people: Person[]) {
 }
 
 export function personLine(statuses: Status[], p: Person) {
+	const logs = `${p.logCount} ${p.logCount === 1 ? 'log' : 'logs'}`;
+	if (p.sealed) return [p.rated && 'Rated it', p.logCount > 0 && logs].filter(Boolean).join(' · ');
 	const label = statusLabelOf(statuses, p.status);
 	if (!label && p.logCount === 0) return 'Not tried yet';
-	return [label, `${p.logCount} ${p.logCount === 1 ? 'log' : 'logs'}`].filter(Boolean).join(' · ');
+	return [label, logs].filter(Boolean).join(' · ');
+}
+
+const nameList = (names: string[]) =>
+	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+/** Under the comparison: who has something sealed, or null when nobody does */
+export function sealedSentence(people: Person[]) {
+	const sealed = people.filter((p) => p.sealed);
+	if (!sealed.length) return null;
+	const say = (who: Person[], did: string) =>
+		who.length
+			? `${nameList(who.map((p) => p.name))} ${who.length === 1 ? 'has' : 'have'} ${did} this.`
+			: null;
+	return [
+		say(
+			sealed.filter((p) => p.rated),
+			'rated'
+		),
+		say(
+			sealed.filter((p) => !p.rated),
+			'written about'
+		),
+		'Rate it to see what they thought.'
+	]
+		.filter(Boolean)
+		.join(' ');
 }
 
 export const stillWatching = (w: Watching | null, now: number) =>

@@ -40,6 +40,7 @@
 	let showUpNext = $state(saved0.category.showUpNext);
 	let showInCalendar = $state(saved0.category.showInCalendar);
 	let compareEnabled = $state(saved0.category.compareEnabled);
+	let sealedScores = $state(saved0.category.sealedScores);
 	let defaultView = $state<ListView>(
 		usableView(
 			saved0.category.defaultView,
@@ -168,6 +169,8 @@
 
 		<SharingCard
 			people={data.people}
+			sharedWith={data.category.sharedWith}
+			bind:sealedScores
 			bind:shareRoles
 			isAdmin={data.user.isAdmin}
 			shareLink={data.shareLink}

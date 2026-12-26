@@ -89,6 +89,11 @@
 							</div>
 							<Rating value={other.rating} />
 						</div>
+						{#if other.sealed}
+							<p class="mt-2 flex items-center gap-1 text-sm text-muted">
+								<Icon name="lock" size={14} class="shrink-0" /> Rating and notes sealed
+							</p>
+						{/if}
 						{#each data.logFields.filter((f) => other.custom[f.key] !== undefined && other.custom[f.key] !== '') as f (f.key)}
 							<p class="mt-2 text-sm">
 								<span class="text-muted">{f.label}:</span>
