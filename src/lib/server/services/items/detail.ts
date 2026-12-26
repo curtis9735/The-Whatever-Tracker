@@ -25,7 +25,7 @@ export function getItemDetail(userId: number, itemId: number) {
 		.select()
 		.from(schema.images)
 		.where(eq(schema.images.itemId, itemId))
-		.orderBy(asc(schema.images.sortOrder), asc(schema.images.id))
+		.orderBy(asc(schema.images.id))
 		.all();
 	const logImages = logIds.length
 		? db()

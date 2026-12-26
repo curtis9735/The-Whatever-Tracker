@@ -791,9 +791,12 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 	});
 }
 
-/** Rows to leave out unless the user ticks them: blanks and repeats of an earlier name. */
-export function defaultSkipped(rows: BuiltRow[]) {
-	return rows.filter((r) => r.result === 'blank' || r.result === 'duplicate').map((r) => r.index);
+/**
+ * Whether a row is left out of the import: blank rows always, repeats of an earlier name unless ticked.
+ * `ticked` is the user's own choice for the row, if they made one.
+ */
+export function isSkipped(row: Pick<BuiltRow, 'result'>, ticked?: boolean) {
+	return row.result === 'blank' || !(ticked ?? row.result !== 'duplicate');
 }
 
 export interface Counts {

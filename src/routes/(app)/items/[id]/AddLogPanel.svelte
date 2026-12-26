@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { entryFromForm, newEntryId, unsavedNote, unsavedParts } from '$lib/offline/helpers';
 	import { queueLog } from '$lib/offline/runtime.svelte';
+	import { showPlace } from '$lib/setlists';
 	import type { SetlistEvent } from '$lib/types';
 	import EpisodeSelect from '$lib/components/EpisodeSelect.svelte';
 	import ImagePicker from '$lib/components/ImagePicker.svelte';
@@ -71,7 +72,7 @@
 	function onSetlist(e: SetlistEvent | null) {
 		if (e) {
 			logDate = e.date;
-			logLocation = [e.venue, e.city].filter(Boolean).join(', ');
+			logLocation = showPlace(e);
 		}
 	}
 </script>

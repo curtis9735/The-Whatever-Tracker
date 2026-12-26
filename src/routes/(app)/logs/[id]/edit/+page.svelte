@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { imageSrc } from '$lib/images';
+	import { showPlace } from '$lib/setlists';
 	import type { SetlistEvent } from '$lib/types';
 	import Icon from '$lib/components/Icon.svelte';
 	import ImagePicker from '$lib/components/ImagePicker.svelte';
@@ -57,7 +58,7 @@
 	function onSetlist(e: SetlistEvent | null) {
 		if (e) {
 			logDate = e.date;
-			logLocation = [e.venue, e.city].filter(Boolean).join(', ');
+			logLocation = showPlace(e);
 		}
 	}
 </script>

@@ -5,6 +5,7 @@
 	import { headline, standings } from '$lib/plays';
 	import Icon from '$lib/components/Icon.svelte';
 	import Rating from '$lib/components/Rating.svelte';
+	import { ownPlace, writtenLogs } from './item-page';
 	import type { PageData } from './$types';
 
 	// One game night, shown once for the household, with what each person added to their log of it
@@ -22,16 +23,7 @@
 		onopenimage: (src: string | null) => void;
 	} = $props();
 
-	const written = $derived(
-		play.logs.filter(
-			(l) =>
-				l.sealed ||
-				l.rating !== null ||
-				l.notes ||
-				l.images.length ||
-				logFields.some((f) => l.custom[f.key] !== undefined && l.custom[f.key] !== '')
-		)
-	);
+	const written = $derived(writtenLogs(play, logFields));
 </script>
 
 <li class="relative scroll-mt-20" id={ownLogId ? `log-${ownLogId}` : `play-${play.id}`}>
@@ -64,6 +56,12 @@
 					<span class="min-w-0 flex-1 font-medium">{l.userId === meId ? 'You' : l.name}</span>
 					<Rating value={l.rating} />
 				</div>
+				{#if ownPlace(l, play)}
+					<p class="mt-1 flex items-center gap-1 text-muted">
+						<Icon name="pin" size={14} class="shrink-0" />
+						<span class="min-w-0">{l.location}</span>
+					</p>
+				{/if}
 				{#if l.sealed}
 					<p class="mt-1 flex items-center gap-1 text-muted">
 						<Icon name="lock" size={14} class="shrink-0" /> Rating and notes sealed

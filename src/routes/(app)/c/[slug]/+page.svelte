@@ -100,13 +100,14 @@
 		picked = data.rows.map((r) => r.id);
 	}
 
-	// A new page, filter or view (or another list) is a new selection
+	// A new page, filter or view (or another list) is a new selection. Read through a string so that
+	// reloading the same one (after a bulk edit) keeps the result message.
+	const selectionScope = $derived(`${page.url.pathname}${page.url.search} ${data.view}`);
 	$effect(() => {
-		void page.url.pathname;
-		void page.url.search;
+		void selectionScope;
 		clearSelection();
 		message = problem = null;
-		if (data.view === 'shows') selecting = false;
+		if (untrack(() => data.view) === 'shows') selecting = false;
 	});
 
 	function onKey(e: KeyboardEvent) {

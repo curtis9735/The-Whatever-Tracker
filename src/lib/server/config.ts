@@ -9,6 +9,7 @@ export const APP_VERSION = __APP_VERSION__;
  */
 export function cfg() {
 	const dataDir = path.resolve(env.DATA_DIR || './data');
+	const keep = Number(env.BACKUP_KEEP || 7);
 	return {
 		dataDir,
 		dbPath: path.join(dataDir, 'tracker.db'),
@@ -16,6 +17,7 @@ export function cfg() {
 		backupsDir: path.join(dataDir, 'backups'),
 		tmpDir: path.join(dataDir, 'tmp'),
 		migrationsDir: path.resolve(env.MIGRATIONS_DIR || './drizzle'),
-		backupKeep: Math.max(1, Number(env.BACKUP_KEEP || 7))
+		// An unreadable value ("7d") must not become NaN: pruning would remove every backup
+		backupKeep: Number.isFinite(keep) ? Math.max(1, Math.floor(keep)) : 7
 	};
 }

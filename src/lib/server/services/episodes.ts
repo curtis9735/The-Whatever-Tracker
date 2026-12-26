@@ -90,8 +90,11 @@ export async function seasonEpisodes(
 		}));
 }
 
-/** The episode's name. Episodes TMDB doesn't list are refused; when TMDB can't be reached, it goes ahead unnamed. */
-async function episodeTitle(tmdbId: string, season: number, episode: number): Promise<string | null> {
+/**
+ * The episode as TMDB lists it. Episodes it doesn't list are refused; null when TMDB can't be reached,
+ * so a check-in can go ahead without the details.
+ */
+export async function findListedEpisode(tmdbId: string, season: number, episode: number) {
 	const find = (list: TmdbSeason) => (list.episodes ?? []).find((x) => x.episode_number === episode);
 	let ep;
 	try {
@@ -106,7 +109,12 @@ async function episodeTitle(tmdbId: string, season: number, episode: number): Pr
 	}
 	if (!ep)
 		throw new EpisodeError(`${episodeCode(season, episode)} isn't in TMDB's episode list for this show.`);
-	return ep.name?.trim() || null;
+	return ep;
+}
+
+/** The episode's name, or null when it has none or TMDB can't be reached */
+async function episodeTitle(tmdbId: string, season: number, episode: number): Promise<string | null> {
+	return (await findListedEpisode(tmdbId, season, episode))?.name?.trim() || null;
 }
 
 // --- Plays ------------------------------------------------------------------------------

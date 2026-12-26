@@ -102,7 +102,7 @@
 		use:enhance={({ cancel }) => {
 			const p = data.deletePreview;
 			const text = p
-				? `Delete all imported listening (last.fm, ListenBrainz and Plex)? This removes ${plural(p.logs, 'listening log', 'listening logs')} and ${plural(p.items, 'album', 'albums')} the import added that nobody has changed since. Other albums stay, and any status the import changed is put back. last.fm and ListenBrainz are disconnected. Plex songs you play later still count while Music plays is on.`
+				? `Delete all imported listening (last.fm, ListenBrainz and Plex)? This removes ${plural(p.logs, 'listening log', 'listening logs')} and ${plural(p.items, 'album', 'albums')} the import added that nobody has changed since. Days you added something to (a rating, note or photo, say) are kept as ordinary logs. Other albums stay, and any status the import changed is put back. last.fm and ListenBrainz are disconnected. Plex songs you play later still count while Music plays is on.`
 				: 'Delete all imported listening (last.fm, ListenBrainz and Plex)? last.fm and ListenBrainz are disconnected.';
 			if (!confirm(text)) cancel();
 			return async ({ update }) => update();

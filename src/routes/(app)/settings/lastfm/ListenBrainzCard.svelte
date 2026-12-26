@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
+	import { cardBadge, importLine, isStuck, stillImporting } from '$lib/listenbrainz-card';
 	import { ago } from '$lib/time-ago';
 
 	type Status = {
@@ -12,6 +13,7 @@
 		status: 'importing' | 'idle' | 'error';
 		error: { code: string; message: string; retryAt: number | null } | null;
 		readBackTo: number | null;
+		backfilled: boolean;
 		found: number;
 		skipped: number;
 		added: number;
@@ -55,9 +57,8 @@
 	// The status while the page is open: the load data, refreshed by polling while importing.
 	let live = $derived<Status | null>(account);
 	const a = $derived(live);
-	const importing = $derived(a?.status === 'importing');
-	/** Stuck on an error (the list one aside, which doesn't stop the reading): nothing is moving */
-	const stuck = $derived(!!a?.error && a.error.code !== 'list');
+	const importing = $derived(!!a && stillImporting(a));
+	const stuck = $derived(!!a && isStuck(a));
 
 	$effect(() => {
 		if (!importing) return;
@@ -72,10 +73,9 @@
 						void invalidateAll();
 						return;
 					}
-					const was = live?.status === 'importing';
 					live = s;
 					// The import finished: the counts elsewhere on the page are new
-					if (was && s.status !== 'importing') void invalidateAll();
+					if (s.backfilled) void invalidateAll();
 				} catch {
 					/* offline for a moment: the next poll tries again */
 				}
@@ -93,22 +93,11 @@
 	const day = (uts: number) =>
 		new Date(uts * 1000).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
 
-	const badge = $derived(
-		!a
-			? ''
-			: a.status === 'error' && a.error?.code !== 'list'
-				? 'Needs a look'
-				: a.status === 'importing'
-					? 'Importing'
-					: a.error
-						? 'Needs a list'
-						: 'Up to date'
-	);
+	const badge = $derived(a ? cardBadge(a) : '');
 	const statusLine = $derived.by(() => {
 		if (!a) return '';
-		if (importing) {
-			return a.readBackTo ? `Importing… read back to ${day(a.readBackTo)}` : 'Importing…';
-		}
+		const unfinished = importLine(a, day);
+		if (unfinished) return unfinished;
 		return a.lastSyncAt ? `Last synced ${ago(a.lastSyncAt)}` : 'Waiting for the first sync';
 	});
 

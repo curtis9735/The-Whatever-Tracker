@@ -1509,6 +1509,60 @@ describe('review fixes', () => {
 		expect(itemByTitle(w.list.id, 'Retitled')).toBeDefined();
 	});
 
+	it('keeps imported days the person added something to, as ordinary logs', async () => {
+		const w = listener();
+		const added = {
+			Rated: 'rating = 80',
+			Noted: "notes = 'loved it'",
+			Placed: "location = 'Home'",
+			Priced: 'price = 0',
+			Field: `custom = '{"format":"Vinyl"}'`,
+			Linked: `external = json_set(external, '$.setlist', 'abc')`,
+			Photo: null,
+			Empty: `custom = '{"format":"","tags":[]}'`,
+			Blank: "custom = ''",
+			Plain: null
+		};
+		server.plays.set(
+			w.lfm,
+			Object.keys(added).map((t, i) => ({ uts: nowS() - 600 * (i + 1), artist: 'A', album: t, track: t }))
+		);
+		await connect(w);
+		await drain(w.user.id);
+		const id = (title: string) => itemByTitle(w.list.id, title)!.id;
+		for (const [title, set] of Object.entries(added))
+			if (set) rawDb().prepare(`UPDATE item_logs SET ${set} WHERE item_id = ?`).run(id(title));
+		rawDb()
+			.prepare(
+				`INSERT INTO images (user_id, log_id, kind, source_url, created_at)
+				 SELECT user_id, id, 'url_link', 'https://img.example/p.png', 0 FROM item_logs WHERE item_id = ?`
+			)
+			.run(id('Photo'));
+		rawDb().prepare('UPDATE items SET rating = 80 WHERE id = ?').run(id('Rated'));
+		const rated = id('Rated');
+
+		const preview = sync.previewDeleteImported(w.user.id);
+		expect(preview).toMatchObject({ logs: 3, items: 3 });
+		expect(sync.deleteImportedListening(w.user.id)).toEqual(preview);
+
+		const left = rawDb()
+			.prepare(
+				`SELECT i.title, l.source, l.source_key AS key, l.external FROM item_logs l
+				 JOIN items i ON i.id = l.item_id WHERE l.user_id = ? ORDER BY i.title`
+			)
+			.all(w.user.id);
+		expect(left).toEqual(
+			['Field', 'Linked', 'Noted', 'Photo', 'Placed', 'Priced', 'Rated'].map((title) => ({
+				title,
+				source: null,
+				key: null,
+				external: title === 'Linked' ? '{"setlist":"abc"}' : null
+			}))
+		);
+		expect(items.getItem(w.user.id, rated).rating).toBe(80);
+		for (const title of ['Empty', 'Blank', 'Plain']) expect(itemByTitle(w.list.id, title)).toBeUndefined();
+	});
+
 	it('reads every play of one second beyond a full page', async () => {
 		const w = listener();
 		const second = nowS();

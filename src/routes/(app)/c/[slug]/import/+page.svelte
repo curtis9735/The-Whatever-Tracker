@@ -13,11 +13,13 @@
 		guessRatingMax,
 		guessStatus,
 		guessStatusMap,
+		isSkipped,
 		parseRatingCell,
 		planNewFields,
 		validateMapping,
 		withNewFields,
 		NEW_FIELD_TYPES,
+		type BuiltRow,
 		type ImportMapping
 	} from '$lib/import/sheet';
 	import { parseGrid, toTable } from '$lib/import/table';
@@ -69,12 +71,10 @@
 	const rows = $derived(resolved ? buildRows(table, resolved.mapping, resolved.ctx) : []);
 	const problem = $derived(mapping ? validateMapping(mapping, table, ctx) : null);
 
-	const isSkipped = (r: { index: number; result: string }) =>
-		r.result === 'blank' ||
-		(overrides[r.index] !== undefined ? !overrides[r.index] : r.result === 'duplicate');
-	const skippedList = $derived(rows.filter(isSkipped).map((r) => r.index));
+	const leftOut = (r: BuiltRow) => isSkipped(r, overrides[r.index]);
+	const skippedList = $derived(rows.filter(leftOut).map((r) => r.index));
 	const counts = $derived(countRows(rows, new Set(skippedList)));
-	const issueCount = $derived(rows.reduce((n, r) => n + (isSkipped(r) ? 0 : r.issues.length), 0));
+	const issueCount = $derived(rows.reduce((n, r) => n + (leftOut(r) ? 0 : r.issues.length), 0));
 	const visible = $derived(showAll ? rows : rows.slice(0, 100));
 
 	const col = (j: number) => table.rows.map((r) => r[j] ?? '');
@@ -193,7 +193,6 @@
 		['basic:tags', 'Tags'],
 		['basic:image', 'Photo link']
 	];
-	const statusName = (key: string) => ctx.statuses.find((s) => s.key === key)?.label ?? key;
 </script>
 
 <svelte:head><title>Import into {cat.name} · The Whatever Tracker</title></svelte:head>
@@ -483,7 +482,7 @@
 						</thead>
 						<tbody>
 							{#each visible as r (r.index)}
-								{@const off = isSkipped(r)}
+								{@const off = leftOut(r)}
 								<tr class={off ? 'opacity-50' : ''}>
 									<td class="sticky left-0 z-[1] border-b border-border bg-surface p-1 text-center">
 										<input

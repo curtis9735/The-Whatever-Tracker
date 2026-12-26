@@ -1,7 +1,6 @@
 <script lang="ts">
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ownersProgressFields, PROGRESS_KEYS, type TrackerView } from '$lib/episodes';
@@ -281,7 +280,10 @@
 		{/if}
 
 		{#if canLink && canEdit}
-			<LinkMatchPanel {matchKinds} {linkSources} title={data.item.title} {form} />
+			<!-- Keyed here and below: another item starts with its own lookup, photos and log -->
+			{#key item.id}
+				<LinkMatchPanel {matchKinds} {linkSources} title={data.item.title} {form} />
+			{/key}
 		{/if}
 
 		{#if data.tracks && (data.tracks.tracks.length || data.tracks.also.length)}
@@ -299,13 +301,15 @@
 		{/if}
 
 		{#if showGallery}
-			<ItemGallery
-				images={data.images}
-				cover={data.cover}
-				{canEdit}
-				{form}
-				onopen={(src) => (lightbox = src)}
-			/>
+			{#key item.id}
+				<ItemGallery
+					images={data.images}
+					cover={data.cover}
+					{canEdit}
+					{form}
+					onopen={(src) => (lightbox = src)}
+				/>
+			{/key}
 		{/if}
 
 		<!-- Logs -->
@@ -329,16 +333,18 @@
 				</div>
 			</div>
 
-			<AddLogPanel
-				{data}
-				{form}
-				{trackerSeasons}
-				bind:open={logOpen}
-				bind:formKey={logFormKey}
-				bind:season={logSeason}
-				bind:episode={logEpisode}
-				onsaved={() => episodesVersion++}
-			/>
+			{#key item.id}
+				<AddLogPanel
+					{data}
+					{form}
+					{trackerSeasons}
+					bind:open={logOpen}
+					bind:formKey={logFormKey}
+					bind:season={logSeason}
+					bind:episode={logEpisode}
+					onsaved={() => episodesVersion++}
+				/>
+			{/key}
 
 			{#if data.canSetlist && savedShow}
 				<div class="mb-5 empty:hidden">

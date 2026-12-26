@@ -71,8 +71,7 @@ export async function addImage(
 				thumbPath: stored?.thumbPath ?? null,
 				sourceUrl,
 				width: stored?.width ?? null,
-				height: stored?.height ?? null,
-				sortOrder: Date.now() % 1_000_000_000
+				height: stored?.height ?? null
 			})
 			.returning()
 			.get();
@@ -121,7 +120,7 @@ export async function deleteImage(userId: number, imageId: number) {
 					.select({ id: schema.images.id })
 					.from(schema.images)
 					.where(eq(schema.images.itemId, img.itemId))
-					.orderBy(asc(schema.images.sortOrder))
+					.orderBy(asc(schema.images.id))
 					.get();
 				db()
 					.update(schema.items)

@@ -3,10 +3,12 @@
 export interface KindTotals {
 	kind: string;
 	label: string;
-	/** Titles that will be imported */
+	/** Titles that will be imported; one listed twice counts once */
 	items: number;
 	newItems: number;
 	existingItems: number;
+	/** The part of `existingItems` that gets something new */
+	updatedItems: number;
 	/** Titles not found at the metadata source (not part of `items` unless they're included) */
 	unmatched: number;
 	logsAdded: number;

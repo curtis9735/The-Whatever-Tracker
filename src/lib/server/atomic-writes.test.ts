@@ -16,7 +16,7 @@ const categories = await import('./services/categories');
 const items = await import('./services/items');
 const merge = await import('./services/merge');
 const { applyPlan, kindsOf, resolveOptions } = await import('./import/plan');
-const { applySheetImport, listContext } = await import('./import/sheet');
+const { applySheetTable, listContext } = await import('./import/sheet');
 const { applyYamtrackImport, planYamtrackImport } = await import('./import/yamtrack');
 const { guessMapping } = await import('$lib/import/sheet');
 const { parseTable } = await import('$lib/import/table');
@@ -235,7 +235,7 @@ describe('importing', () => {
 		const text = 'Whiskey Name\tTags\nA\tgift\nB\tbad';
 		const mapping = guessMapping(parseTable(text), listContext(user.id, list.id));
 		await failing(`BEFORE INSERT ON tags WHEN new.name = 'bad'`, () => {
-			expect(() => applySheetImport(user.id, list.id, text, mapping, [])).toThrow('boom');
+			expect(() => applySheetTable(user.id, list.id, parseTable(text), mapping, [])).toThrow('boom');
 		});
 		expect(count('SELECT COUNT(*) AS n FROM items WHERE category_id = ?', list.id)).toBe(0);
 		expect(count('SELECT COUNT(*) AS n FROM tags WHERE user_id = ?', user.id)).toBe(0);

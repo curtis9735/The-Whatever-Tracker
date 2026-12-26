@@ -10,7 +10,9 @@ import {
 	ratingGap,
 	resolveHistoryFilter,
 	sealedSentence,
-	type Member
+	type Member,
+	ownPlace,
+	writtenLogs
 } from './item-page';
 
 const statuses = [{ key: 'done', label: 'Done' }];
@@ -110,5 +112,31 @@ describe('item page helpers', () => {
 		const members = [member(5, 'Dev', [{ id: 9, date: 'x' }], 30)];
 		expect(cappedHints(members, 'everyone')).toEqual(['Dev: the latest 1 of 30.']);
 		expect(cappedHints(members, 'me')).toEqual([]);
+	});
+});
+
+describe('game card logs', () => {
+	const log = (extra: object) =>
+		({
+			rating: null,
+			notes: null,
+			location: 'Home',
+			price: null,
+			custom: {},
+			images: [],
+			sealed: false,
+			...extra
+		}) as unknown as Parameters<typeof ownPlace>[0];
+
+	it('shows a log with only a price or a place of its own', () => {
+		const priced = log({ price: 5 });
+		const elsewhere = log({ location: 'The pub' });
+		const plain = log({});
+		const blank = log({ location: null });
+		const play = { place: 'Home', logs: [priced, elsewhere, plain, blank] };
+		expect(writtenLogs(play, [])).toEqual([priced, elsewhere]);
+		expect(ownPlace(elsewhere, play)).toBe('The pub');
+		expect(ownPlace(plain, play)).toBeNull();
+		expect(ownPlace(plain, { place: null })).toBe('Home');
 	});
 });

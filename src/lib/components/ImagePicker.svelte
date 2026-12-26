@@ -1,3 +1,15 @@
+<script module lang="ts">
+	const MB = 1024 * 1024;
+	// Under the server's 25 MB per request (BODY_SIZE_LIMIT), leaving room for the rest of the form
+	const MAX_PHOTOS_MB = 24;
+
+	/** What to say when the photos chosen in one form are too big to send together, else null */
+	export function photoSizeProblem(bytes: number) {
+		if (bytes <= MAX_PHOTOS_MB * MB) return null;
+		return `These photos come to ${Math.ceil(bytes / MB)} MB. The most you can send at once is ${MAX_PHOTOS_MB} MB, so pick fewer and add the rest afterwards.`;
+	}
+</script>
+
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
@@ -12,6 +24,9 @@
 	let cameraInput: HTMLInputElement;
 	let galleryInput: HTMLInputElement;
 	let showUrl = $state(untrack(() => !!defaultUrl));
+	// Every photo chosen in the surrounding form, which may have more than one picker
+	let formBytes = $state(0);
+	const tooBig = $derived(photoSizeProblem(formBytes));
 
 	function refresh() {
 		for (const p of previews) URL.revokeObjectURL(p.url);
@@ -22,7 +37,8 @@
 	function clearFiles() {
 		if (cameraInput) cameraInput.value = '';
 		if (galleryInput) galleryInput.value = '';
-		refresh();
+		// As if picked: refreshes the previews, and every picker in the form measures again
+		galleryInput.dispatchEvent(new Event('change', { bubbles: true }));
 	}
 
 	// After a successful save the form is reset (use:enhance does that): the chosen files are gone,
@@ -35,8 +51,23 @@
 				refresh();
 				showUrl = !!defaultUrl;
 			});
+		const measure = () =>
+			setTimeout(() => {
+				formBytes = [...form.querySelectorAll<HTMLInputElement>('input[type="file"]')]
+					.flatMap((input) => [...(input.files ?? [])])
+					.reduce((sum, file) => sum + file.size, 0);
+			});
 		form.addEventListener('reset', onReset);
-		return () => form.removeEventListener('reset', onReset);
+		form.addEventListener('reset', measure);
+		form.addEventListener('change', measure);
+		measure();
+		return () => {
+			form.removeEventListener('reset', onReset);
+			form.removeEventListener('reset', measure);
+			form.removeEventListener('change', measure);
+			// A picker that goes away takes its photos with it: tell the ones that stay
+			setTimeout(() => form.dispatchEvent(new Event('change')));
+		};
 	});
 
 	onDestroy(() => previews.forEach((p) => URL.revokeObjectURL(p.url)));
@@ -80,6 +111,21 @@
 				<img src={p.url} alt="" class="h-20 w-20 rounded-lg border border-border object-cover" />
 			{/each}
 			<button type="button" class="btn btn-ghost btn-sm" onclick={clearFiles}>Remove</button>
+		</div>
+	{/if}
+
+	{#if tooBig}
+		<div class="relative mt-3">
+			<p class="error-box" role="alert">{tooBig}</p>
+			<!-- Invalid, so the form (use:enhance included) can't be sent. A checkbox, so the browser
+			     focusing it scrolls here without opening the keyboard -->
+			<input
+				type="checkbox"
+				class="pointer-events-none absolute bottom-0 left-4 h-px w-px opacity-0"
+				tabindex="-1"
+				aria-label="Too many photos"
+				{@attach (node) => node.setCustomValidity(tooBig)}
+			/>
 		</div>
 	{/if}
 

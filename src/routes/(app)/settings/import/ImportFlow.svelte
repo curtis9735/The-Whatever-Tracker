@@ -123,7 +123,8 @@
 				<p class="font-medium">{k.label}</p>
 				<ul class="text-sm">
 					<li>
-						<strong>{n(k.newItems)}</strong> new, <strong>{n(k.existingItems)}</strong> already there and updated
+						<strong>{n(k.newItems)}</strong> new, <strong>{n(k.updatedItems)}</strong> updated,
+						<strong>{n(k.existingItems - k.updatedItems)}</strong> already up to date
 					</li>
 					<li>
 						<strong>{n(k.logsAdded)}</strong>{k.logsAdded === 1 ? ' log added' : ' logs added'}{k.logsSkipped
@@ -199,8 +200,12 @@
 						</div>
 					{/if}
 					<div>
-						<dt class="text-xs text-muted">Already imported, skipped</dt>
-						<dd class="tabular-nums">{n(k.existingItems + k.logsSkipped + k.episodesSkipped)}</dd>
+						<dt class="text-xs text-muted">Already here, unchanged</dt>
+						<dd class="tabular-nums">{n(k.existingItems - k.updatedItems)}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted">Already here, will be updated</dt>
+						<dd class="tabular-nums">{n(k.updatedItems)}</dd>
 					</div>
 				</dl>
 				{#if lists}

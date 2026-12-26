@@ -41,6 +41,9 @@
 		hits: []
 	});
 	let external = $state<Record<string, GroupState>>({});
+	/** Items a barcode scan matched, when there are several */
+	let scanned = $state<LocalSearchHit[]>([]);
+	const hits = $derived(scanned.length ? scanned : local.hits);
 	let results = $state<SearchResult[]>([]);
 	let inLibrary = $state<Record<string, number>>({});
 	let controller: AbortController | null = null;
@@ -137,11 +140,13 @@
 		open = false;
 		mode = 'search';
 		preview = null;
+		scanned = [];
 	}
 
 	function onDialogClose() {
 		open = false;
 		mode = 'search';
+		scanned = [];
 	}
 
 	async function go(href: string) {
@@ -248,14 +253,20 @@
 	async function onBarcode(code: string) {
 		barcodeBusy = true;
 		barcodeMessage = '';
+		scanned = [];
 		try {
 			const res = await fetch(`/api/barcode/${code}`);
 			const d = await res.json();
 			if (!res.ok) throw new Error(d.message || 'Lookup failed');
 			if (d.library.length === 1) return go(`/items/${d.library[0].id}`);
 			if (d.library.length > 1) {
+				// Start from an empty box, so nothing from an earlier search shows with the matches
+				controller?.abort();
+				q = '';
+				results = [];
+				external = {};
+				scanned = d.library;
 				mode = 'search';
-				local = { status: 'done', hits: d.library };
 				return;
 			}
 			await go(newItemFromScan(code, d.product));
@@ -308,7 +319,10 @@
 				bind:this={input}
 				bind:value={q}
 				onkeydown={onInputKey}
-				oninput={() => (mode = 'search')}
+				oninput={() => {
+					mode = 'search';
+					scanned = [];
+				}}
 				class="min-h-11 w-full bg-transparent px-1 text-base outline-none placeholder:text-muted"
 				placeholder="Search everything…"
 				autocomplete="off"
@@ -343,7 +357,7 @@
 				{@render previewPanel(preview)}
 			{:else}
 				{#if barcodeMessage}<p class="error-box mb-3" role="alert">{barcodeMessage}</p>{/if}
-				{#if term.length < 2}
+				{#if term.length < 2 && !scanned.length}
 					<div class="px-1 py-6 text-sm text-muted">
 						<p class="mb-4">
 							Type to search your library{searchKinds.length ? ' and every connected source at once' : ''}.
@@ -363,13 +377,13 @@
 					<!-- Library -->
 					<section class="mb-5">
 						<h2 class="section-title mb-2 px-1">In your library</h2>
-						{#if local.status === 'loading' && !local.hits.length}
+						{#if local.status === 'loading' && !hits.length}
 							{@render skeleton()}
-						{:else if local.hits.length === 0}
+						{:else if hits.length === 0}
 							<p class="px-1 text-sm text-muted">Nothing yet.</p>
 						{:else}
 							<ul class="space-y-1">
-								{#each local.hits as h (h.id)}
+								{#each hits as h (h.id)}
 									<li>
 										<a
 											href="/items/{h.id}"
@@ -443,7 +457,7 @@
 					{/each}
 
 					<!-- Manual create -->
-					{#if addable.length}
+					{#if addable.length && term.length >= 2}
 						<section class="mb-2 rounded-2xl border border-dashed border-border p-3">
 							<p class="mb-2 text-sm">
 								Create <strong>“{term}”</strong> in…

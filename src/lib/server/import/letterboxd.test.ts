@@ -293,7 +293,41 @@ describe('importing a Letterboxd plan', () => {
 		});
 		expect(itemsOf(userId)).toHaveLength(4);
 		expect(logsOf(userId, dune.id)).toHaveLength(2);
-		expect(previewPlan(userId, plan).kinds[0]).toMatchObject({ newItems: 0, existingItems: 4, logsAdded: 0 });
+		expect(again.kinds[0]).toMatchObject({ items: 4, existingItems: 4, updatedItems: 0 });
+		expect(previewPlan(userId, plan).kinds[0]).toMatchObject({
+			newItems: 0,
+			existingItems: 4,
+			updatedItems: 0,
+			logsAdded: 0
+		});
+	});
+
+	it('counts a title once, however often the file lists it', async () => {
+		const userId = newUser();
+		createCategoryFromTemplate(userId, 'movies');
+		const plan = await resolveLetterboxd(parsedExport());
+		const matched = plan.items.filter((i) => i.ref);
+		const twice = {
+			...plan,
+			items: [...plan.items, ...matched.map((i) => ({ ...i, key: `${i.key}:again` }))]
+		};
+		const options = resolveOptions(userId, kindsOf(plan), {}, false);
+		const fresh = { items: 4, newItems: 4, existingItems: 0, updatedItems: 0 };
+		expect(previewPlan(userId, twice).kinds[0]).toMatchObject(fresh);
+		expect((await applyPlan(userId, twice, options)).kinds[0]).toMatchObject(fresh);
+
+		// One entry that brings something new makes its title "updated", not one more title
+		const dune = matched.find((i) => i.sourceTitle === 'Dune')!;
+		const more = {
+			...plan,
+			items: [
+				...plan.items,
+				{ ...dune, key: 'more', logs: [{ date: '2025-01-05', rating: null, notes: null }] }
+			]
+		};
+		const changed = { items: 4, newItems: 0, existingItems: 4, updatedItems: 1 };
+		expect(previewPlan(userId, more).kinds[0]).toMatchObject(changed);
+		expect((await applyPlan(userId, more, options)).kinds[0]).toMatchObject(changed);
 	});
 
 	it('keeps a status you already have, and watched beats planned', async () => {

@@ -1,4 +1,4 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { editableCategories, getCategoryById, ownedCategoryIds } from '$lib/server/services/categories';
 import { getItem, getItemTags, statusInList, tagSuggestions, updateItem } from '$lib/server/services/items';
 import { parseId, parseItemForm } from '$lib/server/forms';

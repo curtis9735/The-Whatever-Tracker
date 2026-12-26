@@ -1,4 +1,4 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { getCategoryById } from '$lib/server/services/categories';
 import {
 	addImage,

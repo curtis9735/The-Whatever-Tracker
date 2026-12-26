@@ -17,7 +17,8 @@
 	}
 	function typed() {
 		const n = Number(text);
-		if (text.trim() !== '' && Number.isFinite(n)) value = clampScore(n);
+		// An emptied box is 0; a lone "-" isn't a number yet
+		if (Number.isFinite(n)) value = clampScore(n);
 	}
 	const flip = () => {
 		text = text.startsWith('-') ? text.slice(1) : `-${text}`;

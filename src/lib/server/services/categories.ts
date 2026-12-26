@@ -596,8 +596,3 @@ export function statusLabel(statuses: StatusDef[], key: string | null) {
 	if (!key) return null;
 	return statuses.find((s) => s.key === key)?.label ?? key;
 }
-
-export function statusGroup(statuses: StatusDef[], key: string | null) {
-	if (!key) return null;
-	return statuses.find((s) => s.key === key)?.group ?? null;
-}

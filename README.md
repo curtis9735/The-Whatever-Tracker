@@ -81,7 +81,7 @@ Everything lives in the data folder:
 - `uploads/`: your photos.
 - `backups/`: automatic nightly snapshots of the database. They're consistent copies, safe to take while the app runs. The last 7 are kept; set `BACKUP_KEEP` in the stack's variables to keep more (the minimum is 1). Admins can see the snapshot list under **Me → Backups**.
 
-Back up the whole folder with **Hyper Backup**. To restore, stop the stack, replace `tracker.db` with a snapshot (renamed to `tracker.db`), and start the stack again.
+Back up the whole folder with **Hyper Backup**. To restore, stop the stack, delete `tracker.db-wal` and `tracker.db-shm` if they exist, replace `tracker.db` with a snapshot (renamed to `tracker.db`), and start the stack again.
 
 ## Security
 
@@ -280,7 +280,7 @@ Bring in what you listen to. Each album becomes an item, and each day you played
 - **Sync now / hourly:** after the import, new plays are read every hour (or once a day if you prefer, under **Sync settings**). **Sync now** does it at once, but not while one is running and at most once a minute. Each sync looks back two days and, once a day, two weeks, so plays your phone submits late still land on the right day without doubling anything.
 - **In the Journal:** by default each listening day is one row, "🎧 Listened to 7 albums · 84 tracks", with up to 4 covers, which opens that day's albums, and it counts as one entry in the stats, streak and heatmap. Pick **Grouped by day**, **Every album** or **Hidden** under **Me → Your listening → Sync settings**, or with the selector on the Journal page (it appears once you have imported listening). Recent activity on the home page leaves listening out.
 - **Most played:** a list of albums can be sorted by **Most played** (your own plays).
-- **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete all imported listening** covers all three sources: it removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't rated, noted, tagged or logged yourself, then disconnects last.fm and ListenBrainz. Songs you play on Plex keep arriving while **Music plays** is on. Albums you already had stay.
+- **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete all imported listening** covers all three sources: it removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't changed, then disconnects last.fm and ListenBrainz. An imported day you've added a rating, note, place, price, custom field, photo or anything else to is kept as an ordinary log, along with its album. Songs you play on Plex keep arriving while **Music plays** is on. Albums you already had stay.
 - **Albums you delete stay deleted:** a later play doesn't bring them back. **Me → Your listening** shows how many there are, with a **Re-add them** button that restores them, with logs for every day you played them.
 - **Albums from search:** a list with **Music** ticked looks albums up on MusicBrainz (free) and, with a Pro key, last.fm. Adding an album the list already has opens it.
 

@@ -463,6 +463,7 @@ const emptyTotals = (kind: string): KindTotals => ({
 	items: 0,
 	newItems: 0,
 	existingItems: 0,
+	updatedItems: 0,
 	unmatched: 0,
 	logsAdded: 0,
 	logsSkipped: 0,
@@ -474,10 +475,29 @@ const emptyTotals = (kind: string): KindTotals => ({
 	tags: 0
 });
 
-function addTo(t: KindTotals, d: Delta) {
-	t.items++;
-	if (d.created) t.newItems++;
-	else t.existingItems++;
+type Outcome = 'new' | 'updated' | 'unchanged';
+
+function countTitle(t: KindTotals, outcome: Outcome, by: 1 | -1) {
+	t.items += by;
+	if (outcome === 'new') t.newItems += by;
+	else t.existingItems += by;
+	if (outcome === 'updated') t.updatedItems += by;
+}
+
+/** A title listed twice is one title: new wins over updated, updated over unchanged */
+function addTo(t: KindTotals, seen: Map<string, Outcome>, ctx: KindCtx, p: PlanItem, d: Delta) {
+	// Titles without details only share an item when the list already exists (see processItem)
+	const title = p.ref
+		? JSON.stringify([p.ref.provider, p.ref.providerKind, p.ref.providerId])
+		: ctx.manual
+			? JSON.stringify([p.kind, normTitle(p.title)])
+			: p.key;
+	const before = seen.get(title);
+	const outcome: Outcome =
+		d.created || before === 'new' ? 'new' : d.updated || before === 'updated' ? 'updated' : 'unchanged';
+	if (before) countTitle(t, before, -1);
+	countTitle(t, outcome, 1);
+	seen.set(title, outcome);
 	t.logsAdded += d.logsAdded;
 	t.logsSkipped += d.logsSkipped;
 	if (d.ratingSet) t.ratings++;
@@ -517,6 +537,7 @@ export function previewPlan(userId: number, plan: Plan): PlanPreview {
 	const totals = new Map(kinds.map((k) => [k, emptyTotals(k)]));
 	const ctxs = new Map(kinds.map((k) => [k, kindContext(userId, k, options.lists[k])]));
 	const notFound: PlanPreview['notFound'] = [];
+	const seen = new Map<string, Outcome>();
 	for (const p of plan.items) {
 		const t = totals.get(p.kind)!;
 		if (!p.ref) {
@@ -524,7 +545,8 @@ export function previewPlan(userId: number, plan: Plan): PlanPreview {
 			notFound.push({ kind: p.kind, title: p.sourceTitle, year: p.year, logs: p.logs.length });
 			continue;
 		}
-		addTo(t, processItem(userId, ctxs.get(p.kind)!, p, true, '').delta);
+		const ctx = ctxs.get(p.kind)!;
+		addTo(t, seen, ctx, p, processItem(userId, ctx, p, true, '').delta);
 	}
 	return {
 		kinds: [...totals.values()],
@@ -569,6 +591,7 @@ export async function applyPlan(
 	};
 	const totals = new Map(kinds.map((k) => [k, emptyTotals(k)]));
 	const todo = plan.items.filter((p) => p.ref || options.includeUnmatched);
+	const seen = new Map<string, Outcome>();
 	let skippedUnmatched = 0;
 	if (!options.includeUnmatched) {
 		for (const p of plan.items) {
@@ -586,7 +609,7 @@ export async function applyPlan(
 			if (i === 0) makeLists();
 			for (const p of todo.slice(i, i + CHUNK)) {
 				const { delta, itemId } = processItem(userId, ctxs.get(p.kind)!, p, false, plan.source);
-				addTo(totals.get(p.kind)!, delta);
+				addTo(totals.get(p.kind)!, seen, ctxs.get(p.kind)!, p, delta);
 				if (itemId) written.add(itemId);
 			}
 			for (const p of todo.slice(i, i + CHUNK)) {

@@ -28,7 +28,7 @@ import {
 	setPlexUsername,
 	setPlexVia
 } from '$lib/server/services/plex';
-import { formInt, formString, formText, todayIso } from '$lib/server/forms';
+import { formString, formText, todayIso } from '$lib/server/forms';
 import { getUserById, setDisplayName, setPasswordHash } from '$lib/server/services/users';
 import { listBackups } from '$lib/server/backup';
 import { APP_VERSION, cfg } from '$lib/server/config';

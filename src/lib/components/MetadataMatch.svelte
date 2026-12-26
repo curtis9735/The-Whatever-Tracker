@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { PROVIDER_LABELS } from '$lib/kinds';
+	import { mergeMatches } from '$lib/merge-matches';
 	import type { SearchResult } from '$lib/types';
 
 	let {
 		kinds,
 		query,
 		selected = $bindable(null),
-		onselect,
-		autoSearch = true
+		onselect
 	}: {
 		/** Enabled search kinds for this list, e.g. ["tmdb:movie"] */
 		kinds: string[];
@@ -15,8 +15,6 @@
 		query: string;
 		selected?: SearchResult | null;
 		onselect?: (r: SearchResult | null) => void;
-		/** Search as the query changes (otherwise only when the button is pressed) */
-		autoSearch?: boolean;
 	} = $props();
 
 	let results = $state<SearchResult[]>([]);
@@ -31,7 +29,7 @@
 
 	$effect(() => {
 		const q = query.trim();
-		if (!autoSearch || selected || q.length < 2 || q === searchedFor) return;
+		if (selected || q.length < 2 || q === searchedFor) return;
 		const t = setTimeout(() => run(q), 450);
 		return () => clearTimeout(t);
 	});
@@ -63,7 +61,10 @@
 			const answers = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
 			const failure = settled.find((s) => s.status === 'rejected');
 			if (failure && !answers.length) throw failure.reason;
-			results = answers.flatMap((a) => a.results).slice(0, 8);
+			results = mergeMatches(
+				kinds,
+				answers.map((a) => a.results)
+			);
 			inLibrary = Object.assign({}, ...answers.map((a) => a.inLibrary));
 			status = 'done';
 		} catch (e) {
@@ -102,7 +103,7 @@
 	{:else}
 		<div class="mb-2 flex items-center justify-between gap-2">
 			<p class="text-sm font-medium">Find it on {sourceNames}</p>
-			{#if !autoSearch || status === 'error'}
+			{#if status === 'error'}
 				<button type="button" class="btn btn-sm" onclick={() => run()} disabled={query.trim().length < 2}>
 					Search
 				</button>

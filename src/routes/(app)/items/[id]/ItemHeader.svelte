@@ -81,6 +81,9 @@
 		<span class="text-sm text-muted">{data.logs.length} {data.logs.length === 1 ? 'log' : 'logs'}</span>
 	{/if}
 	{#if showCheckIn}
-		<CheckInButton itemId={item.id} minutes={runtimeFromFacts(meta?.facts)} cls="btn btn-primary btn-sm" />
+		<!-- Keyed: another film doesn't inherit this one's "you're watching something else" question -->
+		{#key item.id}
+			<CheckInButton itemId={item.id} minutes={runtimeFromFacts(meta?.facts)} cls="btn btn-primary btn-sm" />
+		{/key}
 	{/if}
 </div>

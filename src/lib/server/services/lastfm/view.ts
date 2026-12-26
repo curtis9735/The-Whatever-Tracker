@@ -1,4 +1,4 @@
-import { db, rawDb, schema } from '../../db';
+import { rawDb } from '../../db';
 import { ALBUM_KINDS } from '$lib/kinds';
 import { listCategories } from '../categories';
 import { listSharesOf } from '../access';

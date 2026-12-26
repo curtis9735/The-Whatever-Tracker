@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildRows,
 	countRows,
-	defaultSkipped,
 	detectHeaderRow,
 	guessMapping,
+	isSkipped,
 	normTitle,
 	parseBooleanCell,
 	parseDateCell,
@@ -332,8 +332,13 @@ describe('building rows', () => {
 		const r = buildRows(t, guessMapping(t, ctx), ctx);
 		expect(r.map((x) => x.result)).toEqual(['update', 'new', 'duplicate', 'new']);
 		expect(r[0].existingId).toBe(7);
-		expect(defaultSkipped(r)).toEqual([2]);
-		expect(countRows(r, new Set(defaultSkipped(r)))).toEqual({
+		const skipped = r.filter((x) => isSkipped(x)).map((x) => x.index);
+		expect(skipped).toEqual([2]);
+		// The user's tick wins for a repeat, never for a blank row
+		expect(isSkipped(r[2], true)).toBe(false);
+		expect(isSkipped(r[0], false)).toBe(true);
+		expect(isSkipped({ result: 'blank' }, true)).toBe(true);
+		expect(countRows(r, new Set(skipped))).toEqual({
 			rows: 4,
 			created: 2,
 			updated: 1,

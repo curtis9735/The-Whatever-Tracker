@@ -8,10 +8,11 @@ vi.mock('$env/dynamic/private', async () => {
 	return { env: { DATA_DIR: dir, MIGRATIONS_DIR: path.resolve('drizzle'), TMDB_API_KEY: 'test-key' } };
 });
 
+const { eq } = await import('drizzle-orm');
 const { env } = await import('$env/dynamic/private');
 const { db, rawDb, schema } = await import('./db');
 const { createCategoryFromTemplate } = await import('./services/categories');
-const { createItem, getItem } = await import('./services/items');
+const { createItem, getItem, updateItem } = await import('./services/items');
 const watching = await import('./services/watching');
 const plexService = await import('./services/plex');
 const { POST } = await import('../../routes/api/plex/webhook/[token]/+server');
@@ -691,6 +692,21 @@ describe('episodes Plex sends without a season and episode number', () => {
 		expect(logsOf(a.user.id, show.id)).toHaveLength(0);
 	});
 
+	it.each(['watching', 'completed', 'dropped', 'planning'])(
+		'only completes a show not started yet: from %s, and undo keeps it',
+		async (status) => {
+			const a = account();
+			const show = a.show(4020);
+			updateItem(a.user.id, show.id, { status });
+			await send(a.token, unnumberedEvent('media.play', parade()), EVENING);
+			await send(a.token, unnumberedEvent('media.scrobble', parade()), EVENING + 50 * MIN);
+			expect(logsOf(a.user.id, show.id)).toHaveLength(1);
+			expect(getItem(a.user.id, show.id).status).toBe(status === 'planning' ? 'completed' : status);
+			await watching.undoFinished(a.user.id, rowOf(a.user.id)!.id as number);
+			expect(getItem(a.user.id, show.id).status).toBe(status);
+		}
+	);
+
 	it('finishes it into exactly one log on scrobble, and ignores a repeat', async () => {
 		const a = account();
 		const show = a.show(4020);
@@ -886,6 +902,14 @@ describe('titles TMDB does not have', () => {
 		expect(logsOf(a.user.id, items[0].id)).toHaveLength(1);
 		expect(getItem(a.user.id, items[0].id).status).toBe('completed');
 		expect(lastResult(a.user.id)).toBe('Marked watched (not found on TMDB)');
+	});
+
+	it('leaves a show kept by name in the status it had', async () => {
+		const a = account();
+		const mine = createItem(a.user.id, { categoryId: a.tv.id, title: 'Unknown Parade', status: 'watching' });
+		await send(a.token, unknown('media.scrobble', { key: 'unk-going' }), EVENING);
+		expect(logsOf(a.user.id, mine.id)).toHaveLength(1);
+		expect(getItem(a.user.id, mine.id).status).toBe('watching');
 	});
 
 	it('reuses an item of the same name in their TV list, whatever the case or punctuation', async () => {
@@ -1109,6 +1133,35 @@ describe('songs played on Plex', () => {
 			.run();
 		await send(b.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
 		expect(cat(b.user.id)).toEqual([{ cat: fm.id }]);
+	});
+
+	it('uses a MusicBrainz album list, but prefers a last.fm one', async () => {
+		const list = (userId: number, kind: string) => {
+			const c = createCategoryFromTemplate(userId, 'albums');
+			db()
+				.update(schema.categories)
+				.set({ providerKinds: [kind] })
+				.where(eq(schema.categories.id, c.id))
+				.run();
+			return c;
+		};
+		const usedBy = (userId: number) =>
+			rawDb()
+				.prepare(
+					'SELECT i.category_id AS cat FROM lastfm_albums l JOIN items i ON i.id = l.item_id WHERE l.user_id = ?'
+				)
+				.all(userId);
+		const a = account();
+		const mb = list(a.user.id, 'musicbrainz:album');
+		await send(a.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(usedBy(a.user.id)).toEqual([{ cat: mb.id }]);
+
+		const b = account();
+		const bigger = list(b.user.id, 'musicbrainz:album');
+		createItem(b.user.id, { categoryId: bigger.id, title: 'Blue Lines' });
+		const fm = list(b.user.id, 'lastfm:album');
+		await send(b.token, trackEvent('media.scrobble', { lastViewedAt: UTS }));
+		expect(usedBy(b.user.id)).toEqual([{ cat: fm.id }]);
 	});
 
 	it('leaves movies and episodes as they were', async () => {

@@ -245,7 +245,7 @@ export function viewSharedList(token: string, now = Date.now()): SharedList {
 			 FROM items i
 			 LEFT JOIN images im ON im.id = COALESCE(
 				(SELECT c.id FROM images c WHERE c.id = i.cover_image_id AND c.item_id = i.id),
-				(SELECT f.id FROM images f WHERE f.item_id = i.id ORDER BY f.sort_order, f.id LIMIT 1))
+				(SELECT f.id FROM images f WHERE f.item_id = i.id ORDER BY f.id LIMIT 1))
 			 WHERE i.category_id = ? AND i.user_id = ?`
 		)
 		.all(s.categoryId, s.ownerId) as {
@@ -393,7 +393,7 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 	const itemImages = sqlite
 		.prepare(
 			`SELECT id, kind, path, thumb_path AS thumb, source_url AS source FROM images
-			 WHERE item_id = ? AND log_id IS NULL ORDER BY sort_order, id`
+			 WHERE item_id = ? AND log_id IS NULL ORDER BY id`
 		)
 		.all(item.id) as ImageRow[];
 	// The chosen cover first

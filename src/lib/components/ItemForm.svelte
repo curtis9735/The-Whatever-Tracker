@@ -9,7 +9,6 @@
 		itemFields,
 		values,
 		allTags,
-		extra,
 		afterTitle,
 		afterStatus,
 		allowNoStatus = false,
@@ -30,7 +29,6 @@
 			custom?: Record<string, unknown>;
 		};
 		allTags: string[];
-		extra?: Snippet;
 		/** Rendered right under the Name field (e.g. the metadata lookup) */
 		afterTitle?: Snippet;
 		/** The name as typed, for parents that react to it */
@@ -163,6 +161,4 @@
 			+ Barcode
 		</button>
 	{/if}
-
-	{@render extra?.()}
 </div>

@@ -21,7 +21,7 @@ import {
 	type ImportMapping,
 	type ListContext
 } from '$lib/import/sheet';
-import { parseTable, validateTable, type Table } from '$lib/import/table';
+import { validateTable, type Table } from '$lib/import/table';
 import { ImportError } from './yamtrack';
 
 export const MAX_SHEET_TEXT = 8 * 1024 * 1024;
@@ -62,23 +62,6 @@ interface SheetImportResult extends Counts {
 	addedChoices: number;
 }
 
-/** What the import would do: the same work as applySheetImport, without saving anything. */
-export function previewSheetImport(
-	userId: number,
-	categoryId: number,
-	text: string,
-	mapping: ImportMapping,
-	skipped: number[]
-) {
-	const { rows, newFields } = plan(userId, categoryId, text, mapping);
-	return { counts: countRows(rows, new Set(skipped)), newFields: newFields.map((f) => f.label) };
-}
-
-function plan(userId: number, categoryId: number, text: string, mapping: ImportMapping) {
-	if (text.length > MAX_SHEET_TEXT) throw new ImportError('That is too much data for one import.');
-	return planTable(userId, categoryId, parseTable(text), mapping);
-}
-
 function planTable(userId: number, categoryId: number, table: Table, mapping: ImportMapping) {
 	if (!table.headers.length || !table.rows.length) throw new ImportError('There are no rows to import.');
 	const base = listContext(userId, categoryId);
@@ -87,16 +70,6 @@ function planTable(userId: number, categoryId: number, table: Table, mapping: Im
 	const newFields = planNewFields(table, mapping, base);
 	const resolved = withNewFields(mapping, base, newFields);
 	return { table, ctx: resolved.ctx, rows: buildRows(table, resolved.mapping, resolved.ctx), newFields };
-}
-
-export function applySheetImport(
-	userId: number,
-	categoryId: number,
-	text: string,
-	mapping: ImportMapping,
-	skipped: number[]
-): SheetImportResult {
-	return applyPlan(userId, categoryId, plan(userId, categoryId, text, mapping), skipped);
 }
 
 /** Imports a table the browser sent (it may have been edited there). It is checked before use. */

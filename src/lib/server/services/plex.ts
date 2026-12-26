@@ -22,6 +22,7 @@ import {
 	type LiveInfo
 } from './watching';
 import { episodeCode, validEpisode } from '$lib/episodes';
+import { ALBUM_KINDS } from '$lib/kinds';
 import { normTitle } from '$lib/import/sheet';
 
 /*
@@ -553,8 +554,12 @@ function musicListFor(userId: number): ListCtx {
 		if (ctx) return ctx;
 	}
 	const own = listCategories(userId)
-		.filter((c) => c.access === 'owner' && c.providerKinds.includes('lastfm:album'))
-		.sort((a, b) => b.itemCount - a.itemCount);
+		.filter((c) => c.access === 'owner' && c.providerKinds.some((k) => ALBUM_KINDS.includes(k)))
+		.sort(
+			(a, b) =>
+				Number(b.providerKinds.includes('lastfm:album')) - Number(a.providerKinds.includes('lastfm:album')) ||
+				b.itemCount - a.itemCount
+		);
 	const list = own[0] ?? createCategoryFromTemplate(userId, 'albums');
 	return { categoryId: list.id, ownerId: userId, name: list.name, statuses: list.statuses };
 }

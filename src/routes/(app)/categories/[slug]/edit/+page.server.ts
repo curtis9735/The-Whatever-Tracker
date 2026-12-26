@@ -25,7 +25,7 @@ import { enabledKinds } from '$lib/server/providers/registry';
 import { setlistfmEnabled } from '$lib/server/providers/setlistfm';
 import { canLookUp, CATEGORY_COLORS, KINDS, LOG_SOURCES } from '$lib/kinds';
 import { cleanIcon } from '$lib/icons';
-import { FIELD_TYPES, slugify } from '$lib/fields';
+import { FIELD_TYPES } from '$lib/fields';
 import type { FieldType, ShareRole } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 

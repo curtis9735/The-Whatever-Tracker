@@ -16,7 +16,17 @@ function runBackup(now = new Date()) {
 	fs.mkdirSync(backupsDir, { recursive: true });
 	const file = path.join(backupsDir, `tracker-${stamp(now)}.db`);
 	if (!fs.existsSync(file)) {
-		rawDb().prepare('VACUUM INTO ?').run(file);
+		// Written under another name first, so an interrupted write never counts as the day's backup
+		for (const n of fs.readdirSync(backupsDir))
+			if (/^tracker-\d{8}\.db\.tmp$/.test(n)) fs.rmSync(path.join(backupsDir, n), { force: true });
+		const tmp = `${file}.tmp`;
+		try {
+			rawDb().prepare('VACUUM INTO ?').run(tmp);
+			fs.renameSync(tmp, file);
+		} catch (e) {
+			fs.rmSync(tmp, { force: true });
+			throw e;
+		}
 		console.log(`[backup] wrote ${file}`);
 	}
 	const old = listBackups().slice(backupKeep);

@@ -24,7 +24,7 @@ const path = await import('node:path');
 const { env } = await import('$env/dynamic/private');
 const { cfg } = await import('./config');
 const { default: Database } = await import('better-sqlite3');
-const { db, schema } = await import('./db');
+const { db, rawDb, schema } = await import('./db');
 const { listBackups, startBackupScheduler } = await import('./backup');
 
 const name = (y: number, m: number, d: number) =>
@@ -133,6 +133,44 @@ describe('the backup tick', () => {
 		at(2026, 6, 4, 5);
 		tick();
 		expect(names()).toHaveLength(4);
+	});
+
+	it('keeps the default seven when BACKUP_KEEP is not a number', () => {
+		seed(...[1, 2, 3, 4, 5, 6, 7, 8].map((d) => name(2026, 6, d)));
+		env.BACKUP_KEEP = '14 days';
+		at(2026, 6, 9, 5);
+		tick();
+		expect(names()).toEqual([9, 8, 7, 6, 5, 4, 3].map((d) => name(2026, 6, d)));
+	});
+
+	it('rounds a fraction down', () => {
+		env.BACKUP_KEEP = '2.9';
+		expect(cfg().backupKeep).toBe(2);
+	});
+
+	it('leaves no backup behind when the write fails part way, and retries', () => {
+		at(2026, 6, 10, 4);
+		const spy = vi.spyOn(rawDb(), 'prepare').mockImplementationOnce(
+			() =>
+				({
+					run: (file: string) => {
+						fs.writeFileSync(file, 'partial');
+						throw new Error('disk full');
+					}
+				}) as never
+		);
+		expect(() => tick()).toThrow('disk full');
+		spy.mockRestore();
+		expect(fs.readdirSync(dir())).toEqual([]);
+		tick();
+		expect(names()).toEqual([name(2026, 6, 10)]);
+	});
+
+	it('clears out what an interrupted write left, then writes', () => {
+		seed(`${name(2026, 6, 9)}.tmp`, `${name(2026, 6, 10)}.tmp`);
+		at(2026, 6, 10, 4);
+		tick();
+		expect(fs.readdirSync(dir())).toEqual([name(2026, 6, 10)]);
 	});
 
 	it('orders by date in the name, not by file time', () => {

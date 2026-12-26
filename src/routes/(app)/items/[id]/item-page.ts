@@ -211,6 +211,27 @@ export function mergePlays(
 	return games.concat(logs).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
+type Play = PageData['plays'][number];
+
+/** Where someone says they were, when it isn't the game's place */
+export function ownPlace(log: Play['logs'][number], play: Pick<Play, 'place'>): string | null {
+	return log.location && log.location !== play.place ? log.location : null;
+}
+
+/** The logs on a game card with something of their own to show */
+export function writtenLogs(play: Pick<Play, 'logs' | 'place'>, logFields: PageData['logFields']) {
+	return play.logs.filter(
+		(l) =>
+			l.sealed ||
+			l.rating !== null ||
+			l.notes ||
+			l.images.length ||
+			l.price !== null ||
+			ownPlace(l, play) ||
+			logFields.some((f) => l.custom[f.key] !== undefined && l.custom[f.key] !== '')
+	);
+}
+
 export function cappedHints(members: Member[], filter: string) {
 	return members
 		.filter((m) => m.logCount > m.logs.length)

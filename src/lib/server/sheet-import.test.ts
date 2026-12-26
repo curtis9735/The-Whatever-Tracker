@@ -12,7 +12,7 @@ vi.mock('$env/dynamic/private', async () => {
 const { db, rawDb, schema } = await import('./db');
 const { createCategoryFromTemplate, getCategoryById } = await import('./services/categories');
 const { getItemDetail, localDay } = await import('./services/items');
-const { applySheetImport, applySheetTable, listContext, previewSheetImport } = await import('./import/sheet');
+const { applySheetTable, listContext } = await import('./import/sheet');
 const { guessMapping } = await import('$lib/import/sheet');
 const { parseTable } = await import('$lib/import/table');
 const { ImportError } = await import('./import/yamtrack');
@@ -28,10 +28,19 @@ function setup() {
 	return { userId: user.id, categoryId: category.id };
 }
 
+/** Applies pasted text as the table the page would send. */
+const applyText = (
+	userId: number,
+	categoryId: number,
+	text: string,
+	mapping: Parameters<typeof applySheetTable>[3],
+	skipped: number[]
+) => applySheetTable(userId, categoryId, parseTable(text), mapping, skipped);
+
 /** Imports the way the page does: guess the mapping, then apply it. */
 function run(s: { userId: number; categoryId: number }, text: string, skipped: number[] = []) {
 	const mapping = guessMapping(parseTable(text), listContext(s.userId, s.categoryId));
-	return applySheetImport(s.userId, s.categoryId, text, mapping, skipped);
+	return applyText(s.userId, s.categoryId, text, mapping, skipped);
 }
 
 const logCount = () => (rawDb().prepare('SELECT COUNT(*) AS n FROM item_logs').get() as { n: number }).n;
@@ -220,31 +229,21 @@ describe('spreadsheet import', () => {
 		expect(names).toEqual(['gift', 'islay', 'peated']);
 	});
 
-	it('previews exactly what an import would do, without saving', () => {
-		const s = setup();
-		const mapping = guessMapping(parseTable(SHEET), listContext(s.userId, s.categoryId));
-		const p = previewSheetImport(s.userId, s.categoryId, SHEET, mapping, []);
-		expect(p.counts).toMatchObject({ created: 3, updated: 0 });
-		expect(p.newFields).toEqual(['Shelf']);
-		expect(items(s)).toHaveLength(0);
-		expect(getCategoryById(s.userId, s.categoryId).itemFields.some((f) => f.key === 'shelf')).toBe(false);
-	});
-
 	it('refuses bad mappings and other people’s lists', async () => {
 		const a = setup();
 		const b = setup();
 		const text = 'Whiskey Name\tCost\nA\t$9';
 		const good = guessMapping(parseTable(text), listContext(a.userId, a.categoryId));
+		expect(() => applyText(a.userId, a.categoryId, text, { ...good, targets: ['skip', 'skip'] }, [])).toThrow(
+			ImportError
+		);
 		expect(() =>
-			applySheetImport(a.userId, a.categoryId, text, { ...good, targets: ['skip', 'skip'] }, [])
+			applyText(a.userId, a.categoryId, text, { ...good, targets: ['basic:name', 'field:nope'] }, [])
 		).toThrow(ImportError);
-		expect(() =>
-			applySheetImport(a.userId, a.categoryId, text, { ...good, targets: ['basic:name', 'field:nope'] }, [])
-		).toThrow(ImportError);
-		expect(() => applySheetImport(a.userId, a.categoryId, 'Name only', good, [])).toThrow(ImportError);
+		expect(() => applyText(a.userId, a.categoryId, 'Name only', good, [])).toThrow(ImportError);
 		// Someone else's list is a 404, and nothing is written to it
 		try {
-			applySheetImport(b.userId, a.categoryId, text, good, []);
+			applyText(b.userId, a.categoryId, text, good, []);
 			throw new Error('expected an error');
 		} catch (e) {
 			expect((e as { status?: number }).status).toBe(404);
@@ -309,7 +308,7 @@ describe('spreadsheet import', () => {
 		const good = guessMapping(parseTable(text), listContext(s.userId, s.categoryId));
 		// "Where" without a Date column is refused before anything is written
 		expect(() =>
-			applySheetImport(s.userId, s.categoryId, text, { ...good, targets: ['basic:name', 'log:where'] }, [])
+			applyText(s.userId, s.categoryId, text, { ...good, targets: ['basic:name', 'log:where'] }, [])
 		).toThrow(ImportError);
 		expect(items(s)).toHaveLength(0);
 		expect(getCategoryById(s.userId, s.categoryId).itemFields.some((f) => f.key === 'shelf')).toBe(false);

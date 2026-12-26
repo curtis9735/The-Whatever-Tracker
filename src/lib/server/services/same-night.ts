@@ -10,7 +10,8 @@ import { allows } from './access';
 import { addImage, addLog, createItem, getItem, getOwnedLog } from './items';
 import { getCategoryById } from './categories';
 import { fetchDetails, findExisting, metadataToStore } from './provider-items';
-import { isConcertList, listUsesSetlists, showPlace } from './concerts';
+import { isConcertList, listUsesSetlists } from './concerts';
+import { showPlace } from '$lib/setlists';
 import { NIGHT_MAX_ADD, type NightAdded, type NightLookup, type NightStatus } from '$lib/same-night';
 import type { NormalizedMetadata, SetlistEvent } from '$lib/types';
 

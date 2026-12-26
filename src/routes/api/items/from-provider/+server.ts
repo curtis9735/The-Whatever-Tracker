@@ -8,7 +8,7 @@ import type { RequestHandler } from './$types';
 const Body = z.object({
 	provider: z.string().max(40),
 	kind: z.string().max(40),
-	id: z.string().max(100),
+	id: z.string().max(400), // last.fm ids are long (album-match.ts)
 	/** Left out: the first list the viewer can add to that takes this kind */
 	categoryId: z.number().int().positive().nullish(),
 	status: z.string().max(60).nullable(),

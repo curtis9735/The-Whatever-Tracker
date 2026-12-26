@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { searchSetlists, setlistfmEnabled } from '$lib/server/providers/setlistfm';
-import { ProviderError } from '$lib/server/providers/util';
+import { setlistFailure } from '$lib/server/providers/setlistfm-failure';
 import { getItem } from '$lib/server/services/items';
 import { getCategoryById } from '$lib/server/services/categories';
 import { listUsesSetlists, setlistArtist } from '$lib/server/services/concerts';
@@ -31,7 +31,6 @@ export const GET: RequestHandler = async ({ locals, url, request }) => {
 		);
 		return json(data);
 	} catch (e) {
-		if (e instanceof ProviderError) error(e.status >= 500 ? e.status : 502, e.message);
-		throw e;
+		setlistFailure(e);
 	}
 };

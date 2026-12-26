@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -26,8 +25,14 @@
 	const setlistShow = $derived(data.setlistReady && cat.providerKinds.includes(SETLIST_SOURCE));
 
 	// Look the name up on this list's metadata sources (e.g. TMDB for Movies) as it's typed
-	let title = $state(untrack(() => data.defaults.title));
-	let match = $state<SearchResult | null>(null);
+	// A new name in the URL (search's "Create" or a scan while already here) replaces the name and match;
+	// reloading the same URL leaves typed text alone
+	const defaultTitle = $derived(data.defaults.title);
+	let title = $derived(defaultTitle);
+	let match = $derived.by((): SearchResult | null => {
+		void defaultTitle;
+		return null;
+	});
 	const matchKinds = $derived(data.searchKinds.filter((k) => lookupKinds(cat.providerKinds).includes(k)));
 	const missingSources = $derived(
 		[

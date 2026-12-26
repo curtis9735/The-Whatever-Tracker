@@ -11,7 +11,6 @@
 	--color-accent-fg: var(--accent-fg);
 	--color-accent-soft: var(--accent-soft);
 	--color-danger: var(--danger);
-	--color-star: var(--star);
 	--color-ok: var(--ok);
 	--color-warn: var(--warn);
 	--color-danger-fg: var(--danger-fg);
@@ -31,7 +30,6 @@
 	--accent-fg: #ffffff;
 	--accent-soft: #eef0ff;
 	--danger: #dc2626;
-	--star: #f59e0b;
 	/* Success and warning text (also used tinted for their message boxes) */
 	--ok: #047857;
 	--warn: #b45309;
@@ -50,7 +48,6 @@
 		--accent-fg: #0c0c18;
 		--accent-soft: #23243d;
 		--danger: #f87171;
-		--star: #fbbf24;
 		--ok: #6ee7b7;
 		--warn: #fcd34d;
 		--danger-fg: #1a0505;

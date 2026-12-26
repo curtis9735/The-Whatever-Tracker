@@ -31,6 +31,18 @@ function deleteImported(userId: number): DeleteResult {
 			id: number;
 		}[]
 	).map((r) => r.id);
+	// A day the person added something to is theirs: it stays, as an ordinary log
+	sqlite
+		.prepare(
+			`UPDATE item_logs SET source = NULL, source_key = NULL,
+				external = NULLIF(json_remove(external, '$.lastfm'), '{}')
+			 WHERE user_id = ? AND source = 'lastfm' AND (
+				rating IS NOT NULL OR notes != '' OR location != '' OR price IS NOT NULL OR play_id IS NOT NULL
+				OR NULLIF(json_remove(external, '$.lastfm'), '{}') IS NOT NULL
+				OR EXISTS (SELECT 1 FROM json_each(NULLIF(custom, '')) f WHERE f.value NOT IN ('', '[]'))
+				OR EXISTS (SELECT 1 FROM images WHERE log_id = item_logs.id))`
+		)
+		.run(userId);
 	const logs = sqlite
 		.prepare("DELETE FROM item_logs WHERE user_id = ? AND source = 'lastfm'")
 		.run(userId).changes;
@@ -119,8 +131,8 @@ export function previewDeleteImported(userId: number): DeleteResult {
 }
 
 /**
- * Removes the listening logs this person imported, gives back the statuses the import changed, removes
- * the albums the import added that nobody has touched, and disconnects.
+ * Removes the listening logs this person imported (not ones they added to), gives back the statuses the
+ * import changed, removes the albums the import added that nobody has touched, and disconnects.
  */
 export function deleteImportedListening(userId: number): DeleteResult {
 	const result = rawDb().transaction(() => deleteImported(userId))();

@@ -6,6 +6,7 @@ import { addLog, getItem, type LogInput, type LogOptions } from './items';
 import { imageSrc, type ImageRef } from '$lib/images';
 import { SETLIST_SOURCE } from '$lib/kinds';
 import { parseListView, type ListView } from '$lib/list-view';
+import { showPlace } from '$lib/setlists';
 import type { SetlistEvent } from '$lib/types';
 
 /** List `c` is a concert list: the Concerts template, or any list of last.fm artists (SQL, needs `categories c`) */
@@ -55,10 +56,6 @@ export function setlistArtist(item: Item): SetlistQuery['artist'] {
 		if (typeof mbid === 'string' && mbid) return { mbid };
 	}
 	return { name: item.title };
-}
-
-export function showPlace(e: SetlistEvent) {
-	return [e.venue, e.city].filter(Boolean).join(', ');
 }
 
 /**

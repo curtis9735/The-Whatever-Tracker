@@ -4,11 +4,10 @@ import { localDay } from '../day';
 import { every } from '../scheduler';
 import { parseStatuses } from '../json';
 import { tmdbMovieRuntime, tmdbSeason, tmdbTvShow } from '../providers/tmdb';
-import { ProviderError } from '../providers/util';
 import { getCategoryById, sharedSlug } from './categories';
-import { removePlay, watchEpisode } from './episodes';
+import { EpisodeError, findListedEpisode, removePlay, watchEpisode } from './episodes';
 import { addLog, deleteLog, firstDoneStatus, getItem, updateItem } from './items';
-import { episodeCode, seasonLabel, validEpisode, type TmdbSeason } from '$lib/episodes';
+import { validEpisode } from '$lib/episodes';
 import {
 	DEFAULT_EPISODE_MINUTES,
 	DEFAULT_MOVIE_MINUTES,
@@ -248,21 +247,10 @@ async function showRuntime(tmdbId: string) {
  * TMDB can't be reached it goes ahead unnamed, with a usual length.
  */
 async function episodeInfo(tmdbId: string, season: number, episode: number) {
-	const find = (list: TmdbSeason) => (list.episodes ?? []).find((x) => x.episode_number === episode);
-	let ep;
-	try {
-		ep = find(await tmdbSeason(tmdbId, season));
-		// Added since the list was saved? Ask TMDB again before refusing
-		if (!ep) ep = find(await tmdbSeason(tmdbId, season, undefined, { fresh: true }));
-	} catch (e) {
-		if (e instanceof ProviderError && e.code === 'notfound') {
-			throw new WatchError(`TMDB has no ${seasonLabel(season)} for this show.`);
-		}
-		return { title: null, runtime: await showRuntime(tmdbId) };
-	}
-	if (!ep)
-		throw new WatchError(`${episodeCode(season, episode)} isn't in TMDB's episode list for this show.`);
-	return { title: ep.name?.trim() || null, runtime: ep.runtime || (await showRuntime(tmdbId)) };
+	const ep = await findListedEpisode(tmdbId, season, episode).catch((e) => {
+		throw e instanceof EpisodeError ? new WatchError(e.message) : e;
+	});
+	return { title: ep?.name?.trim() || null, runtime: ep?.runtime || (await showRuntime(tmdbId)) };
 }
 
 async function movieRuntime(tmdbId: string, facts: MetadataFact[] | undefined) {
@@ -539,7 +527,7 @@ async function finishRow(r: Row, how: 'auto' | 'early', now: number): Promise<bo
 	let watchId: number | null = null;
 	try {
 		const item = getItem(r.userId, r.itemId);
-		const { statuses } = getCategoryById(r.userId, item.categoryId).category;
+		const { statuses, providerKinds } = getCategoryById(r.userId, item.categoryId).category;
 		const pre = item.status;
 		// We set the status it has now: without this check-in it would be what it was before
 		const ours = r.statusSet !== null && pre === r.statusSet;
@@ -548,8 +536,18 @@ async function finishRow(r: Row, how: 'auto' | 'early', now: number): Promise<bo
 			logId = addLog(r.userId, r.itemId, { date }, statuses, { promote: false }).id;
 			const group = statuses.find((s) => s.key === pre)?.group;
 			const done = firstDoneStatus(statuses);
-			const finish = ours || (r.statusSet === null && (!pre || group === 'planned' || group === 'active'));
+			// A show goes on: one recording of it only completes a show not started yet. One kept by name
+			// (not on TMDB) is a show when its list holds shows and not movies.
+			const show = item.provider
+				? watchKindOf(item) === 'episode'
+				: providerKinds.includes('tmdb:tv') && !providerKinds.includes('tmdb:movie');
+			const before = ours ? r.statusBefore : pre;
+			const unstarted = !before || statuses.find((s) => s.key === before)?.group === 'planned';
+			const finish = show
+				? (ours || r.statusSet === null) && unstarted
+				: ours || (r.statusSet === null && (!pre || group === 'planned' || group === 'active'));
 			if (finish && done && done !== pre) updateItem(r.userId, r.itemId, { status: done });
+			else if (show && ours && !unstarted) updateItem(r.userId, r.itemId, { status: before });
 		} else {
 			// The usual check-in rules decide the status, from where it stood before the check-in
 			// Named at check-in, unless TMDB was down then: ask once more, but never fail over it
