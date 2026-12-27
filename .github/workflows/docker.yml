@@ -90,7 +90,7 @@ jobs:
           range="${prev:+$prev..}HEAD"
           # Each commit: its first line as a heading, the rest below. Done by hand rather than with %s,
           # because %s joins the whole first paragraph when there's no blank line after the subject
-          messages() { git log --no-merges --format='%B%x1e' "$range" | grep -v '^Co-Authored-By:' || true; }
+          messages() { git log --no-merges --format='%B%x1e' "$range" | grep -vE '^(Co-Authored-By|Claude-Session):' || true; }
           {
             messages | awk 'BEGIN { RS = "\036" } { sub(/^\n+/, ""); if ($0 == "") next
               n = index($0, "\n"); head = n ? substr($0, 1, n - 1) : $0; body = n ? substr($0, n + 1) : ""
