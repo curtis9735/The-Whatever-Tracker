@@ -39,7 +39,7 @@
 	// Long titles, and long single words, step down so they sit well beside the cover on a narrow phone
 	const titleSize = $derived.by(() => {
 		const longest = Math.max(...item.title.split(/\s+/).map((w) => w.length));
-		if (item.title.length > 40 || longest > 12) return 'text-[22px] sm:text-4xl';
+		if (item.title.length > 40 || longest > 11) return 'text-[22px] sm:text-4xl';
 		if (item.title.length > 16 || longest > 8) return 'text-[28px] sm:text-4xl';
 		return 'text-[40px] sm:text-5xl';
 	});
@@ -98,7 +98,7 @@
 
 			<div class="flex min-w-0 flex-1 flex-col">
 				<h1
-					class="font-display leading-[1.08] font-extrabold tracking-tight [overflow-wrap:anywhere] hyphens-auto {titleSize}"
+					class="font-display leading-[1.08] font-extrabold tracking-tight [overflow-wrap:anywhere] {titleSize}"
 				>
 					{item.title}
 				</h1>

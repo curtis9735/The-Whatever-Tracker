@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { countsAsStarted } from '$lib/status';
+	import { canCountAsStarted, countsAsStarted } from '$lib/status';
 	import type { StatusGroup } from '$lib/types';
 
 	interface Status {
@@ -60,7 +60,7 @@
 						<Icon name="x" size={18} />
 					</button>
 				</div>
-				{#if s.group === 'active'}
+				{#if canCountAsStarted(s)}
 					<label class="mt-2 flex items-start gap-3 text-sm">
 						<input
 							type="checkbox"

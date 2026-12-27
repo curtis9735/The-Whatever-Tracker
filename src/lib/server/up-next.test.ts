@@ -201,6 +201,19 @@ describe('started items in Up next', () => {
 		expect(p.titles()).toEqual([]);
 	});
 
+	it('leaves out Paused and Dropped, even on a list saved with Paused as started', () => {
+		const p = person('pauser');
+		const tv = createCategoryFromTemplate(p.user.id, 'tv-shows');
+		p.item(tv.id, 'On now', 'watching');
+		p.item(tv.id, 'Set aside', 'paused');
+		p.item(tv.id, 'Gave up', 'dropped');
+		expect(p.titles()).toEqual(['On now']);
+		p.save(tv.id, {
+			statuses: tv.statuses.map((s) => (s.key === 'paused' ? { ...s, started: true } : s))
+		});
+		expect(p.titles()).toEqual(['On now']);
+	});
+
 	it('uses a shared list viewer’s own status, logs and choice', () => {
 		const owner = person('owner');
 		const viewer = person('viewer');
@@ -268,7 +281,7 @@ describe('started items in Up next', () => {
 				]
 			});
 		}
-		show('Behind', '1', [1], 'paused');
+		show('Behind', '1', [1], 'watching');
 		show('Caught up', '2', [1, 2]);
 		const fresh = show('New since saved', '3', [1, 2]);
 		rawDb()
