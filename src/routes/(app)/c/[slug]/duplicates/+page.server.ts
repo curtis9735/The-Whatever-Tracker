@@ -18,6 +18,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			name: category.name,
 			slug: category.slug,
 			icon: category.icon,
+			color: category.color,
 			statuses: category.statuses
 		},
 		groups: findDuplicateGroups(locals.user!.id, category.id)

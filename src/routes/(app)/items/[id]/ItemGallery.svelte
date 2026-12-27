@@ -22,15 +22,15 @@
 	let busy = $state(false);
 </script>
 
-<section class="card mt-5 p-4">
-	<h2 class="mb-3 text-lg font-semibold">Photos</h2>
+<section class="card p-4">
+	<h2 class="mb-3 font-display text-lg font-bold">Photos</h2>
 	{#if images.length}
 		<div class="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-4">
 			{#each images as img (img.id)}
 				<div class="group relative">
 					<button
 						type="button"
-						class="block aspect-square w-full overflow-hidden rounded-lg bg-surface-2"
+						class="block aspect-square w-full overflow-hidden rounded-[10px] bg-surface-2"
 						onclick={() => onopen(imageSrc(img, 'full'))}
 					>
 						<img src={imageSrc(img)} alt="" loading="lazy" class="h-full w-full object-cover" />

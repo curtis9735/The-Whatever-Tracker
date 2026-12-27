@@ -2,10 +2,11 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import { monthLabel, shiftMonth } from '$lib/calendar';
 	import { addDays } from '$lib/journal';
 	import { formatDate, formatWeekdayDate } from '$lib/dates';
-	import { categoryColor } from '$lib/kinds';
+	import { categoryVars } from '$lib/kinds';
 
 	let { data, form } = $props();
 
@@ -61,24 +62,24 @@
 
 <div class="space-y-5">
 	<div>
-		<h1 class="text-2xl font-semibold tracking-tight">Calendar</h1>
+		<h1 class="text-[1.75rem] leading-tight font-extrabold tracking-tight">Calendar</h1>
 		<p class="text-sm text-muted">Upcoming episodes, movies and games from your lists.</p>
 	</div>
 
 	{#if !data.ready}
-		<div class="card p-5 text-sm">
-			<p class="mb-1 font-medium">Connect a source to see release dates</p>
+		<div class="rounded-[18px] bg-surface p-5 text-sm">
+			<p class="mb-1 font-display text-lg font-bold">Connect a source to see release dates</p>
 			<p class="text-muted">
 				Air dates come from TMDB (TV shows and movies) and IGDB (video games). Connect them under
-				<a class="text-accent underline" href="/settings#integrations">Me → Online lookups</a>.
+				<a class="text-fg underline" href="/settings#integrations">Me → Online lookups</a>.
 			</p>
 		</div>
 	{/if}
 
-	<section class="card space-y-4 p-3 sm:p-5">
+	<section class="space-y-4">
 		<!-- Toolbar -->
 		<div class="flex flex-wrap items-center gap-2">
-			<div class="flex items-center rounded-xl bg-surface-2">
+			<div class="flex items-center rounded-[14px] bg-surface">
 				<a
 					class="btn btn-ghost btn-icon"
 					href={hrefWith({ month: shiftMonth(data.month, -1) })}
@@ -86,7 +87,7 @@
 				>
 					<Icon name="chevron-left" size={18} />
 				</a>
-				<h2 class="min-w-36 text-center font-semibold">{monthLabel(data.month)}</h2>
+				<h2 class="min-w-36 text-center font-display text-lg font-bold">{monthLabel(data.month)}</h2>
 				<a
 					class="btn btn-ghost btn-icon"
 					href={hrefWith({ month: shiftMonth(data.month, 1) })}
@@ -115,16 +116,16 @@
 					</button>
 				</form>
 
-				<div class="flex rounded-lg border border-border" role="group" aria-label="View">
+				<div class="flex rounded-[14px] bg-surface" role="group" aria-label="View">
 					<a
 						href={hrefWith({ view: null })}
-						class="btn btn-ghost btn-sm rounded-r-none {data.view === 'grid' ? 'text-accent' : ''}"
+						class="btn btn-ghost btn-sm {data.view === 'grid' ? 'bg-accent text-accent-fg' : ''}"
 						aria-label="Month grid"
 						aria-current={data.view === 'grid' ? 'page' : undefined}><Icon name="grid" size={16} /></a
 					>
 					<a
 						href={hrefWith({ view: 'list' })}
-						class="btn btn-ghost btn-sm rounded-l-none {data.view === 'list' ? 'text-accent' : ''}"
+						class="btn btn-ghost btn-sm {data.view === 'list' ? 'bg-accent text-accent-fg' : ''}"
 						aria-label="List"
 						aria-current={data.view === 'list' ? 'page' : undefined}><Icon name="list" size={16} /></a
 					>
@@ -163,13 +164,13 @@
 					{@const events = byDay.get(d) ?? []}
 					{@const today = d === data.today}
 					<div
-						class="relative min-h-14 rounded-lg p-1 sm:min-h-28 sm:p-1.5 {inMonth(d)
-							? 'bg-surface-2'
-							: 'bg-surface-2/40 text-muted'} {today ? 'ring-2 ring-accent' : ''}"
+						class="relative min-h-14 min-w-0 rounded-[10px] p-1 sm:min-h-28 sm:p-1.5 {inMonth(d)
+							? 'bg-surface'
+							: 'text-muted'}"
 					>
 						<div class="mb-1 flex justify-end">
 							<span
-								class="flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold {today
+								class="flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold tabular-nums {today
 									? 'bg-accent text-accent-fg'
 									: ''}">{Number(d.slice(8))}</span
 							>
@@ -182,8 +183,7 @@
 								aria-label="{formatDate(d)}: {events.length} releases"
 							>
 								{#each events.slice(0, 6) as e (e.id)}
-									<span class="h-1.5 w-1.5 rounded-full" style="background: {categoryColor(e.categoryColor)}"
-									></span>
+									<span class="cat-fill h-2 w-2 rounded-[2px]" style={categoryVars(e.categoryColor)}></span>
 								{/each}
 							</a>
 							<!-- Larger screens: the releases themselves -->
@@ -192,19 +192,20 @@
 									<li>
 										<a
 											href="/items/{e.itemId}"
-											class="flex items-center gap-1 rounded px-1 py-0.5 text-xs hover:bg-surface"
+											class="cat-fill flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-medium hover:brightness-110"
+											style={categoryVars(e.categoryColor)}
 											title="{e.title} {e.label}{e.episodeTitle ? ` · ${e.episodeTitle}` : ''}"
 										>
-											<span aria-hidden="true">{e.categoryIcon}</span>
+											<ListIcon icon={e.categoryIcon} size={12} class="shrink-0" />
 											<!-- The title gives way first, so "S5 E1" stays readable -->
 											<span class="min-w-0 truncate">{e.title}</span>
-											{#if e.kind === 'episode'}<span class="shrink-0 text-muted">{e.label}</span>{/if}
+											{#if e.kind === 'episode'}<span class="shrink-0 font-normal">{e.label}</span>{/if}
 										</a>
 									</li>
 								{/each}
 								{#if events.length > MAX_IN_CELL}
 									<li>
-										<a href={dayHref(d)} class="block px-1 text-xs font-medium text-accent hover:underline">
+										<a href={dayHref(d)} class="block px-1 text-xs font-semibold text-fg hover:underline">
 											+{events.length - MAX_IN_CELL} more
 										</a>
 									</li>
@@ -230,42 +231,48 @@
 						: 'Press Fetch new releases to look up air dates for the shows, movies and games in your lists.'}
 				</p>
 			{:else}
-				<div class="space-y-5">
+				<div class="space-y-6">
 					{#each listDays as d (d)}
 						<section id="day-{d}" class="scroll-mt-24">
-							<div class="mb-2 flex items-center gap-3">
-								<h3 class="text-sm font-semibold {d === data.today ? 'text-accent' : ''}">
+							<div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+								<h3 class="font-display text-lg font-bold">
 									{formatWeekdayDate(d, { year: 'always' })}
 								</h3>
-								{#if relative(d)}<span class="badge">{relative(d)}</span>{/if}
-								<span class="h-px flex-1 bg-border"></span>
+								{#if relative(d)}
+									<span class="badge {d === data.today ? 'bg-accent text-accent-fg' : ''}">{relative(d)}</span
+									>
+								{/if}
 							</div>
 							<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 								{#each byDay.get(d) ?? [] as e (e.id)}
 									<a
 										href="/items/{e.itemId}"
-										class="flex gap-3 rounded-xl bg-surface-2 p-2.5 hover:bg-border/40"
+										class="flex gap-3 rounded-[18px] bg-surface p-2.5 hover:bg-surface-2"
+										style={categoryVars(e.categoryColor)}
 									>
-										<div
-											class="flex h-16 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface text-xl"
-										>
-											{#if e.imageUrl}
-												<img src={e.imageUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-											{:else}
-												<span aria-hidden="true">{e.categoryIcon}</span>
-											{/if}
-										</div>
-										<div class="min-w-0 flex-1">
-											<p class="truncate font-medium">{e.title}</p>
-											<p class="truncate text-sm">
-												{e.label}{#if e.episodeTitle}<span class="text-muted"> · {e.episodeTitle}</span>{/if}
-											</p>
-											<p
-												class="flex items-center gap-1.5 text-xs font-medium"
-												style="color: {categoryColor(e.categoryColor)}"
+										{#if e.imageUrl}
+											<img
+												src={e.imageUrl}
+												alt=""
+												loading="lazy"
+												class="h-16 w-11 shrink-0 rounded-[10px] object-cover"
+											/>
+										{:else}
+											<span
+												class="cat-fill flex h-16 w-11 shrink-0 items-center justify-center rounded-[10px]"
 											>
-												<span class="h-1.5 w-1.5 rounded-full bg-current"></span>
-												{e.categoryName}
+												<ListIcon icon={e.categoryIcon} size={22} />
+											</span>
+										{/if}
+										<div class="min-w-0 flex-1">
+											<p class="truncate font-semibold">{e.title}</p>
+											<p class="truncate text-sm">
+												{e.label}{#if e.episodeTitle}<span class="text-muted">{' · '}{e.episodeTitle}</span
+													>{/if}
+											</p>
+											<p class="cat-text flex items-center gap-1.5 text-xs font-semibold">
+												<span class="cat-fill h-2.5 w-2.5 shrink-0 rounded-[3px]"></span>
+												<span class="truncate">{e.categoryName}</span>
 											</p>
 										</div>
 									</a>

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { categoryVars } from '$lib/kinds';
 	import ImportFlow from './ImportFlow.svelte';
 
 	let { data, form } = $props();
@@ -55,13 +57,13 @@
 		{:else if form?.token}
 			<div class="card space-y-4 p-5">
 				<div>
-					<p class="font-medium">{form.fileName}</p>
+					<p class="font-display text-lg font-bold break-words">{form.fileName}</p>
 					<p class="text-sm text-muted">
 						{form.rows} rows{form.skipped ? `, ${form.skipped} skipped (unsupported type)` : ''}. Nothing has
 						been imported yet.
 					</p>
 				</div>
-				<div class="overflow-x-auto">
+				<div class="bg-bg overflow-x-auto rounded-[14px] px-3 py-2">
 					<table class="w-full text-sm">
 						<thead class="text-left text-xs text-muted">
 							<tr
@@ -72,11 +74,22 @@
 						</thead>
 						<tbody class="divide-y divide-border">
 							{#each form.summary as s (s.type)}
+								{@const list = data.categories.find((c) => c.name === s.category)}
 								<tr>
 									<td class="py-2 pr-3">{s.label}</td>
-									<td class="pr-3"
-										>{s.category}{#if s.newCategory}<span class="badge ml-1">new list</span>{/if}</td
-									>
+									<td class="pr-3">
+										<span class="flex items-center gap-2">
+											{#if list}
+												<span
+													class="cat-fill flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
+													style={categoryVars(list.color)}><ListIcon icon={list.icon} size={14} /></span
+												>
+											{/if}
+											<span
+												>{s.category}{#if s.newCategory}<span class="badge ml-1">new list</span>{/if}</span
+											>
+										</span>
+									</td>
 									<td class="pr-3 text-right tabular-nums">{s.items}</td>
 									<td class="pr-3 text-right tabular-nums">{s.existing}</td>
 									<td class="text-right tabular-nums">{s.logs}</td>
@@ -98,7 +111,7 @@
 			</div>
 		{:else}
 			<div class="card space-y-4 p-5">
-				<ol class="list-decimal space-y-1 pl-5 text-sm">
+				<ol class="list-decimal space-y-2 pl-5 text-sm marker:font-bold">
 					<li>In Yamtrack, open <strong>Settings → Import / Export</strong> and export to CSV.</li>
 					<li>Choose that file here. You'll see a preview before anything is saved.</li>
 				</ol>
@@ -155,10 +168,10 @@
 			Bring in what you've tracked somewhere else. Everything goes into your own lists, you see a preview
 			first, and importing the same file twice never doubles anything.
 		</p>
-		<ul class="space-y-3">
+		<ul class="card divide-y divide-border overflow-hidden">
 			<li>
-				<a class="card block p-4 hover:border-accent" href="/settings/import?source=yamtrack">
-					<span class="font-medium">Yamtrack</span>
+				<a class="hover:bg-surface-2 block p-4" href="/settings/import?source=yamtrack">
+					<span class="font-display block font-bold">Yamtrack</span>
 					<span class="block text-sm text-muted"
 						>In Yamtrack: Settings → Import / Export, then export to CSV.</span
 					>
@@ -166,8 +179,8 @@
 			</li>
 			{#each data.sources as s (s.id)}
 				<li>
-					<a class="card block p-4 hover:border-accent" href="/settings/import?source={s.id}">
-						<span class="font-medium">{s.label}</span>
+					<a class="hover:bg-surface-2 block p-4" href="/settings/import?source={s.id}">
+						<span class="font-display block font-bold">{s.label}</span>
 						<span class="block text-sm text-muted">{s.instructions}</span>
 					</a>
 				</li>

@@ -30,13 +30,10 @@
 			How this list looks when you open it. You can still switch at the top of the list.
 		</p>
 	</div>
-	<div class="inline-flex overflow-hidden rounded-lg border border-border">
-		{#each views as v, i (v.value)}
+	<div class="inline-flex max-w-full flex-wrap gap-1 rounded-2xl bg-bg p-1">
+		{#each views as v (v.value)}
 			<label
-				class="flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-sm hover:bg-surface-2 has-[:checked]:bg-accent-soft has-[:checked]:text-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-accent {i >
-				0
-					? 'border-l border-border'
-					: ''}"
+				class="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium hover:bg-surface-2 has-[:checked]:bg-accent has-[:checked]:text-accent-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
 			>
 				<input type="radio" name="defaultView" value={v.value} bind:group={defaultView} class="sr-only" />
 				<Icon name={v.icon} size={16} />

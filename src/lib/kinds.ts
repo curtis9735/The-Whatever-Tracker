@@ -165,22 +165,35 @@ export const PROVIDER_LABELS: Record<string, string> = {
 
 /** Accent colors a category can use (applied via a CSS variable, so no dynamic Tailwind classes). */
 export const CATEGORY_COLORS: Record<string, string> = {
-	slate: '#64748b',
-	red: '#ef4444',
-	orange: '#f97316',
-	amber: '#f59e0b',
-	lime: '#84cc16',
-	emerald: '#10b981',
-	teal: '#14b8a6',
-	sky: '#0ea5e9',
-	indigo: '#6366f1',
-	violet: '#8b5cf6',
-	pink: '#ec4899',
-	rose: '#f43f5e'
+	slate: '#4d5a6e',
+	red: '#b3261e',
+	orange: '#b8520f',
+	amber: '#f2b22c',
+	lime: '#a9cc3f',
+	emerald: '#14795a',
+	teal: '#0f7f85',
+	sky: '#0f77b0',
+	indigo: '#3d4fd8',
+	violet: '#7440cf',
+	pink: '#b0359f',
+	rose: '#cc2a68'
 };
+
+/** Colors too light for white text on them */
+const DARK_INK_COLORS = new Set(['amber', 'lime']);
 
 export function categoryColor(name: string) {
 	return CATEGORY_COLORS[name] ?? CATEGORY_COLORS.slate;
+}
+
+/** The text color to use on a solid block of a category color */
+export function categoryInk(name: string) {
+	return DARK_INK_COLORS.has(name) ? '#1c1503' : '#ffffff';
+}
+
+/** For a style attribute: sets --cat and --cat-ink, which .cat-fill, .score, .cat-text and chip-active read */
+export function categoryVars(name: string) {
+	return `--cat: ${categoryColor(name)}; --cat-ink: ${categoryInk(name)}`;
 }
 
 /** A see-through wash of a category colour, for badge and header backgrounds */

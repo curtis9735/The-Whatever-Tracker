@@ -84,7 +84,7 @@
 </script>
 
 <div class="space-y-4">
-	<div class="relative overflow-hidden rounded-2xl bg-black" style="aspect-ratio: 4 / 3">
+	<div class="relative overflow-hidden rounded-[18px] bg-black" style="aspect-ratio: 4 / 3">
 		<!-- svelte-ignore a11y_media_has_caption -->
 		<video bind:this={video} class="h-full w-full object-cover" playsinline muted></video>
 		{#if status === 'scanning'}

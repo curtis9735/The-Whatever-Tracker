@@ -24,7 +24,11 @@
 	<div class="mb-1 flex items-center justify-between">
 		<span class="label mb-0" id="{id}-label">{label}</span>
 		{#if current !== null}
-			<button type="button" class="text-xs text-muted hover:text-fg" onclick={() => (current = null)}>
+			<button
+				type="button"
+				class="text-xs font-semibold text-muted underline hover:text-fg"
+				onclick={() => (current = null)}
+			>
 				Clear
 			</button>
 		{/if}
@@ -35,9 +39,9 @@
 		{#each numbers as n (n)}
 			<button
 				type="button"
-				class="h-10 rounded-lg border text-sm font-semibold tabular-nums transition {current === n
-					? 'border-accent bg-accent text-accent-fg'
-					: 'border-border bg-surface hover:bg-surface-2'}"
+				class="h-11 rounded-xl border font-display text-base font-bold tabular-nums transition {current === n
+					? 'border-transparent bg-(--cat,var(--accent)) text-(--cat-ink,var(--accent-fg))'
+					: 'border-(--input-border) bg-bg hover:bg-surface-2'}"
 				aria-pressed={current === n}
 				aria-label="{n} out of {RATING_MAX}"
 				onclick={() => (current = n)}

@@ -13,6 +13,7 @@ import {
 	progressLabel
 } from '$lib/episodes';
 import { countsAsStarted } from '$lib/status';
+import { watchKindOf, type WatchKind } from '$lib/watching';
 import { ME, MINE_UP_NEXT, MINE_UPDATED, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN } from './access';
 import { watchedEpisodes } from './episodes';
 import { itemStrip } from './items';
@@ -27,6 +28,10 @@ type Card = Item & {
 	/** Started items: "3 days ago", and where the viewer is */
 	ago?: string;
 	line?: string;
+	/** Started items: what a check-in would be for, when it can be checked in to */
+	kind?: WatchKind | null;
+	/** Shows: the episode that is up next, when it's known */
+	next?: { season: number; episode: number } | null;
 };
 
 type StartedRow = Item & {
@@ -67,8 +72,8 @@ function startedItems(userId: number, today: string): Card[] {
 		.prepare(
 			`SELECT * FROM (
 				SELECT i.id, i.title, ${mine('status')} AS status, c.statuses, c.icon AS category_icon,
-					c.name AS category_name, im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb,
-					im.source_url AS img_source, i.user_id AS owner_id, i.provider, i.provider_kind, i.provider_id,
+					c.name AS category_name, c.color AS category_color, im.kind AS img_kind, im.path AS img_path,
+					im.thumb_path AS img_thumb, im.source_url AS img_source, i.user_id AS owner_id, i.provider, i.provider_kind, i.provider_id,
 					i.custom, ${MINE_UPDATED} AS updated,
 					COALESCE(
 						NULLIF(MAX(
@@ -96,16 +101,18 @@ function startedItems(userId: number, today: string): Card[] {
 
 	const cards: Card[] = [];
 	for (const r of rows) {
-		const line = whereTheyAre(userId, r, today);
-		if (line === null) continue;
+		const at = whereTheyAre(userId, r, today);
+		if (at === null) continue;
 		// Only what the card shows: on a shared list, `custom` holds the owner's own progress
-		const { id, title, status, statuses, category_icon, category_name } = r;
+		const { id, title, status, statuses, category_icon, category_name, category_color } = r;
 		const { img_kind, img_path, img_thumb, img_source } = r;
 		cards.push({
-			...{ id, title, status, statuses, category_icon, category_name },
+			...{ id, title, status, statuses, category_icon, category_name, category_color },
 			...{ img_kind, img_path, img_thumb, img_source },
 			ago: daysAgoLabel(r.last_used, today),
-			line
+			line: at.line,
+			kind: watchKindOf({ provider: r.provider, providerKind: r.provider_kind, providerId: r.provider_id }),
+			next: at.next
 		});
 		if (cards.length === STARTED_SHOWN) break;
 	}
@@ -114,29 +121,37 @@ function startedItems(userId: number, today: string): Card[] {
 
 /**
  * The second line of a started card: the next episode of a show linked to TMDB, else the status.
+ * With it, that next episode, so it can be checked in to (null when it isn't known).
  * Null when the viewer is caught up on the show. Only saved TMDB answers are used, however old:
  * the home page never waits for TMDB.
  */
-function whereTheyAre(userId: number, r: StartedRow, today: string): string | null {
+function whereTheyAre(
+	userId: number,
+	r: StartedRow,
+	today: string
+): { line: string; next: Card['next'] } | null {
 	const label = parseStatuses(r.statuses).find((s) => s.key === r.status)!.label;
 	const show = { provider: r.provider, providerKind: r.provider_kind, providerId: r.provider_id };
-	if (!isTrackedShow(show)) return label;
+	const unknown = { line: label, next: null };
+	if (!isTrackedShow(show)) return unknown;
 
 	const watched = watchedEpisodes(r.id, userId);
 	// Progress typed in but not yet turned into watched episodes (the owner's only)
 	const typed = r.owner_id === userId ? progressLabel(parseObject(r.custom)) : null;
-	if (!watched.length && typed) return typed;
+	if (!watched.length && typed) return { line: typed, next: null };
 
 	const saved = savedTvShow(r.provider_id!);
-	if (!saved) return label;
+	if (!saved) return unknown;
 	const b = boundarySeason(saved, today);
 	const guide = buildGuide(saved, b === null ? null : savedTvSeason(r.provider_id!, b), today);
-	if (!guide.seasons.length) return label;
+	if (!guide.seasons.length) return unknown;
 
 	const tracker = computeTracker(guide, watched);
 	// The saved answer may predate a new episode: the Calendar's dates, looked up daily, can know better
 	const next = tracker.watched < tracker.aired ? tracker.next : unwatchedRelease(userId, r.id, today);
-	return next ? `${episodeCode(next.season, next.episode)} next` : null;
+	if (!next) return null;
+	const { season, episode } = next;
+	return { line: `${episodeCode(season, episode)} next`, next: { season, episode } };
 }
 
 /** The first episode the Calendar has as out by today that the viewer hasn't watched */

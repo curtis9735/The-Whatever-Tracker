@@ -9,8 +9,8 @@
 	}: { name: string; itemCount: number; sharedWith: number; message?: string } = $props();
 </script>
 
-<section class="card border-danger/40 p-4 sm:p-5">
-	<h2 class="font-semibold text-danger">Delete this list</h2>
+<section class="card p-4 sm:p-5">
+	<h2 class="font-display text-xl font-bold text-danger">Delete this list</h2>
 	<p class="mb-3 text-sm text-muted">
 		Deletes {name} and its {itemCount}
 		{itemCount === 1 ? 'item' : 'items'}, logs and photos.

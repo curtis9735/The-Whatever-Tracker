@@ -74,7 +74,7 @@
 
 <section class="card space-y-4 p-4 sm:p-5">
 	<div>
-		<h2 class="font-semibold">Fields</h2>
+		<h2 class="font-display text-xl font-bold">Fields</h2>
 		<p class="text-sm text-muted">
 			<strong>Item fields</strong> describe the thing (distillery, vintage). <strong>Log fields</strong> are filled
 			in each time (tasting notes, who won).
@@ -84,11 +84,11 @@
 	{#each ['item', 'log'] as const as scope (scope)}
 		{@const list = fields.filter((f) => f.scope === scope)}
 		<div>
-			<h3 class="section-title mb-2">{scope === 'item' ? 'Item fields' : 'Log fields'}</h3>
+			<h3 class="text-sm font-bold text-muted mb-2">{scope === 'item' ? 'Item fields' : 'Log fields'}</h3>
 			{#if list.length === 0}
 				<p class="text-sm text-muted">None yet.</p>
 			{:else}
-				<ul class="divide-y divide-border rounded-xl border border-border">
+				<ul class="divide-y divide-border rounded-2xl bg-bg">
 					{#each list as f, i (f.uid)}
 						<li class="p-3">
 							{#if f.removed}
@@ -106,7 +106,7 @@
 								</div>
 							{:else}
 								<details open={f.id === null && f.label === justAdded}>
-									<summary class="flex cursor-pointer list-none items-center gap-2">
+									<summary class="flex min-h-10 cursor-pointer list-none items-center gap-2">
 										<span class="min-w-0 flex-1 truncate font-medium">{f.label || 'Untitled field'}</span>
 										{#if f.id === null}<span class="badge">new</span>{/if}
 										<span class="badge">{typeLabel(f.type)}</span>
@@ -189,7 +189,7 @@
 	{/each}
 
 	<!-- Not submitted directly: "Add field" puts it in the list above, saved with everything else -->
-	<div class="space-y-3 rounded-xl border border-dashed border-border p-3">
+	<div class="space-y-3 rounded-2xl bg-bg p-3">
 		<h3 class="text-sm font-medium">Add a field</h3>
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 			<input

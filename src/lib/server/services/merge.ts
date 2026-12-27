@@ -4,7 +4,7 @@ import { reindexItem } from '../search/local';
 import { listAccess, requireAccess } from './access';
 import { refreshAverageRating, refreshLastLogged } from './items';
 import { normTitle } from '$lib/import/sheet';
-import type { ImageRef } from '$lib/images';
+import { imageSrc, type ImageRef } from '$lib/images';
 
 /*
  * Merging duplicates in a list. Only the list's owner can: it removes an item for everyone the list is
@@ -419,6 +419,9 @@ export interface MergeCandidate {
 	logs: number;
 	/** Has the same name as the item being merged */
 	sameName: boolean;
+	/** The owner's own rating (only the owner merges) */
+	rating: number | null;
+	imageUrl: string | null;
 }
 
 /**
@@ -435,13 +438,18 @@ export function mergeCandidates(userId: number, itemId: number, q: string): Merg
 	const text = q.trim().toLowerCase();
 	const rows = sqlite
 		.prepare(
-			`SELECT i.id, i.title, i.subtitle, (SELECT COUNT(*) FROM item_logs l WHERE l.item_id = i.id) AS logs
-			 FROM items i WHERE i.category_id = @cat AND i.id != @id
+			`SELECT i.id, i.title, i.subtitle, i.rating, (SELECT COUNT(*) FROM item_logs l WHERE l.item_id = i.id) AS logs,
+				im.kind, im.path, im.thumb_path AS thumbPath, im.source_url AS sourceUrl
+			 FROM items i LEFT JOIN images im ON im.id = i.cover_image_id WHERE i.category_id = @cat AND i.id != @id
 			 ORDER BY i.title COLLATE NOCASE, i.id`
 		)
-		.all({ cat: item.cat, id: itemId }) as Omit<MergeCandidate, 'sameName'>[];
+		.all({ cat: item.cat, id: itemId }) as (Omit<MergeCandidate, 'sameName' | 'imageUrl'> & ImageRef)[];
 	return rows
-		.map((r) => ({ ...r, sameName: !!want && normTitle(r.title) === want }))
+		.map(({ kind, path, thumbPath, sourceUrl, ...r }) => ({
+			...r,
+			imageUrl: kind ? imageSrc({ kind, path, thumbPath, sourceUrl }) : null,
+			sameName: !!want && normTitle(r.title) === want
+		}))
 		.filter((r) =>
 			text
 				? r.title.toLowerCase().includes(text) || (r.subtitle ?? '').toLowerCase().includes(text)

@@ -119,9 +119,9 @@
 
 {#if phase === 'card'}
 	<section class="card min-w-0 p-4" aria-label="Who else did you see?">
-		<h3 class="font-semibold">Who else did you see?</h3>
+		<h3 class="font-display text-lg font-bold">Who else did you see?</h3>
 		<p class="hint">Also played here that night, from setlist.fm</p>
-		<ul class="mt-2 max-h-80 divide-y divide-border overflow-y-auto overscroll-contain">
+		<ul class="mt-2 max-h-80 divide-y-2 divide-bg overflow-y-auto overscroll-contain">
 			{#each acts as act (act.id)}
 				{@const locked = !canEdit && !act.inList}
 				<li>
@@ -172,7 +172,7 @@
 			<ul class="mt-1 flex flex-wrap gap-x-4">
 				{#each result.added as a (a.itemId)}
 					<li class="min-w-0">
-						<a class="flex min-h-11 items-center break-all text-accent underline" href="/items/{a.itemId}">
+						<a class="flex min-h-11 items-center break-all underline" href="/items/{a.itemId}">
 							{a.name}
 						</a>
 					</li>

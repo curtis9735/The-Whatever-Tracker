@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import type { JobStatus } from '$lib/import/job-types';
+	import { categoryVars } from '$lib/kinds';
+	import type { LayoutData } from '../../$types';
 
 	let { token, label }: { token: string; label: string } = $props();
 
@@ -71,6 +75,9 @@
 		}
 	}
 
+	/** The person's lists, for the color and icon of the one picked */
+	const myLists = $derived((page.data as LayoutData).categories);
+
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 	const readyStatus = $derived(status?.state === 'ready' ? status : null);
 	const unmatchedTotal = $derived(readyStatus?.preview.kinds.reduce((a, k) => a + k.unmatched, 0) ?? 0);
@@ -80,9 +87,9 @@
 
 {#if !status || status.state === 'matching'}
 	<div class="card space-y-3 p-5" aria-live="polite">
-		<p class="font-medium">Looking up your titles…</p>
+		<p class="font-display text-lg font-bold">Looking up your titles…</p>
 		{#if status?.state === 'matching' && status.total}
-			<progress class="w-full" max={status.total} value={status.done}></progress>
+			<progress class="w-full accent-[var(--accent)]" max={status.total} value={status.done}></progress>
 			<p class="text-sm text-muted">
 				{n(status.done)} of {n(status.total)} ({pct(status.done, status.total)}%). You can leave this page and
 				come back; nothing is saved until you import.
@@ -108,8 +115,8 @@
 	</div>
 {:else if status.state === 'importing'}
 	<div class="card space-y-3 p-5" aria-live="polite">
-		<p class="font-medium">Importing…</p>
-		<progress class="w-full" max={status.total || 1} value={status.done}></progress>
+		<p class="font-display text-lg font-bold">Importing…</p>
+		<progress class="w-full accent-[var(--accent)]" max={status.total || 1} value={status.done}></progress>
 		<p class="text-sm text-muted">
 			{status.total ? `${n(status.done)} of ${n(status.total)} titles` : 'Starting…'}
 		</p>
@@ -120,7 +127,7 @@
 		<p class="ok-box" role="status">Import finished.</p>
 		{#each r.kinds as k (k.kind)}
 			<div>
-				<p class="font-medium">{k.label}</p>
+				<p class="font-display font-bold">{k.label}</p>
 				<ul class="text-sm">
 					<li>
 						<strong>{n(k.newItems)}</strong> new, <strong>{n(k.updatedItems)}</strong> updated,
@@ -166,9 +173,9 @@
 
 		{#each p.kinds as k (k.kind)}
 			{@const lists = p.lists.find((l) => l.kind === k.kind)}
-			<section class="space-y-2">
-				<h2 class="font-semibold">{k.label}</h2>
-				<dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+			<section class="border-border space-y-3 border-t pt-4">
+				<h2 class="font-display text-lg font-bold">{k.label}</h2>
+				<dl class="bg-bg grid grid-cols-2 gap-x-4 gap-y-2 rounded-[14px] p-3 text-sm sm:grid-cols-3">
 					<div>
 						<dt class="text-xs text-muted">Matched</dt>
 						<dd class="tabular-nums">{n(k.items)}</dd>
@@ -209,14 +216,23 @@
 					</div>
 				</dl>
 				{#if lists}
+					{@const list = myLists.find((c) => String(c.id) === picks[k.kind])}
 					<label class="block text-sm">
 						<span class="text-xs text-muted">Goes into</span>
-						<select class="input mt-1 py-2" bind:value={picks[k.kind]}>
-							{#each lists.options as o (o.id)}
-								<option value={String(o.id)}>{o.name} ({n(o.itemCount)} items)</option>
-							{/each}
-							<option value="new">New list: {lists.newName}</option>
-						</select>
+						<span class="mt-1 flex items-center gap-2">
+							{#if list}
+								<span
+									class="cat-fill flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px]"
+									style={categoryVars(list.color)}><ListIcon icon={list.icon} size={20} /></span
+								>
+							{/if}
+							<select class="input min-w-0 flex-1 py-2" bind:value={picks[k.kind]}>
+								{#each lists.options as o (o.id)}
+									<option value={String(o.id)}>{o.name} ({n(o.itemCount)} items)</option>
+								{/each}
+								<option value="new">New list: {lists.newName}</option>
+							</select>
+						</span>
 					</label>
 				{/if}
 			</section>

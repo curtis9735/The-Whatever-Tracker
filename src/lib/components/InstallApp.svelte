@@ -47,7 +47,7 @@
 	<div class="space-y-3">
 		<h2 class="section-title px-1">This device</h2>
 		<section class="card p-4 sm:p-5">
-			<h2 class="mb-1 font-semibold">Install on your phone</h2>
+			<h3 class="font-display mb-1 font-bold">Install on your phone</h3>
 			<p class="mb-3 text-sm text-muted">
 				Add the tracker to your home screen. It opens full screen like an app, without the browser bars.
 			</p>

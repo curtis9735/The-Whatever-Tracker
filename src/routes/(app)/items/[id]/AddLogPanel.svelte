@@ -84,7 +84,7 @@
 			method="POST"
 			action="?/addLog"
 			enctype="multipart/form-data"
-			class="card mb-5 scroll-mt-20 space-y-4 p-4"
+			class="scroll-mt-20 space-y-4 rounded-[18px] bg-surface p-4 not-last:mb-3"
 			use:enhance={({ cancel, formData }) => {
 				savedOffline = null;
 				const entryId = newEntryId();
@@ -136,12 +136,14 @@
 				locationLabel={data.canSetlist ? 'Venue' : 'Where'}
 			/>
 			<ImagePicker prefix="logimg_" label="Photos" />
-			<div class="flex gap-2">
-				<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save log'}</button>
+			<div class="flex flex-col gap-2 sm:flex-row">
+				<button class="btn btn-primary w-full sm:w-auto" disabled={busy}
+					>{busy ? 'Saving…' : 'Save log'}</button
+				>
 				<button type="button" class="btn" onclick={() => (open = false)}>Cancel</button>
 			</div>
 		</form>
 	{/key}
 {/if}
-{#if form?.warning}<p class="error-box mb-3" role="alert">{form.warning}</p>{/if}
-{#if savedOffline}<p class="ok-box mb-3" role="status">{savedOffline}</p>{/if}
+{#if form?.warning}<p class="error-box not-last:mb-3" role="alert">{form.warning}</p>{/if}
+{#if savedOffline}<p class="ok-box not-last:mb-3" role="status">{savedOffline}</p>{/if}

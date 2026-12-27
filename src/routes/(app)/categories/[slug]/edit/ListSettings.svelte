@@ -4,7 +4,10 @@
 	import { enhance } from '$app/forms';
 	import { unsavedChanges } from '$lib/unsaved.svelte';
 	import { page } from '$app/state';
+	import Icon from '$lib/components/Icon.svelte';
 	import IconPicker from '$lib/components/IconPicker.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
+	import { categoryVars } from '$lib/kinds';
 	import { RELEASE_KINDS } from '$lib/calendar';
 	import { usableView, type ListView } from '$lib/list-view';
 	import DeleteListCard from './DeleteListCard.svelte';
@@ -83,11 +86,18 @@
 {:else}
 	<div class="mx-auto max-w-3xl space-y-8">
 		<div>
-			<BackLink href="/c/{c.slug}" class="mb-3"
-				>{c.icon}
-				{c.name}</BackLink
+			<BackLink href="/c/{c.slug}" class="mb-3">
+				<ListIcon icon={c.icon} size={16} />
+				{c.name}
+			</BackLink>
+			<!-- Wears the color as picked, so a new one can be seen before saving -->
+			<div
+				class="cat-fill flex items-center justify-between gap-4 rounded-[18px] px-5 py-4"
+				style={categoryVars(color)}
 			>
-			<h1 class="text-2xl font-semibold tracking-tight">List settings</h1>
+				<h1 class="font-display text-3xl font-extrabold tracking-tight">List settings</h1>
+				<ListIcon icon={c.icon} size={40} class="shrink-0" />
+			</div>
 			{#if data.isNew}
 				<p class="mt-1 text-sm text-muted">
 					Your list is ready. Add the fields you want to track for each item below, then press Save.
@@ -114,7 +124,7 @@
 			}}
 		>
 			<section class="card space-y-5 p-4 sm:p-5">
-				<h2 class="font-semibold">Basics</h2>
+				<h2 class="font-display text-xl font-bold">Basics</h2>
 				<div class="flex gap-3">
 					<div class="w-20" onclick={changed} role="presentation">
 						<label class="label" for="icon">Icon</label>
@@ -130,15 +140,17 @@
 
 				<fieldset>
 					<legend class="label">Color</legend>
-					<div class="flex flex-wrap gap-2">
-						{#each data.colors as [name, hex] (name)}
+					<div class="grid grid-cols-6 gap-3 p-1 sm:grid-cols-12 sm:gap-2">
+						{#each data.colors as [name] (name)}
 							<label class="cursor-pointer">
 								<input type="radio" name="color" value={name} bind:group={color} class="peer sr-only" />
 								<span
-									class="block h-8 w-8 rounded-full ring-offset-2 ring-offset-surface peer-checked:ring-2 peer-checked:ring-fg peer-focus-visible:ring-2 peer-focus-visible:ring-accent"
-									style="background: {hex}"
+									class="cat-fill flex h-11 w-full items-center justify-center rounded-[14px] ring-offset-2 ring-offset-surface peer-checked:ring-2 peer-checked:ring-fg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-fg peer-checked:[&>svg]:opacity-100"
+									style={categoryVars(name)}
 									title={name}
-								></span>
+								>
+									<Icon name="check" size={22} class="opacity-0" />
+								</span>
 							</label>
 						{/each}
 					</div>
@@ -189,7 +201,7 @@
 
 		<!-- One Save for the whole page, always in reach -->
 		<div class="sticky-actions z-10">
-			<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
+			<div class="card flex flex-wrap items-center gap-3 bg-bg p-3 shadow-lg">
 				<button class="btn btn-primary" form="list-settings-form" disabled={saving}
 					>{saving ? 'Saving…' : 'Save settings'}</button
 				>

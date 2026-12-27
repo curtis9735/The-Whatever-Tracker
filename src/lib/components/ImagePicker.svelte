@@ -108,7 +108,7 @@
 	{#if previews.length}
 		<div class="mt-3 flex flex-wrap items-center gap-2">
 			{#each previews as p (p.key)}
-				<img src={p.url} alt="" class="h-20 w-20 rounded-lg border border-border object-cover" />
+				<img src={p.url} alt="" class="h-20 w-20 rounded-2xl object-cover" />
 			{/each}
 			<button type="button" class="btn btn-ghost btn-sm" onclick={clearFiles}>Remove</button>
 		</div>

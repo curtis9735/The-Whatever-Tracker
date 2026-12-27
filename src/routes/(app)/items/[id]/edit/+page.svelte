@@ -2,6 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import ItemForm from '$lib/components/ItemForm.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
+	import { categoryVars } from '$lib/kinds';
 	import { PROGRESS_KEYS } from '$lib/episodes';
 	import { unsavedChanges } from '$lib/unsaved.svelte';
 
@@ -20,9 +22,9 @@
 	></svelte:head
 >
 
-<div class="mx-auto max-w-2xl">
+<div class="mx-auto max-w-2xl" style={categoryVars(cat.color)}>
 	{#if data.canEdit}
-		<h1 class="mb-5 text-2xl font-semibold tracking-tight">Edit details</h1>
+		{@render header('Edit details', cat.name)}
 
 		{#if data.lists.length > 1}
 			<div class="mb-5">
@@ -82,7 +84,7 @@
 				/>
 			{/key}
 			<div class="sticky-actions">
-				<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
+				<div class="card flex flex-wrap items-center gap-3 bg-bg p-3 shadow-lg">
 					<button class="btn btn-primary flex-1 sm:flex-none" disabled={busy}
 						>{busy ? 'Saving…' : 'Save changes'}</button
 					>
@@ -93,12 +95,11 @@
 		</form>
 	{:else}
 		<!-- Shared to view: the item stays as it is; this is the viewer's own progress -->
-		<h1 class="text-2xl font-semibold tracking-tight">Your progress</h1>
-		<p class="mt-1 mb-5 text-muted">{data.item.title}</p>
+		{@render header('Your progress', data.item.title)}
 
 		<form
 			method="POST"
-			class="space-y-4"
+			class="space-y-4 rounded-[18px] bg-surface p-4 sm:p-5"
 			bind:this={formEl}
 			use:enhance={() => {
 				busy = true;
@@ -141,3 +142,13 @@
 		</form>
 	{/if}
 </div>
+
+{#snippet header(heading: string, sub: string)}
+	<div class="cat-fill mb-5 flex items-center justify-between gap-4 rounded-[18px] px-5 py-4">
+		<div class="min-w-0">
+			<h1 class="font-display text-3xl font-extrabold tracking-tight">{heading}</h1>
+			<p class="mt-1 break-words">{sub}</p>
+		</div>
+		<ListIcon icon={cat.icon} size={40} class="shrink-0" />
+	</div>
+{/snippet}

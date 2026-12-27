@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
-	import Rating from './Rating.svelte';
+	import ListIcon from './ListIcon.svelte';
+	import ScoreBlock from './ScoreBlock.svelte';
 
 	let {
 		href,
@@ -23,9 +24,13 @@
 	let broken = $state(false);
 </script>
 
-<a {href} class="group block">
+<!-- The list's color (--cat) comes from the page around the card -->
+<a {href} class="group block min-w-0">
 	<div
-		class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-4xl"
+		class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl {item.cover &&
+		!broken
+			? 'bg-surface-2'
+			: 'cat-fill'}"
 	>
 		{#if item.cover && !broken}
 			<img
@@ -36,20 +41,19 @@
 				onerror={() => (broken = true)}
 			/>
 		{:else}
-			<span aria-hidden="true">{icon}</span>
+			<ListIcon {icon} size={56} />
 		{/if}
 		{#if item.favorite}
-			<span class="absolute top-2 right-2 rounded-full bg-black/50 p-1 text-rose-400">
+			<span class="absolute top-2 right-2 rounded-full bg-black/55 p-1.5 text-white">
 				<Icon name="heart" size={14} filled />
 			</span>
 		{/if}
-		{#if item.rating !== null}
-			<span class="absolute bottom-2 left-2 rounded-lg bg-black/60 px-1.5 py-0.5 text-xs text-white">
-				<Rating value={item.rating} />
-			</span>
-		{/if}
+		<!-- A white block with dark text, readable on any cover -->
+		<span class="absolute bottom-2.5 left-2.5 flex" style="--cat: #ffffff; --cat-ink: #15171c">
+			<ScoreBlock value={item.rating} />
+		</span>
 	</div>
-	<p class="line-clamp-2 text-sm leading-snug font-medium">{item.title}</p>
+	<p class="line-clamp-2 text-sm leading-snug font-bold break-words">{item.title}</p>
 	<p class="truncate text-xs text-muted">
 		{[item.statusLabel, item.extra || item.subtitle].filter(Boolean).join(' · ')}
 	</p>

@@ -12,6 +12,7 @@
 	} from '$lib/watching';
 	import { clockNow, clockReady, clockTime, watchForms } from '$lib/watching-ui.svelte';
 	import Icon from './Icon.svelte';
+	import ListIcon from './ListIcon.svelte';
 
 	// A live check-in (Watching now) or one that just finished (Rate it / Undo). Three sizes:
 	// 'bar' (the now-watching bar on every page), 'card' (the item page) and 'full' (/watching).
@@ -31,6 +32,14 @@
 		/** After any change (the episode tracker fetches its seasons again) */
 		onchanged?: () => void;
 	} = $props();
+
+	// The card is a solid accent block, so what sits on it is drawn in the accent's text color
+	const filled = 'btn bg-accent-fg text-accent hover:bg-accent-fg hover:brightness-90';
+	const soft = 'btn bg-accent-fg/15 text-accent-fg hover:bg-accent-fg/25';
+	const quiet = 'btn btn-ghost text-accent-fg hover:bg-accent-fg/15';
+	const link = 'font-semibold underline underline-offset-2';
+	const barColors =
+		'[--bar-fill:var(--accent-fg)] [--bar-track:color-mix(in_srgb,var(--accent-fg)_28%,transparent)]';
 
 	const forms = watchForms(() => onchanged?.());
 	const ui = forms.ui;
@@ -60,19 +69,19 @@
 	);
 </script>
 
-{#snippet poster(cls: string, iconCls: string)}
-	<span class="flex shrink-0 items-center justify-center overflow-hidden bg-surface-2 {cls}">
+{#snippet poster(cls: string, iconSize: number)}
+	<span class="flex shrink-0 items-center justify-center overflow-hidden bg-accent-fg/15 {cls}">
 		{#if cover}
 			<img src={cover} alt="" class="h-full w-full object-cover" />
-		{:else}
-			<span class={iconCls} aria-hidden="true">{target?.categoryIcon}</span>
+		{:else if target}
+			<ListIcon icon={target.categoryIcon} size={iconSize} />
 		{/if}
 	</span>
 {/snippet}
 
 {#snippet progress(cls: string)}
 	{#if live}
-		<ProgressBar {pct} label="Time watched" now={pct} valuetext={leftText} smooth class={cls} />
+		<ProgressBar {pct} label="Time watched" now={pct} valuetext={leftText} smooth class="{barColors} {cls}" />
 	{/if}
 {/snippet}
 
@@ -91,10 +100,10 @@
 {#snippet liveButtons(size: string)}
 	{#if live}
 		<div class="flex flex-wrap gap-2">
-			{@render pauseForm(`btn ${size}`, 16, true)}
+			{@render pauseForm(`${soft} ${size}`, 16, true)}
 			<form method="POST" action="/watching?/finish" use:enhance={forms.submit()}>
 				<input type="hidden" name="id" value={live.id} />
-				<button class="btn btn-primary {size}" disabled={ui.busy}>
+				<button class="{filled} {size}" disabled={ui.busy}>
 					<Icon name="check" size={16} /> Mark watched now
 				</button>
 			</form>
@@ -104,7 +113,7 @@
 				use:enhance={forms.submit({ confirm: 'Cancel this check-in? Nothing is marked watched.' })}
 			>
 				<input type="hidden" name="id" value={live.id} />
-				<button class="btn btn-ghost {size} text-danger" disabled={ui.busy}>
+				<button class="{quiet} {size}" disabled={ui.busy}>
 					<Icon name="x" size={16} /> Cancel check-in
 				</button>
 			</form>
@@ -117,11 +126,11 @@
 	{#if finished}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 {cls}">
 			{#if finished.logId}
-				<a class="text-accent hover:underline" href="/logs/{finished.logId}/edit">Rate it</a>
+				<a class={link} href="/logs/{finished.logId}/edit">Rate it</a>
 			{/if}
 			<form method="POST" action="/watching?/undo" use:enhance={forms.submit()}>
 				<input type="hidden" name="id" value={finished.id} />
-				<button class="text-accent hover:underline" disabled={ui.busy}>Undo</button>
+				<button class={link} disabled={ui.busy}>Undo</button>
 			</form>
 		</div>
 	{/if}
@@ -131,7 +140,7 @@
 	{#if finished}
 		<form method="POST" action="/watching?/dismiss" use:enhance={forms.submit()}>
 			<input type="hidden" name="id" value={finished.id} />
-			<button class="btn btn-ghost btn-icon min-h-8 w-8 text-muted" disabled={ui.busy} aria-label="Dismiss">
+			<button class="{quiet} btn-icon min-h-8 w-8" disabled={ui.busy} aria-label="Dismiss">
 				<Icon name="x" size={16} />
 			</button>
 		</form>
@@ -142,22 +151,20 @@
 	<p class="sr-only" aria-live="polite">{stateText}</p>
 
 	{#if variant === 'bar'}
-		<div
-			class="flex items-center gap-3 rounded-2xl border border-border bg-surface p-2 shadow-lg md:shadow-none"
-		>
+		<div class="flex items-center gap-3 rounded-2xl bg-accent p-2 text-accent-fg shadow-lg md:shadow-none">
 			{#if live}
 				<a href="/watching" class="flex min-w-0 flex-1 items-center gap-3">
-					{@render poster('h-12 w-9 rounded-md', 'text-lg')}
+					{@render poster('h-14 w-10 rounded-[10px]', 20)}
 					<span class="min-w-0 flex-1">
-						<span class="block truncate text-sm font-medium">{live.title}</span>
-						{#if label}<span class="block truncate text-xs text-muted">{label}</span>{/if}
-						{@render progress('mt-1 h-1')}
-						<span class="mt-0.5 block text-xs text-muted tabular-nums">{leftText}</span>
+						<span class="block truncate text-sm font-semibold">{live.title}</span>
+						{#if label}<span class="block truncate text-xs opacity-80">{label}</span>{/if}
+						{@render progress('mt-1 h-1.5')}
+						<span class="mt-0.5 block font-display text-xs font-bold tabular-nums">{leftText}</span>
 					</span>
 				</a>
-				{@render pauseForm('btn btn-ghost btn-icon shrink-0', 20, false)}
+				{@render pauseForm(`${quiet} btn-icon shrink-0`, 20, false)}
 			{:else if finished}
-				<Icon name="check" size={18} class="ml-1 shrink-0 text-accent" />
+				<Icon name="check" size={18} class="ml-1 shrink-0" />
 				<div class="min-w-0 flex-1 text-sm">
 					<a href="/items/{finished.itemId}" class="line-clamp-2 hover:underline">{watchedText}</a>
 					{@render finishedActions('text-xs')}
@@ -166,23 +173,21 @@
 			{/if}
 		</div>
 	{:else if variant === 'card'}
-		<div class="rounded-xl bg-accent-soft p-4">
+		<div class="rounded-[18px] bg-accent p-4 text-accent-fg">
 			{#if live}
 				<div class="flex items-baseline justify-between gap-3">
-					<p class="text-xs font-semibold tracking-wide text-accent uppercase">
-						{paused ? 'Paused' : 'Watching now'}
-					</p>
+					<p class="text-sm font-semibold">{paused ? 'Paused' : 'Watching now'}</p>
 					{#if !paused && clockReady()}
-						<p class="text-xs text-muted tabular-nums">{`Ends ${clockTime(live.endsAt)}`}</p>
+						<p class="text-xs tabular-nums opacity-80">{`Ends ${clockTime(live.endsAt)}`}</p>
 					{/if}
 				</div>
-				{#if label}<p class="mt-1 font-medium">{label}</p>{/if}
-				{@render progress('mt-2 h-2')}
-				<p class="mt-1 text-sm tabular-nums">{leftText}</p>
+				{#if label}<p class="mt-0.5 text-sm opacity-80">{label}</p>{/if}
+				<p class="mt-2 font-display text-3xl font-extrabold tabular-nums">{leftText}</p>
+				{@render progress('mt-2 h-3')}
 				<div class="mt-3">{@render liveButtons('btn-sm')}</div>
 			{:else if finished}
 				<div class="flex items-start gap-2 text-sm">
-					<Icon name="check" size={16} class="mt-0.5 shrink-0 text-accent" />
+					<Icon name="check" size={16} class="mt-0.5 shrink-0" />
 					<div class="min-w-0 flex-1">
 						<p>{watchedText}</p>
 						{@render finishedActions('mt-1')}
@@ -192,20 +197,22 @@
 			{/if}
 		</div>
 	{:else}
-		<div class="mx-auto flex max-w-md flex-col items-center text-center">
-			{@render poster('aspect-[2/3] w-44 rounded-2xl shadow-lg sm:w-56', 'text-6xl')}
-			<p class="mt-6 text-xs font-semibold tracking-wide text-accent uppercase">
+		<div
+			class="mx-auto flex max-w-md flex-col items-center rounded-[18px] bg-accent p-6 text-center text-accent-fg"
+		>
+			{@render poster('aspect-[2/3] w-44 rounded-2xl sm:w-56', 64)}
+			<p class="mt-6 text-sm font-semibold opacity-80">
 				{live ? (paused ? 'Paused' : 'Watching now') : 'Watched'}
 			</p>
-			<h2 class="mt-1 text-2xl leading-tight font-semibold tracking-tight">{target.title}</h2>
-			{#if label}<p class="mt-1 text-muted">{label}</p>{/if}
+			<h2 class="mt-1 font-display text-3xl leading-tight font-extrabold break-words">{target.title}</h2>
+			{#if label}<p class="mt-1 opacity-80">{label}</p>{/if}
 
 			{#if live}
-				<p class="mt-6 text-5xl font-semibold tracking-tight tabular-nums">
+				<p class="mt-6 font-display text-5xl font-extrabold tabular-nums sm:text-6xl">
 					{finishing ? 'Finishing…' : formatLength(left)}
 				</p>
 				{#if !finishing}
-					<p class="mt-1 text-sm text-muted">
+					<p class="mt-1 text-sm opacity-80">
 						{paused
 							? 'left · Paused'
 							: live.runtimeKnown
@@ -213,9 +220,9 @@
 								: 'left, roughly (TMDB doesn’t say how long it is)'}
 					</p>
 				{/if}
-				{@render progress('mt-6 h-3 w-full')}
+				{@render progress('mt-6 h-4 w-full')}
 				<!-- Clock times once the browser's clock runs (the server's time zone may not be theirs) -->
-				<p class="mt-3 min-h-5 text-sm text-muted tabular-nums">
+				<p class="mt-3 min-h-5 text-sm tabular-nums opacity-80">
 					{#if clockReady()}
 						{`Checked in ${clockTime(live.checkedInAt)}`}{paused ? '' : ` · ends ${clockTime(live.endsAt)}`}
 					{/if}
@@ -223,14 +230,14 @@
 				<div class="mt-8 flex w-full flex-col gap-2">
 					<form method="POST" action="/watching?/{paused ? 'resume' : 'pause'}" use:enhance={forms.submit()}>
 						<input type="hidden" name="id" value={live.id} />
-						<button class="btn min-h-12 w-full text-base" disabled={ui.busy}>
+						<button class="{soft} min-h-12 w-full text-base" disabled={ui.busy}>
 							<Icon name={paused ? 'play' : 'pause'} size={20} />
 							{paused ? 'Resume' : 'Pause'}
 						</button>
 					</form>
 					<form method="POST" action="/watching?/finish" use:enhance={forms.submit()}>
 						<input type="hidden" name="id" value={live.id} />
-						<button class="btn btn-primary min-h-12 w-full text-base" disabled={ui.busy}>
+						<button class="{filled} min-h-12 w-full text-base" disabled={ui.busy}>
 							<Icon name="check" size={20} /> Mark watched now
 						</button>
 					</form>
@@ -240,37 +247,41 @@
 						use:enhance={forms.submit({ confirm: 'Cancel this check-in? Nothing is marked watched.' })}
 					>
 						<input type="hidden" name="id" value={live.id} />
-						<button class="btn btn-ghost min-h-12 w-full text-base text-danger" disabled={ui.busy}>
+						<button class="{quiet} min-h-12 w-full text-base" disabled={ui.busy}>
 							<Icon name="x" size={20} /> Cancel check-in
 						</button>
 					</form>
 				</div>
 			{:else if finished}
 				<p class="mt-6 flex items-center gap-2">
-					<Icon name="check" size={18} class="text-accent" />
+					<Icon name="check" size={18} />
 					{finished.statusLabel ? `Marked watched · Now ${finished.statusLabel}` : 'Marked watched'}
 				</p>
 				<div class="mt-6 flex w-full flex-col gap-2">
 					{#if finished.logId}
-						<a class="btn btn-primary min-h-12 w-full text-base" href="/logs/{finished.logId}/edit">
+						<a class="{filled} min-h-12 w-full text-base" href="/logs/{finished.logId}/edit">
 							<Icon name="star" size={20} /> Rate it
 						</a>
 					{/if}
 					<form method="POST" action="/watching?/undo" use:enhance={forms.submit()}>
 						<input type="hidden" name="id" value={finished.id} />
-						<button class="btn min-h-12 w-full text-base" disabled={ui.busy}>Undo</button>
+						<button class="{soft} min-h-12 w-full text-base" disabled={ui.busy}>Undo</button>
 					</form>
 					<form method="POST" action="/watching?/dismiss" use:enhance={forms.submit()}>
 						<input type="hidden" name="id" value={finished.id} />
-						<button class="btn btn-ghost min-h-12 w-full text-base" disabled={ui.busy}>Dismiss</button>
+						<button class="{quiet} min-h-12 w-full text-base" disabled={ui.busy}>Dismiss</button>
 					</form>
 				</div>
 			{/if}
-			<a class="mt-6 text-sm text-accent hover:underline" href="/items/{target.itemId}">
+			<a class="mt-6 text-sm {link}" href="/items/{target.itemId}">
 				{`Open ${target.title}`}
 			</a>
 		</div>
 	{/if}
 
-	{#if ui.problem}<p class="error-box mt-2" role="alert">{ui.problem}</p>{/if}
+	{#if ui.problem}
+		<div class="mt-2 rounded-2xl bg-bg">
+			<p class="error-box" role="alert">{ui.problem}</p>
+		</div>
+	{/if}
 {/if}

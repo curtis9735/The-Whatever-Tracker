@@ -1,9 +1,11 @@
 <script lang="ts">
-	import BackLink from '$lib/components/BackLink.svelte';
 	import { formatDate } from '$lib/dates';
 	import Icon from '$lib/components/Icon.svelte';
-	import Rating from '$lib/components/Rating.svelte';
-	import { categoryTint } from '$lib/kinds';
+	import ListIcon from '$lib/components/ListIcon.svelte';
+	import ScoreBlock from '$lib/components/ScoreBlock.svelte';
+	import Stamp from '$lib/components/Stamp.svelte';
+	import { categoryVars } from '$lib/kinds';
+	import { toDisplay } from '$lib/ratings';
 	import { setlistSections } from '$lib/setlists';
 
 	let { data } = $props();
@@ -11,6 +13,8 @@
 	const base = $derived(`/s/${data.token}`);
 	const hero = $derived(item.images[0] ?? null);
 	const whose = $derived(`${item.list.owner}'s ${item.list.name}`);
+	const score = $derived(toDisplay(item.rating));
+	const logCount = $derived(item.logs.length + item.moreLogs);
 
 	let heroBroken = $state(false);
 
@@ -27,117 +31,143 @@
 
 <svelte:head><title>{item.title} · {whose} · The Whatever Tracker</title></svelte:head>
 
-<BackLink href={base} class="mb-4"
-	>{item.list.icon}
-	{item.list.name}</BackLink
->
-
-<div class="space-y-8">
-	<section class="flex gap-4 sm:gap-6">
-		<div
-			class="flex aspect-[3/4] w-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-surface-2 text-5xl sm:w-52"
-			style="box-shadow: 0 0 0 1px {categoryTint(item.list.color, 25)}"
-		>
-			{#if hero && !heroBroken}
-				<a href={hero.full} target="_blank" rel="noopener noreferrer" class="block h-full w-full">
-					<img
-						src={hero.thumb}
-						alt=""
-						class="h-full w-full object-cover"
-						onerror={() => (heroBroken = true)}
-					/>
-				</a>
-			{:else}
-				<span aria-hidden="true">{item.list.icon}</span>
-			{/if}
-		</div>
-		<div class="min-w-0 flex-1 space-y-2">
-			<h1 class="text-2xl leading-tight font-semibold tracking-tight">{item.title}</h1>
-			{#if item.subtitle}<p class="text-muted">{item.subtitle}</p>{/if}
-			<div class="flex flex-wrap items-center gap-2">
-				{#if item.statusLabel}<span class="badge">{item.statusLabel}</span>{/if}
-				{#if item.favorite}
-					<span class="inline-flex items-center gap-1 text-sm text-rose-500">
-						<Icon name="heart" size={14} filled /> Favorite
-					</span>
-				{/if}
-				<Rating value={item.rating} class="text-lg" />
-			</div>
-			{#if item.genres.length || item.tags.length}
-				<div class="flex flex-wrap gap-1.5">
-					{#each item.genres as g, gi (gi)}<span class="badge">{g}</span>{/each}
-					{#each item.tags as t, ti (ti)}<span class="chip">{`#${t}`}</span>{/each}
+<div style={categoryVars(item.list.color)}>
+	<section class="cat-fill on-cat">
+		<div class="mx-auto max-w-3xl px-4 pt-2 pb-5 sm:pt-6 sm:pb-8">
+			<a href={base} class="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold">
+				<Icon name="chevron-left" size={18} />
+				<ListIcon icon={item.list.icon} size={16} />
+				{item.list.name}
+			</a>
+			<div class="flex gap-4 sm:gap-6">
+				<div
+					class="flex aspect-[2/3] w-32 shrink-0 items-center justify-center self-start overflow-hidden rounded-2xl sm:w-52"
+					style="background: color-mix(in srgb, var(--cat-ink) 16%, var(--cat))"
+				>
+					{#if hero && !heroBroken}
+						<a href={hero.full} target="_blank" rel="noopener noreferrer" class="block h-full w-full">
+							<img
+								src={hero.thumb}
+								alt=""
+								class="h-full w-full object-cover"
+								onerror={() => (heroBroken = true)}
+							/>
+						</a>
+					{:else}
+						<ListIcon icon={item.list.icon} size={64} />
+					{/if}
 				</div>
-			{/if}
-			<p class="text-xs text-muted">{whose}</p>
+				<div class="flex min-w-0 flex-1 flex-col gap-2">
+					<h1 class="font-display text-3xl leading-tight font-extrabold break-words sm:text-5xl">
+						{item.title}
+					</h1>
+					{#if item.subtitle}<p class="font-medium break-words">{item.subtitle}</p>{/if}
+					<p class="text-sm font-medium break-words">{whose}</p>
+					<div class="mt-auto space-y-2 pt-2">
+						{#if item.statusLabel || item.favorite}
+							<div class="flex flex-wrap items-center gap-3">
+								{#if item.statusLabel}
+									<span class="rounded-[10px] border border-current px-2.5 py-1 text-sm font-bold">
+										{item.statusLabel}
+									</span>
+								{/if}
+								{#if item.favorite}
+									<span class="inline-flex items-center gap-1 text-sm font-bold">
+										<Icon name="heart" size={16} filled /> Favorite
+									</span>
+								{/if}
+							</div>
+						{/if}
+						{#if score !== null}
+							<p
+								class="font-display text-6xl leading-none font-extrabold tabular-nums sm:text-7xl"
+								title="Rating"
+							>
+								<span aria-hidden="true">{score.toFixed(1)}</span>
+								<span class="sr-only">{`${score} out of 10`}</span>
+							</p>
+						{/if}
+					</div>
+				</div>
+			</div>
 		</div>
 	</section>
 
-	{#if item.description}
-		<p class="text-sm leading-relaxed whitespace-pre-line">{item.description}</p>
-	{/if}
-
-	{#if item.fields.length || item.facts.length}
-		<section>
-			<h2 class="section-title mb-2">Details</h2>
-			<dl class="card divide-y divide-border text-sm">
-				{#each item.fields as f, fi (fi)}
-					<div class="flex gap-3 p-3">
-						<dt class="w-2/5 shrink-0 text-muted sm:w-1/4">{f.label}</dt>
-						<dd class="min-w-0 flex-1 break-words whitespace-pre-line">{f.value}</dd>
-					</div>
-				{/each}
-				{#each item.facts as f, fi (fi)}
-					<div class="flex gap-3 p-3">
-						<dt class="w-2/5 shrink-0 text-muted sm:w-1/4">{f.label}</dt>
-						<dd class="min-w-0 flex-1 break-words">{f.value}</dd>
-					</div>
-				{/each}
-			</dl>
-		</section>
-	{/if}
-
-	{#if item.images.length > 1}
-		<section>
-			<h2 class="section-title mb-2">Photos</h2>
-			<div class="flex flex-wrap gap-2">
-				{#each item.images as img, ii (ii)}
-					<a
-						href={img.full}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="h-24 w-24 overflow-hidden rounded-lg bg-surface-2"
-					>
-						<img src={img.thumb} alt="" loading="lazy" class="h-full w-full object-cover" />
-					</a>
-				{/each}
+	<div class="mx-auto max-w-3xl space-y-8 px-4 pt-5">
+		{#if item.genres.length || item.tags.length}
+			<div class="flex flex-wrap gap-1.5">
+				{#each item.genres as g, gi (gi)}<span class="badge">{g}</span>{/each}
+				{#each item.tags as t, ti (ti)}<span class="badge">{`#${t}`}</span>{/each}
 			</div>
-		</section>
-	{/if}
-
-	<section>
-		<h2 class="section-title mb-3">History</h2>
-		{#if plays}
-			<p class="card mb-4 flex items-center gap-2 p-3 text-sm">
-				<Icon name="music" size={14} class="shrink-0 text-accent" />
-				{plays}
-			</p>
 		{/if}
-		{#if item.logs.length === 0}
-			{#if !plays}<p class="text-sm text-muted">Nothing logged yet.</p>{/if}
-		{:else}
-			<ol class="relative space-y-4 border-l-2 border-border pl-5">
-				{#each item.logs as log, li (log.id)}
-					<li class="relative">
-						<span class="absolute top-1.5 -left-[27px] h-3 w-3 rounded-full border-2 border-bg bg-accent"
-						></span>
-						<div class="card p-4">
+
+		{#if item.description}
+			<p class="text-sm leading-relaxed whitespace-pre-line">{item.description}</p>
+		{/if}
+
+		{#if item.fields.length || item.facts.length}
+			<section>
+				<h2 class="mb-2 font-display text-xl font-extrabold">Details</h2>
+				<dl class="divide-y divide-border rounded-[18px] bg-surface text-sm">
+					{#each item.fields as f, fi (fi)}
+						<div class="flex gap-3 p-3">
+							<dt class="w-2/5 shrink-0 text-muted sm:w-1/4">{f.label}</dt>
+							<dd class="min-w-0 flex-1 break-words whitespace-pre-line">{f.value}</dd>
+						</div>
+					{/each}
+					{#each item.facts as f, fi (fi)}
+						<div class="flex gap-3 p-3">
+							<dt class="w-2/5 shrink-0 text-muted sm:w-1/4">{f.label}</dt>
+							<dd class="min-w-0 flex-1 break-words">{f.value}</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{/if}
+
+		{#if item.images.length > 1}
+			<section>
+				<h2 class="mb-2 font-display text-xl font-extrabold">Photos</h2>
+				<div class="flex flex-wrap gap-2">
+					{#each item.images as img, ii (ii)}
+						<a
+							href={img.full}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="h-24 w-24 overflow-hidden rounded-[10px] bg-surface-2"
+						>
+							<img src={img.thumb} alt="" loading="lazy" class="h-full w-full object-cover" />
+						</a>
+					{/each}
+				</div>
+			</section>
+		{/if}
+
+		<section class="rounded-[18px] bg-surface p-4">
+			<div class="mb-3 flex items-baseline justify-between gap-3">
+				<h2 class="font-display text-xl font-extrabold">Dates logged</h2>
+				{#if logCount}
+					<p class="text-sm text-muted">{logCount === 1 ? 'Once' : `${logCount} times`}</p>
+				{/if}
+			</div>
+			{#if plays}
+				<p class="mb-3 flex items-center gap-2 rounded-[14px] bg-bg p-3 text-sm">
+					<Icon name="music" size={14} class="shrink-0" />
+					{plays}
+				</p>
+			{/if}
+			{#if item.logs.length === 0}
+				{#if !plays}<p class="text-sm text-muted">Nothing logged yet.</p>{/if}
+			{:else}
+				<ol class="divide-y divide-border border-t border-border">
+					{#each item.logs as log, li (log.id)}
+						<li class="py-3 last:pb-0">
 							<div class="flex items-start gap-3">
 								<div class="min-w-0 flex-1">
-									<p class="font-medium">{formatDate(log.date)}</p>
+									<p class="mb-1 text-lg"><Stamp date={log.date} /></p>
 									{#if log.episodes}
 										<p class="flex items-center gap-1 text-sm">
-											<Icon name="check" size={14} class="shrink-0 text-accent" />
+											<Icon name="check" size={14} class="shrink-0" />
 											<span>{log.episodes}</span>
 										</p>
 									{/if}
@@ -148,7 +178,7 @@
 										</p>
 									{/if}
 								</div>
-								<Rating value={log.rating} />
+								<ScoreBlock value={log.rating} size="sm" />
 							</div>
 							{#each log.fields as f, fi (fi)}
 								<p class="mt-2 text-sm">
@@ -160,14 +190,14 @@
 							{#if log.price !== null}<p class="mt-1 text-xs text-muted">Paid {log.price}</p>{/if}
 							{#if log.setlist}
 								<!-- The newest show's setlist is open; older ones expand on tap -->
-								<details class="mt-3 rounded-lg bg-surface-2 p-3 text-sm" open={li === 0}>
+								<details class="mt-3 rounded-[14px] bg-bg p-3 text-sm" open={li === 0}>
 									<summary class="cursor-pointer font-medium">
 										<Icon name="music" size={14} class="inline" />
 										{setlistTitle(log.setlist)}
 									</summary>
 									{#each setlistSections(log.setlist.songs) as sec, si (si)}
 										{#if sec.label}
-											<p class="mt-3 text-xs font-semibold tracking-wide text-muted uppercase">{sec.label}</p>
+											<p class="mt-3 text-xs font-bold text-muted">{sec.label}</p>
 										{/if}
 										<ol class="mt-2 list-decimal space-y-0.5 pl-6" start={sec.songs[0].n}>
 											{#each sec.songs as s (s.n)}
@@ -180,7 +210,7 @@
 									{/each}
 									{#if log.setlist.url}
 										<a
-											class="mt-3 inline-block text-accent"
+											class="mt-3 inline-block font-bold underline"
 											href={log.setlist.url}
 											target="_blank"
 											rel="noopener noreferrer">View on setlist.fm</a
@@ -195,22 +225,22 @@
 											href={img.full}
 											target="_blank"
 											rel="noopener noreferrer"
-											class="h-20 w-20 overflow-hidden rounded-lg bg-surface-2"
+											class="h-20 w-20 overflow-hidden rounded-[10px] bg-surface-2"
 										>
 											<img src={img.thumb} alt="" loading="lazy" class="h-full w-full object-cover" />
 										</a>
 									{/each}
 								</div>
 							{/if}
-						</div>
-					</li>
-				{/each}
-			</ol>
-			{#if item.moreLogs > 0}
-				<p class="mt-4 text-sm text-muted">
-					{`and ${item.moreLogs} older ${item.moreLogs === 1 ? 'entry' : 'entries'}`}
-				</p>
+						</li>
+					{/each}
+				</ol>
+				{#if item.moreLogs > 0}
+					<p class="mt-4 text-sm text-muted">
+						{`and ${item.moreLogs} older ${item.moreLogs === 1 ? 'entry' : 'entries'}`}
+					</p>
+				{/if}
 			{/if}
-		{/if}
-	</section>
+		</section>
+	</div>
 </div>

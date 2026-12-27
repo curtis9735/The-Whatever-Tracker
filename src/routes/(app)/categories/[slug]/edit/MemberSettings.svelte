@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import BackLink from '$lib/components/BackLink.svelte';
-	import { categoryTint } from '$lib/kinds';
+	import ListIcon from '$lib/components/ListIcon.svelte';
+	import { categoryVars } from '$lib/kinds';
 	import type { ListView } from '$lib/list-view';
 	import type { PageData } from './$types';
 	import DefaultViewControl from './DefaultViewControl.svelte';
@@ -34,23 +35,19 @@
 
 <div class="mx-auto max-w-3xl space-y-8">
 	<div>
-		<BackLink href="/c/{c.slug}" class="mb-3"
-			>{c.icon}
-			{c.name}</BackLink
-		>
-		<h1 class="text-2xl font-semibold tracking-tight">List settings</h1>
+		<BackLink href="/c/{c.slug}" class="mb-3">
+			<ListIcon icon={c.icon} size={16} />
+			{c.name}
+		</BackLink>
+		<h1 class="font-display text-3xl font-extrabold tracking-tight">List settings</h1>
 	</div>
 
-	<section class="card flex items-center gap-3 p-4 sm:p-5">
-		<span
-			class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl"
-			style="background: {categoryTint(c.color)}"
-			aria-hidden="true">{c.icon}</span
-		>
+	<section class="cat-fill flex items-center gap-4 rounded-[18px] p-4 sm:p-5" style={categoryVars(c.color)}>
+		<ListIcon icon={c.icon} size={36} class="shrink-0" />
 		<div class="min-w-0">
-			<p class="truncate font-semibold">{c.name}</p>
-			<p class="text-sm text-muted">Shared with you by {c.ownerName}</p>
-			<p class="text-sm text-muted">
+			<p class="truncate font-display text-xl font-bold">{c.name}</p>
+			<p class="text-sm">Shared with you by {c.ownerName}</p>
+			<p class="text-sm">
 				{c.access === 'edit' ? 'You can edit its items' : 'You can view it and keep your own progress'}
 			</p>
 		</div>
@@ -69,7 +66,7 @@
 		}}
 	>
 		<div>
-			<h2 class="font-semibold">Just for you</h2>
+			<h2 class="font-display text-xl font-bold">Just for you</h2>
 			<p class="mt-1 text-sm text-muted">These only change what you see.</p>
 		</div>
 		<label class="flex items-start gap-3 text-sm">
@@ -112,8 +109,8 @@
 		</div>
 	</form>
 
-	<section class="card border-danger/40 p-4 sm:p-5">
-		<h2 class="font-semibold text-danger">Leave this list</h2>
+	<section class="card p-4 sm:p-5">
+		<h2 class="font-display text-xl font-bold text-danger">Leave this list</h2>
 		<p class="mb-3 text-sm text-muted">
 			You'll stop seeing it. Your ratings and logs are kept, and come back if {c.ownerName} shares it again.
 		</p>

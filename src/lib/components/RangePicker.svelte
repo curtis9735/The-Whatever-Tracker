@@ -31,15 +31,21 @@
 />
 
 <div class="relative" bind:this={root}>
-	<button type="button" class="btn" aria-expanded={open} aria-haspopup="dialog" onclick={toggle}>
-		<Icon name="calendar" size={16} class="text-accent" />
+	<button
+		type="button"
+		class="btn w-full rounded-[14px] whitespace-nowrap sm:w-auto"
+		aria-expanded={open}
+		aria-haspopup="dialog"
+		onclick={toggle}
+	>
+		<Icon name="calendar" size={16} />
 		{rangeLabel(range)}
 		<Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
 	</button>
 
 	{#if open}
 		<div
-			class="absolute top-full left-0 z-30 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
+			class="absolute top-full left-0 z-30 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[18px] border border-border bg-bg shadow-xl"
 			role="dialog"
 			aria-label="Choose dates"
 		>
@@ -49,7 +55,7 @@
 						type="button"
 						role="tab"
 						aria-selected={tab === key}
-						class="border-b-2 px-3 py-3 {tab === key
+						class="border-b-2 px-3 py-3 font-semibold {tab === key
 							? 'border-accent text-fg'
 							: 'border-transparent text-muted hover:text-fg'}"
 						onclick={() => (tab = key)}
@@ -65,7 +71,7 @@
 						{@const active = range.key === r.key}
 						<a
 							href={hrefFor(r.key)}
-							class="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm {active
+							class="flex items-center justify-between rounded-[14px] px-3 py-2.5 text-sm {active
 								? 'bg-accent font-medium text-accent-fg'
 								: 'hover:bg-surface-2'}"
 							aria-current={active ? 'true' : undefined}

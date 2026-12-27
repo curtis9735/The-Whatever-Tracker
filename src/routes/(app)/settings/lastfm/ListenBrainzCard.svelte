@@ -133,11 +133,11 @@
 
 {#if !a}
 	<section class="card space-y-4 p-4 sm:p-5">
-		<h2 class="font-semibold">ListenBrainz</h2>
+		<h2 class="font-display text-lg font-bold">ListenBrainz</h2>
 		<p class="text-sm text-muted">
 			Free. Connect Spotify on
 			<a
-				class="text-accent underline"
+				class="underline"
 				href="https://listenbrainz.org/settings/music-services/details/"
 				target="_blank"
 				rel="noopener noreferrer">listenbrainz.org</a
@@ -214,7 +214,7 @@
 {:else}
 	<section class="card space-y-3 p-4 sm:p-5">
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<h2 class="min-w-0 font-semibold break-words">
+			<h2 class="font-display min-w-0 text-lg font-bold break-words">
 				ListenBrainz · {a.username}
 				<span class="badge ml-1 align-middle">{badge}</span>
 			</h2>
@@ -234,8 +234,8 @@
 		</div>
 		<div class="grid grid-cols-3 gap-2 text-center">
 			{#each [['Found', a.found], ['Already here', a.skipped], ['Added', a.added]] as [label, v] (label)}
-				<div class="min-w-0 rounded-xl bg-surface-2 px-2 py-2">
-					<div class="text-lg font-semibold">{n(Number(v))}</div>
+				<div class="bg-bg min-w-0 rounded-[14px] px-2 py-2">
+					<div class="font-display text-lg font-bold tabular-nums">{n(Number(v))}</div>
 					<div class="truncate text-xs text-muted">{label}</div>
 				</div>
 			{/each}

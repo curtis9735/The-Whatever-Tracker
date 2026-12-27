@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+
 	// "N tracks" on an imported log. Opening it loads that day's tracks (once), so a page
 	// with hundreds of logs doesn't carry every day's list.
 	let { itemId, date, plays }: { itemId: number; date: string; plays: number } = $props();
@@ -25,10 +27,10 @@
 
 <details class="text-sm" ontoggle={toggle}>
 	<summary class="cursor-pointer text-muted">
-		<span aria-hidden="true">🎧</span>
+		<Icon name="music" size={14} class="inline" />
 		{plays + (plays === 1 ? ' track' : ' tracks')}
 	</summary>
-	<div class="mt-2 rounded-lg bg-surface-2 p-3">
+	<div class="mt-2 rounded-[14px] bg-bg p-3">
 		{#if loading}
 			<p class="text-muted">Loading…</p>
 		{:else if failed}

@@ -4,11 +4,12 @@
 	import { page } from '$app/state';
 	import ImagePicker from '$lib/components/ImagePicker.svelte';
 	import ItemForm from '$lib/components/ItemForm.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import LogFields from '$lib/components/LogFields.svelte';
 	import MetadataMatch from '$lib/components/MetadataMatch.svelte';
 	import ShowProgress from '$lib/components/ShowProgress.svelte';
 	import { ownersProgressFields, PROGRESS_KEYS } from '$lib/episodes';
-	import { KIND_BY_KEY, lookupKinds, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
+	import { categoryVars, KIND_BY_KEY, lookupKinds, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
 	import { isFinished } from '$lib/status';
 	import type { SearchResult } from '$lib/types';
 	import { unsavedChanges } from '$lib/unsaved.svelte';
@@ -79,8 +80,11 @@
 
 <svelte:head><title>New {cat.name} · The Whatever Tracker</title></svelte:head>
 
-<div class="mx-auto max-w-2xl">
-	<h1 class="mb-5 text-2xl font-semibold tracking-tight">Add to {cat.icon} {cat.name}</h1>
+<div class="mx-auto max-w-2xl" style={categoryVars(cat.color)}>
+	<div class="cat-fill mb-5 flex items-center justify-between gap-4 rounded-[18px] px-5 py-4">
+		<h1 class="min-w-0 font-display text-3xl font-extrabold tracking-tight break-words">Add to {cat.name}</h1>
+		<ListIcon icon={cat.icon} size={40} class="shrink-0" />
+	</div>
 
 	<div class="mb-5">
 		<label class="label" for="category-switch">List</label>
@@ -103,7 +107,7 @@
 		{#if missingSources && !matchKinds.length}
 			<p class="hint">
 				Connect {missingSources} under
-				<a class="text-accent underline" href="/settings#integrations">Me → Online lookups</a> to fill in posters
+				<a class="font-medium underline" href="/settings#integrations">Me → Online lookups</a> to fill in posters
 				and details automatically.
 			</p>
 		{/if}
@@ -160,7 +164,7 @@
 					{/if}
 					{#if finished}
 						<!-- A finished status means it already happened: record when as the first log -->
-						<div class="space-y-3 rounded-xl border border-border bg-surface-2/50 p-3">
+						<div class="space-y-3 rounded-[18px] bg-surface p-4">
 							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
 								<div>
 									<label class="label" for="log_date">When</label>
@@ -174,7 +178,7 @@
 								<p class="hint mt-0">The show's venue and setlist are pulled from setlist.fm for that day.</p>
 							{/if}
 							<details>
-								<summary class="cursor-pointer text-sm font-medium text-accent">
+								<summary class="min-h-10 cursor-pointer content-center text-sm font-medium">
 									More about this time (where, notes, photos)
 								</summary>
 								<div class="mt-3 space-y-4">
@@ -199,7 +203,7 @@
 		</div>
 
 		<div class="sticky-actions">
-			<div class="card flex flex-wrap items-center gap-3 p-3 shadow-lg">
+			<div class="card flex flex-wrap items-center gap-3 bg-bg p-3 shadow-lg">
 				<button class="btn btn-primary flex-1 sm:flex-none" disabled={busy}>
 					{busy ? 'Saving…' : 'Save'}
 				</button>

@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { formatDate } from '$lib/dates';
 	import { progressLabel } from '$lib/episodes';
 	import { formatFieldValue } from '$lib/fields';
 	import { imageSrc, type ImageRef } from '$lib/images';
 	import type { FieldDef, StatusDef } from '$lib/types';
 	import Icon from './Icon.svelte';
-	import Rating from './Rating.svelte';
+	import ListIcon from './ListIcon.svelte';
+	import ScoreBlock from './ScoreBlock.svelte';
+	import Stamp from './Stamp.svelte';
 
 	let {
 		item,
@@ -53,7 +54,17 @@
 		}
 		return parts.join(' · ');
 	});
-	const lastLogged = $derived(item.lastLoggedAt ? formatDate(item.lastLoggedAt) : '');
+	// The list row's muted line. Before the first log the status gets its own line, where the stamp would be.
+	const details = $derived(
+		[
+			item.subtitle,
+			extras,
+			item.lastLoggedAt ? statusLabel : '',
+			item.logCount ? `${item.logCount} ${item.logCount === 1 ? 'log' : 'logs'}` : ''
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 	let broken = $state(false);
 </script>
 
@@ -61,7 +72,7 @@
 	<svelte:element
 		this={selecting ? 'label' : 'a'}
 		href={selecting ? undefined : `/items/${item.id}`}
-		class="group block {selecting ? 'cursor-pointer' : ''}"
+		class="group block min-w-0 {selecting ? 'cursor-pointer' : ''}"
 	>
 		{#if selecting}
 			<input
@@ -73,10 +84,11 @@
 			/>
 		{/if}
 		<div
-			class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-4xl {selected
-				? 'ring-2 ring-accent ring-offset-2 ring-offset-bg'
-				: ''} {selecting
-				? 'group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-accent'
+			class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl {src &&
+			!broken
+				? 'bg-surface-2'
+				: 'cat-fill'} {selected ? 'ring-4 ring-accent ring-offset-2 ring-offset-bg' : ''} {selecting
+				? 'group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-8 group-has-[:focus-visible]:outline-accent'
 				: ''}"
 		>
 			{#if selecting}
@@ -96,21 +108,22 @@
 					onerror={() => (broken = true)}
 				/>
 			{:else}
-				<span aria-hidden="true">{icon}</span>
+				<ListIcon {icon} size={56} />
 			{/if}
 			{#if item.favorite}
-				<span class="absolute top-2 right-2 rounded-full bg-black/50 p-1 text-rose-400">
+				<span class="absolute top-2 right-2 rounded-full bg-black/55 p-1.5 text-white">
 					<Icon name="heart" size={14} filled />
 				</span>
 			{/if}
 			{#if item.rating !== null}
-				<span class="absolute bottom-2 left-2 rounded-lg bg-black/60 px-1.5 py-0.5 text-xs text-white">
-					<Rating value={item.rating} />
+				<!-- A white block over the cover, whatever the list's color -->
+				<span class="absolute bottom-2.5 left-2.5 flex" style="--cat: #ffffff; --cat-ink: #15171c">
+					<ScoreBlock value={item.rating} />
 				</span>
 			{/if}
 		</div>
-		<p class="line-clamp-2 text-sm leading-snug font-medium">{item.title}</p>
-		<p class="truncate text-xs text-muted">
+		<p class="line-clamp-2 text-[15px] leading-snug font-bold [overflow-wrap:anywhere]">{item.title}</p>
+		<p class="truncate text-[13px] text-muted">
 			{[statusLabel, extras || item.subtitle].filter(Boolean).join(' · ')}
 		</p>
 	</svelte:element>
@@ -118,9 +131,9 @@
 	<svelte:element
 		this={selecting ? 'label' : 'a'}
 		href={selecting ? undefined : `/items/${item.id}`}
-		class="flex items-center gap-3 p-3 hover:bg-surface-2 {selecting ? 'cursor-pointer' : ''} {selected
-			? 'bg-accent-soft'
-			: ''}"
+		class="flex items-center gap-3.5 py-2.5 {selecting
+			? 'cursor-pointer px-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent'
+			: ''} {selected ? 'bg-surface-2' : 'hover:bg-surface'}"
 	>
 		{#if selecting}
 			<input
@@ -132,31 +145,29 @@
 			/>
 		{/if}
 		<div
-			class="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-xl"
+			class="flex h-[74px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] {src &&
+			!broken
+				? 'bg-surface-2'
+				: 'cat-fill'}"
 		>
 			{#if src && !broken}
 				<img {src} alt="" loading="lazy" class="h-full w-full object-cover" onerror={() => (broken = true)} />
 			{:else}
-				<span aria-hidden="true">{icon}</span>
+				<ListIcon {icon} size={24} />
 			{/if}
 		</div>
 		<div class="min-w-0 flex-1">
-			<p class="truncate font-medium">
-				{item.title}
-				{#if item.favorite}<Icon name="heart" size={12} filled class="inline text-rose-500" />{/if}
+			<p class="flex items-center gap-1.5 text-[17px] leading-snug font-bold">
+				<span class="truncate">{item.title}</span>
+				{#if item.favorite}<Icon name="heart" size={14} filled class="shrink-0" />{/if}
 			</p>
-			{#if item.subtitle}<p class="truncate text-xs text-muted">{item.subtitle}</p>{/if}
-			<p class="truncate text-xs text-muted">
-				{[
-					statusLabel,
-					extras,
-					item.logCount ? `${item.logCount} ${item.logCount === 1 ? 'log' : 'logs'}` : '',
-					lastLogged ? `last ${lastLogged}` : ''
-				]
-					.filter(Boolean)
-					.join(' · ')}
-			</p>
+			{#if details}<p class="line-clamp-2 text-sm text-muted">{details}</p>{/if}
+			{#if item.lastLoggedAt}
+				<Stamp date={item.lastLoggedAt} />
+			{:else if statusLabel}
+				<p class="truncate text-sm font-bold text-muted">{statusLabel}</p>
+			{/if}
 		</div>
-		<Rating value={item.rating} class="text-sm" />
+		<span class="shrink-0"><ScoreBlock value={item.rating} /></span>
 	</svelte:element>
 {/if}

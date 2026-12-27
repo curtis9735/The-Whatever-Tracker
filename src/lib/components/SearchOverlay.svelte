@@ -1,13 +1,22 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
-	import { backupKind, KINDS, lookupKinds, PROVIDER_LABELS, SETLIST_SOURCE } from '$lib/kinds';
+	import {
+		backupKind,
+		categoryVars,
+		KIND_BY_KEY,
+		KINDS,
+		lookupKinds,
+		PROVIDER_LABELS,
+		SETLIST_SOURCE
+	} from '$lib/kinds';
 	import { newItemFromScan } from '$lib/scan';
 	import { isFinished } from '$lib/status';
 	import type { ListAccess, LocalSearchHit, NormalizedMetadata, SearchResult, StatusDef } from '$lib/types';
 	import BarcodeScanner from './BarcodeScanner.svelte';
 	import Icon from './Icon.svelte';
-	import Rating from './Rating.svelte';
+	import ListIcon from './ListIcon.svelte';
+	import ScoreBlock from './ScoreBlock.svelte';
 	import RatingInput from './RatingInput.svelte';
 
 	interface Cat {
@@ -15,6 +24,7 @@
 		name: string;
 		slug: string;
 		icon: string;
+		color: string;
 		statuses: StatusDef[];
 		providerKinds: string[];
 		/** The viewer's: owner, edit or view (lists shared to view can't be added to) */
@@ -72,6 +82,11 @@
 	const addable = $derived(categories.filter((c) => c.access !== 'view'));
 	/** "Whiskey", or "Whiskey (Daniel's)" for someone else's list */
 	const listName = (c: Cat) => (c.ownerName ? `${c.name} (${c.ownerName}'s)` : c.name);
+
+	/** The list a library match is in, for its color */
+	const colorOf = (h: LocalSearchHit) => categories.find((c) => c.slug === h.categorySlug)?.color;
+	/** The list a source's result would most likely go into, for a cover's stand-in */
+	const listFor = (kindKey: string) => addable.find((c) => lookupKinds(c.providerKinds).includes(kindKey));
 
 	$effect(() => {
 		if (open && !dialog.open) {
@@ -300,38 +315,44 @@
 	bind:this={dialog}
 	onclose={onDialogClose}
 	onclick={(e) => e.target === dialog && close()}
-	class="m-0 h-dvh max-h-none w-full max-w-none bg-bg p-0 text-fg backdrop:bg-black/50 backdrop:backdrop-blur-sm md:mx-auto md:mt-[8vh] md:h-auto md:max-h-[80vh] md:max-w-2xl md:rounded-2xl md:border md:border-border md:shadow-2xl"
+	class="m-0 h-dvh max-h-none w-full max-w-none bg-bg p-0 text-fg backdrop:bg-black/50 backdrop:backdrop-blur-sm md:mx-auto md:mt-[8vh] md:h-auto md:max-h-[80vh] md:max-w-2xl md:rounded-[18px] md:border md:border-border md:shadow-2xl"
 	aria-label="Search"
 >
 	<div class="flex h-full flex-col md:max-h-[80vh]">
 		<!-- Search bar -->
-		<div
-			class="flex items-center gap-2 border-b border-border px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
-		>
-			{#if mode !== 'search'}
-				<button class="btn btn-ghost btn-icon" onclick={() => (mode = 'search')} aria-label="Back to results">
-					<Icon name="chevron-left" />
-				</button>
-			{:else}
-				<Icon name="search" class="ml-2 shrink-0 text-muted" />
-			{/if}
-			<input
-				bind:this={input}
-				bind:value={q}
-				onkeydown={onInputKey}
-				oninput={() => {
-					mode = 'search';
-					scanned = [];
-				}}
-				class="min-h-11 w-full bg-transparent px-1 text-base outline-none placeholder:text-muted"
-				placeholder="Search everything…"
-				autocomplete="off"
-				autocapitalize="off"
-				spellcheck="false"
-				enterkeyhint="search"
-				type="search"
-				aria-label="Search everything"
-			/>
+		<div class="flex items-center gap-1 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1">
+			<div
+				class="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-surface pr-2 focus-within:ring-2 focus-within:ring-accent focus-within:ring-inset"
+			>
+				{#if mode !== 'search'}
+					<button
+						class="btn btn-ghost btn-icon"
+						onclick={() => (mode = 'search')}
+						aria-label="Back to results"
+					>
+						<Icon name="chevron-left" />
+					</button>
+				{:else}
+					<Icon name="search" class="ml-3 shrink-0 text-muted" />
+				{/if}
+				<input
+					bind:this={input}
+					bind:value={q}
+					onkeydown={onInputKey}
+					oninput={() => {
+						mode = 'search';
+						scanned = [];
+					}}
+					class="min-h-12 w-full min-w-0 bg-transparent px-1 text-lg outline-none placeholder:text-muted"
+					placeholder="Search everything…"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					enterkeyhint="search"
+					type="search"
+					aria-label="Search everything"
+				/>
+			</div>
 			<button
 				class="btn btn-ghost btn-icon"
 				onclick={() => (mode = mode === 'scan' ? 'search' : 'scan')}
@@ -363,11 +384,11 @@
 							Type to search your library{searchKinds.length ? ' and every connected source at once' : ''}.
 						</p>
 						{#if addable.length}
-							<p class="section-title mb-2">Add something new</p>
+							<p class="text-sm font-bold text-muted mb-2">Add something new</p>
 							<div class="flex flex-wrap gap-2">
 								{#each addable as c (c.id)}
-									<button class="chip" onclick={() => go(`/items/new?category=${c.slug}`)}>
-										<span>{c.icon}</span>{listName(c)}
+									<button class="chip gap-2 pl-1.5" onclick={() => go(`/items/new?category=${c.slug}`)}>
+										{@render swatch(c)}{listName(c)}
 									</button>
 								{/each}
 							</div>
@@ -376,7 +397,7 @@
 				{:else}
 					<!-- Library -->
 					<section class="mb-5">
-						<h2 class="section-title mb-2 px-1">In your library</h2>
+						<h2 class="text-sm font-bold text-muted mb-2 px-1">In your library</h2>
 						{#if local.status === 'loading' && !hits.length}
 							{@render skeleton()}
 						{:else if hits.length === 0}
@@ -392,19 +413,20 @@
 												e.preventDefault();
 												go(`/items/${h.id}`);
 											}}
-											class="flex items-center gap-3 rounded-xl p-2 hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+											class="flex items-center gap-3 rounded-[14px] p-2 hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-accent focus:outline-none focus:ring-inset"
+											style={categoryVars(colorOf(h) ?? '')}
 										>
-											{@render thumb(h.imageUrl, h.categoryIcon)}
+											{@render thumb(h.imageUrl, h.categoryIcon, colorOf(h))}
 											<div class="min-w-0 flex-1">
 												<p class="truncate font-medium">{h.title}</p>
 												<p class="truncate text-xs text-muted">
-													{h.categoryIcon}
+													<ListIcon icon={h.categoryIcon} size={12} class="inline-block align-[-2px]" />
 													{h.categoryName}{h.subtitle ? ` · ${h.subtitle}` : ''}{h.status
 														? ` · ${h.status}`
 														: ''}
 												</p>
 											</div>
-											<Rating value={h.rating} class="text-sm" />
+											<ScoreBlock value={h.rating} size="sm" />
 										</a>
 									</li>
 								{/each}
@@ -416,9 +438,10 @@
 					{#each groups as g (g.key)}
 						{#if g.state?.status === 'loading' || g.items.length || g.state?.status === 'error'}
 							<section class="mb-5">
-								<h2 class="section-title mb-2 flex items-center gap-2 px-1">
+								<h2 class="text-sm font-bold text-muted mb-2 flex items-center gap-2 px-1">
 									{g.group}
-									<span class="font-normal tracking-normal normal-case">· {PROVIDER_LABELS[g.provider]}</span>
+									<span class="font-sans text-sm font-normal text-muted">· {PROVIDER_LABELS[g.provider]}</span
+									>
 								</h2>
 								{#if g.state?.status === 'loading' && !g.items.length}
 									{@render skeleton()}
@@ -435,15 +458,19 @@
 														if (id) go(`/items/${id}`);
 														else openPreview(r);
 													}}
-													class="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+													class="flex w-full items-center gap-3 rounded-[14px] p-2 text-left hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-accent focus:outline-none focus:ring-inset"
 												>
-													{@render thumb(r.imageUrl ?? null, '·')}
+													{@render thumb(
+														r.imageUrl ?? null,
+														listFor(r.kindKey)?.icon ?? KIND_BY_KEY.get(r.kindKey)?.icon ?? g.icon,
+														listFor(r.kindKey)?.color
+													)}
 													<div class="min-w-0 flex-1">
 														<p class="truncate font-medium">{r.title}</p>
 														{#if r.subtitle}<p class="truncate text-xs text-muted">{r.subtitle}</p>{/if}
 													</div>
 													{#if libraryId(r)}
-														<span class="badge bg-accent-soft text-accent">In library</span>
+														<span class="badge">In library</span>
 													{:else}
 														<Icon name="plus" size={18} class="text-muted" />
 													{/if}
@@ -458,18 +485,18 @@
 
 					<!-- Manual create -->
 					{#if addable.length && term.length >= 2}
-						<section class="mb-2 rounded-2xl border border-dashed border-border p-3">
+						<section class="mb-2 rounded-[18px] bg-surface p-3">
 							<p class="mb-2 text-sm">
 								Create <strong>“{term}”</strong> in…
 							</p>
 							<div class="flex flex-wrap gap-2">
 								{#each addable as c (c.id)}
 									<button
-										class="chip"
+										class="chip gap-2 pl-1.5 focus:ring-2 focus:ring-accent focus:outline-none"
 										data-result
 										onclick={() => go(`/items/new?category=${c.slug}&title=${encodeURIComponent(term)}`)}
 									>
-										<span>{c.icon}</span>{listName(c)}
+										{@render swatch(c)}{listName(c)}
 									</button>
 								{/each}
 							</div>
@@ -481,20 +508,29 @@
 	</div>
 </dialog>
 
-{#snippet thumb(url: string | null, fallback: string)}
+{#snippet swatch(c: Cat)}
+	<span class="cat-fill flex h-6 w-6 items-center justify-center rounded-lg" style={categoryVars(c.color)}>
+		<ListIcon icon={c.icon} size={14} />
+	</span>
+{/snippet}
+
+<!-- Without a cover (or with one that fails to load), a block in the list's color with its icon -->
+{#snippet thumb(url: string | null, icon: string, color: string | undefined)}
 	<div
-		class="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-lg"
+		class="relative flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] {color
+			? 'cat-fill'
+			: 'bg-surface-2 text-muted'}"
+		style={color ? categoryVars(color) : undefined}
 	>
+		<ListIcon {icon} size={20} />
 		{#if url}
 			<img
 				src={url}
 				alt=""
 				loading="lazy"
-				class="h-full w-full object-cover"
+				class="absolute inset-0 h-full w-full object-cover"
 				onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
 			/>
-		{:else}
-			<span aria-hidden="true">{fallback}</span>
 		{/if}
 	</div>
 {/snippet}
@@ -503,7 +539,7 @@
 	<div class="space-y-2" aria-hidden="true">
 		{#each [1, 2] as i (i)}
 			<div class="flex animate-pulse items-center gap-3 p-2">
-				<div class="h-14 w-10 rounded-md bg-surface-2"></div>
+				<div class="h-14 w-10 rounded-[10px] bg-surface-2"></div>
 				<div class="flex-1 space-y-2">
 					<div class="h-3 w-2/3 rounded bg-surface-2"></div>
 					<div class="h-3 w-1/3 rounded bg-surface-2"></div>
@@ -517,14 +553,14 @@
 	{@const d = details}
 	<div class="space-y-4">
 		<div class="flex gap-4">
-			<div class="h-36 w-24 shrink-0 overflow-hidden rounded-lg bg-surface-2">
+			<div class="h-36 w-24 shrink-0 overflow-hidden rounded-2xl bg-surface-2">
 				{#if d?.imageUrl ?? r.imageUrl}
 					<img src={d?.imageUrl ?? r.imageUrl} alt="" class="h-full w-full object-cover" />
 				{/if}
 			</div>
 			<div class="min-w-0">
 				<p class="text-xs text-muted">{PROVIDER_LABELS[r.provider]}</p>
-				<h2 class="text-lg leading-tight font-semibold">{d?.title ?? r.title}</h2>
+				<h2 class="font-display text-xl leading-tight font-bold">{d?.title ?? r.title}</h2>
 				{#if d?.subtitle ?? r.subtitle}<p class="mt-1 text-sm text-muted">{d?.subtitle ?? r.subtitle}</p>{/if}
 				{#if d?.genres?.length}
 					<div class="mt-2 flex flex-wrap gap-1">
@@ -598,7 +634,7 @@
 				href={r.url}
 				target="_blank"
 				rel="noopener noreferrer"
-				class="flex items-center gap-1 text-sm text-accent"
+				class="flex min-h-10 items-center gap-1 text-sm font-medium underline"
 			>
 				View on {PROVIDER_LABELS[r.provider]}
 				<Icon name="external" size={14} />

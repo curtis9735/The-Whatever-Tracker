@@ -6,6 +6,7 @@
 	import { parseSeasonView, selectableEpisodes, type Play, type SeasonView } from '$lib/episode-data';
 	import { jsonLoader } from '$lib/episode-loader.svelte';
 	import Icon from './Icon.svelte';
+	import Stamp from './Stamp.svelte';
 
 	let {
 		itemId,
@@ -36,16 +37,10 @@
 	let open = $state<{ episode: number; mode: 'when' | 'plays'; otherDate: boolean } | null>(null);
 	let seasonWhen = $state<false | 'choose' | 'date'>(false);
 
-	/** "Oct 3, 2026 · watched Oct 4, 2026 · 2×" */
-	function episodeMeta(e: SeasonView['episodes'][number]) {
-		const parts: string[] = [];
-		if (e.airDate) parts.push(e.aired ? formatDate(e.airDate) : `Airs ${formatDate(e.airDate)}`);
-		else if (!e.aired) parts.push('Not out yet');
-		if (e.plays.length) {
-			parts.push(e.plays[0].date ? `watched ${formatDate(e.plays[0].date)}` : 'watched');
-			if (e.plays.length > 1) parts.push(`${e.plays.length}×`);
-		}
-		return parts.join(' · ');
+	/** When it airs or aired, as plain text (when it was watched is stamped beside it) */
+	function airText(e: SeasonView['episodes'][number]) {
+		if (e.airDate) return e.aired ? formatDate(e.airDate) : `Airs ${formatDate(e.airDate)}`;
+		return e.aired ? '' : 'Not out yet';
 	}
 
 	function toggle(episode: number, mode: 'when' | 'plays') {
@@ -82,11 +77,13 @@
 		{#each plays as p (p.id)}
 			<li class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<span class="min-w-0 flex-1">
-					{p.date ? formatDate(p.date) : 'Date not known'}{#if p.shared}<span class="text-muted"
-							>{` · with ${p.shared} other episode${p.shared === 1 ? '' : 's'}`}</span
+					{#if p.date}<Stamp date={p.date} class="text-sm" />{:else}Date not known{/if}{#if p.shared}<span
+							class="text-muted">{` · with ${p.shared} other episode${p.shared === 1 ? '' : 's'}`}</span
 						>{/if}
 				</span>
-				{#if p.logId}<a class="text-accent hover:underline" href="/logs/{p.logId}/edit">Open log</a>{/if}
+				{#if p.logId}<a class="font-semibold underline underline-offset-2" href="/logs/{p.logId}/edit"
+						>Open log</a
+					>{/if}
 				<form method="POST" action="?/removePlay" use:enhance={confirmRemove(p)}>
 					<input type="hidden" name="watchId" value={p.id} />
 					<button
@@ -169,7 +166,7 @@
 								<input type="hidden" name="season" value={season} />
 								<input type="hidden" name="episode" value={e.number} />
 								<button
-									class="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-fg"
+									class="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--cat,var(--accent))] text-[var(--cat-ink,var(--accent-fg))]"
 									aria-label="Watched {episodeCode(season, e.number)}: tap to unmark"
 									aria-pressed="true"
 								>
@@ -180,9 +177,9 @@
 							<button
 								type="button"
 								class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 {watched
-									? 'border-accent bg-accent text-accent-fg'
+									? 'border-transparent bg-[var(--cat,var(--accent))] text-[var(--cat-ink,var(--accent-fg))]'
 									: e.aired
-										? 'border-border text-transparent hover:text-muted'
+										? 'border-[var(--input-border,var(--muted))] bg-bg text-transparent hover:text-muted'
 										: 'border-dashed border-border text-transparent'}"
 								aria-label={watched
 									? `Watched ${episodeCode(season, e.number)}: see plays`
@@ -195,14 +192,23 @@
 							</button>
 						{/if}
 						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm">
-								<span class="font-medium">E{e.number}</span>{e.name ? ` · ${e.name}` : ''}
+							<p class="truncate text-sm {watched || e.aired ? '' : 'text-muted'}">
+								<span class="font-semibold">E{e.number}</span>{e.name ? ` · ${e.name}` : ''}
 							</p>
-							<p class="truncate text-xs text-muted">{episodeMeta(e)}</p>
+							<p class="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+								{#if airText(e)}<span>{airText(e)}</span>{/if}
+								{#if watched}
+									<span class="inline-flex items-center gap-1">
+										watched{#if e.plays[0].date}
+											<Stamp date={e.plays[0].date} class="text-xs" />{/if}
+									</span>
+									{#if e.plays.length > 1}<span>{e.plays.length}×</span>{/if}
+								{/if}
+							</p>
 						</div>
 					</div>
 					{#if open?.episode === e.number}
-						<div class="mt-2 mb-1 space-y-3 rounded-xl bg-surface-2 p-3 text-sm sm:ml-14">
+						<div class="mt-2 mb-1 space-y-3 rounded-2xl bg-bg p-3 text-sm sm:ml-14">
 							{#if open.mode === 'when'}
 								{#if !e.aired}<p class="text-muted">
 										This one isn't out yet{e.airDate ? `: it airs ${formatDate(e.airDate)}` : ''}.
@@ -266,7 +272,7 @@
 				{/if}
 			</div>
 			{#if seasonWhen}
-				<div class="mt-2 space-y-2 rounded-xl bg-surface-2 p-3 text-sm">
+				<div class="mt-2 space-y-2 rounded-2xl bg-bg p-3 text-sm">
 					<p class="font-medium">
 						When did you watch it? Episodes you've already checked in are left as they are.
 					</p>

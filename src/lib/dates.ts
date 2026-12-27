@@ -23,6 +23,12 @@ export function formatShortDate(iso: string, opts: { year?: 'auto' } = {}) {
 	});
 }
 
+/** The date as stamped on a logged entry, without punctuation: "Oct 20 2025", or "Oct 20" without the year */
+export function formatStampDate(iso: string, year = true) {
+	const text = year ? formatDate(iso) : formatShortDate(iso);
+	return text.replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 /** "Mon, Oct 20"; with 'auto' the year is added when it isn't this year, 'always' always adds it */
 export function formatWeekdayDate(iso: string, opts: { year?: 'auto' | 'always' } = {}) {
 	const d = parse(iso);

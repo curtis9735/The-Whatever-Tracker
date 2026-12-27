@@ -55,7 +55,7 @@
 
 <li class="py-3">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-		<span class="h-2.5 w-2.5 shrink-0 rounded-full {i.enabled ? 'bg-ok' : 'bg-border'}" aria-hidden="true"
+		<span class="h-2.5 w-2.5 shrink-0 rounded-full {i.enabled ? 'bg-ok' : 'bg-muted/40'}" aria-hidden="true"
 		></span>
 		<span class="font-medium">{i.label}</span>
 		<span class="text-sm text-muted">{i.gives}</span>
@@ -80,7 +80,7 @@
 			id="integration-{i.id}"
 			method="POST"
 			action="?/saveIntegration"
-			class="mt-3 space-y-3 rounded-xl border border-border bg-surface-2/50 p-3"
+			class="bg-bg mt-3 space-y-3 rounded-[14px] p-3"
 			use:enhance={({ action, cancel }) => {
 				if (action.search.includes('clearIntegration')) {
 					const msg = `Remove the ${i.label} key saved in the app? If the server has one set, that is used instead.`;
@@ -117,7 +117,7 @@
 			{/each}
 			<p class="hint mt-0">
 				{i.howTo}
-				<a class="text-accent underline" href={i.docsUrl} target="_blank" rel="noopener noreferrer">
+				<a class="underline" href={i.docsUrl} target="_blank" rel="noopener noreferrer">
 					Open {i.label}
 				</a>
 			</p>

@@ -17,7 +17,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	// Importing is for the list's owner: it adds fields and choices to the list
 	const { category } = getCategoryBySlug(locals.user!.id, params.slug, 'owner');
 	return {
-		category: { id: category.id, name: category.name, slug: category.slug, icon: category.icon },
+		category: {
+			id: category.id,
+			name: category.name,
+			slug: category.slug,
+			icon: category.icon,
+			color: category.color
+		},
 		ctx: listContext(locals.user!.id, category.id)
 	};
 };

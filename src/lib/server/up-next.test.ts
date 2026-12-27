@@ -109,6 +109,8 @@ describe('Up next after a big last.fm import', () => {
 		const dates = recentActivity(user.id).map((r) => r.date);
 		expect(dates).toContain('2026-10-01');
 		expect(dates).not.toContain('2026-10-20');
+		expect(recentActivity(user.id)[0].category_color).toBe(category.color);
+		expect(itemStrip(user.id, 'planned', 1)[0].category_color).toBe(category.color);
 	});
 });
 
@@ -152,6 +154,8 @@ describe('started items in Up next', () => {
 		expect(p.titles()).toEqual([...[10, 9, 8, 7, 6, 5, 4, 3].map((d) => `Book ${d}`), 'Wish']);
 		const [first] = p.row();
 		expect([first.ago, first.line]).toEqual(['1 week ago', 'Reading']);
+		expect([first.kind, first.next, first.category_color]).toEqual([null, null, books.color]);
+		expect(p.row().at(-1)!.category_color).toBe(books.color);
 		expect(p.row().at(-1)!.ago).toBeUndefined();
 	});
 
@@ -213,6 +217,10 @@ describe('started items in Up next', () => {
 		log.run(both.id, owner.user.id, '2026-10-20');
 		log.run(both.id, viewer.user.id, '2026-10-17');
 		expect(viewer.row().map((r) => [r.title, r.ago])).toEqual([['Viewer reads', '3 days ago']]);
+		expect([viewer.row()[0].category_color, viewer.row()[0].kind]).toEqual([books.color, null]);
+		// The owner's own progress and source stay out of the card
+		for (const key of ['custom', 'owner_id', 'provider', 'provider_id'])
+			expect(viewer.row()[0]).not.toHaveProperty(key);
 		expect(owner.titles()).toEqual([theirs.title, both.title]);
 		setMyListSettings(viewer.user.id, books.id, { showUpNext: false });
 		expect(viewer.titles()).toEqual([]);
@@ -274,6 +282,13 @@ describe('started items in Up next', () => {
 			'New since saved': 'S1 E3 next',
 			'Never looked up': 'Watching'
 		});
+		// What a check-in would be for
+		expect(Object.fromEntries(p.row().map((r) => [r.title, [r.kind, r.next]]))).toEqual({
+			Behind: ['episode', { season: 1, episode: 2 }],
+			'New since saved': ['episode', { season: 1, episode: 3 }],
+			'Never looked up': ['episode', null]
+		});
+		expect(p.row().map((r) => r.category_color)).toEqual(Array(3).fill(tv.color));
 		expect(fetch).not.toHaveBeenCalled();
 		vi.unstubAllGlobals();
 	});

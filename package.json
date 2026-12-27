@@ -1,6 +1,6 @@
 {
 	"name": "whatever-tracker",
-	"version": "0.30.1",
+	"version": "0.31.0",
 	"license": "GPL-3.0-or-later",
 	"description": "Self-hosted tracker for anything: movies, games, concerts, whiskey, cheese, cats...",
 	"private": true,
@@ -30,6 +30,9 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@fontsource-variable/figtree": "^6.0.0",
+		"@fontsource-variable/gabarito": "^6.0.0",
+		"@fontsource/courier-prime": "^6.0.0",
 		"@sveltejs/adapter-node": "^5.5.8",
 		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",

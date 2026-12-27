@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
+	import Icon from '$lib/components/Icon.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import { backupKind, PROVIDER_LABELS } from '$lib/kinds';
 	import type { PageData } from './$types';
 
@@ -46,7 +48,7 @@
 	<details bind:open={lookupOpen}>
 		<summary class="flex cursor-pointer list-none items-center gap-3">
 			<span class="min-w-0 flex-1">
-				<h2 class="font-semibold">Fill in details automatically</h2>
+				<h2 class="font-display text-xl font-bold">Fill in details automatically</h2>
 				<span class="block text-sm text-muted">{lookupSummary}</span>
 			</span>
 			<span class="btn btn-sm">{lookupOpen ? 'Hide' : 'Edit'}</span>
@@ -76,10 +78,10 @@
 
 			{#if extras.length}
 				<fieldset>
-					<legend class="section-title mb-2">Add to each log</legend>
+					<legend class="text-sm font-bold text-muted mb-2">Add to each log</legend>
 					<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 						{#each extras as s (s.key)}
-							{@render choice(s.key, '🎟️', s.label, s.provider, s.gives, s.enabled)}
+							{@render choice(s.key, '', s.label, s.provider, s.gives, s.enabled)}
 						{/each}
 					</div>
 				</fieldset>
@@ -90,7 +92,7 @@
 
 {#snippet choice(key: string, icon: string, label: string, provider: string, gives: string, enabled: boolean)}
 	<label
-		class="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 hover:bg-surface-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
+		class="flex cursor-pointer items-start gap-3 rounded-2xl bg-bg p-3 hover:bg-surface-2 has-[:checked]:ring-2 has-[:checked]:ring-accent has-[:checked]:ring-inset"
 	>
 		<input
 			type="checkbox"
@@ -99,7 +101,12 @@
 			bind:group={picked}
 			class="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
 		/>
-		<span class="text-xl leading-none" aria-hidden="true">{icon}</span>
+		{#if icon}
+			<ListIcon {icon} size={20} class="shrink-0" />
+		{:else}
+			<!-- The logging extras have no list icon of their own -->
+			<Icon name="ticket" size={20} class="shrink-0" />
+		{/if}
 		<span class="min-w-0 flex-1">
 			<span class="block text-sm font-medium">{label}</span>
 			<span class="block text-xs text-muted">{gives}</span>
@@ -107,7 +114,7 @@
 				<span class="text-muted">from {sourceNames(key, provider)}</span>
 				{#if !enabled}
 					·
-					<a class="text-accent underline" href="/settings#integrations">
+					<a class="font-medium underline" href="/settings#integrations">
 						{page.data.user?.isAdmin ? `set up ${sourceNames(key, provider)} first` : 'not set up yet'}
 					</a>
 				{/if}

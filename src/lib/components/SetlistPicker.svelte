@@ -69,8 +69,8 @@
 	}
 </script>
 
-<div class="rounded-xl border border-border bg-surface-2/50 p-3">
-	<p class="mb-2 text-sm font-medium">Find the show on setlist.fm</p>
+<div class="rounded-[14px] bg-bg p-3">
+	<p class="mb-2 text-sm font-bold">Find the show on setlist.fm</p>
 	{#if selected}
 		<div class="flex items-start justify-between gap-3">
 			<div class="text-sm">
@@ -81,7 +81,7 @@
 				<p class="text-xs text-muted">
 					{selected.songs.length} songs{selected.tour ? ` · ${selected.tour}` : ''}
 				</p>
-				<p class="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
+				<p class="mt-1 text-xs text-ok">
 					Date and venue filled in below. The setlist is saved with this log.
 				</p>
 			</div>
@@ -129,9 +129,7 @@
 			</p>
 		{/if}
 		{#if events.length}
-			<ul
-				class="mt-3 max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface"
-			>
+			<ul class="mt-3 max-h-72 divide-y-2 divide-bg overflow-y-auto rounded-[14px] bg-surface">
 				{#each events as e (e.id)}
 					<li>
 						<button

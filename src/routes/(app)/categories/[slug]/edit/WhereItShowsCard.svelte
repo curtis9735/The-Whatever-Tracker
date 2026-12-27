@@ -13,7 +13,7 @@
 </script>
 
 <section class="card space-y-4 p-4 sm:p-5">
-	<h2 class="font-semibold">Where this list shows up</h2>
+	<h2 class="font-display text-xl font-bold">Where this list shows up</h2>
 	<label class="flex items-start gap-3 text-sm">
 		<input
 			type="checkbox"

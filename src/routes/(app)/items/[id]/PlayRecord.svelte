@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatDate } from '$lib/dates';
+	import Stamp from '$lib/components/Stamp.svelte';
 	import { householdRecord, type PlayResult } from '$lib/plays';
 
 	let { plays, meId }: { plays: PlayResult[]; meId: number } = $props();
@@ -9,8 +9,8 @@
 </script>
 
 {#if record}
-	<div class="card mb-5 p-4 text-sm break-words">
-		<h2 class="section-title mb-2">Household record</h2>
+	<div class="rounded-[18px] bg-surface p-4 text-sm break-words">
+		<h2 class="mb-2 font-display text-lg font-bold">Household record</h2>
 		{#if record.members.length}
 			<ul class="space-y-1">
 				{#each record.members as m (m.userId)}
@@ -30,13 +30,13 @@
 		{#if record.last}
 			<p class="mt-1">
 				<span class="text-muted">Last game:</span>
-				{record.last.label} · {formatDate(record.last.date)}
+				{record.last.label} · <Stamp date={record.last.date} />
 			</p>
 		{/if}
 		{#if record.coop}
 			<p class="mt-2 font-medium">Beat the game {record.coop.beaten} of {record.coop.played}</p>
 			<p class="text-muted">
-				Last co-op: {record.coop.lastWon ? 'won' : 'lost'} · {formatDate(record.coop.lastDate)}
+				Last co-op: {record.coop.lastWon ? 'won' : 'lost'} · <Stamp date={record.coop.lastDate} />
 			</p>
 		{/if}
 	</div>

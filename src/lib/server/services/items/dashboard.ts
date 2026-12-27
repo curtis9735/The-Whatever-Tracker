@@ -20,7 +20,7 @@ export function recentActivity(userId: number, limit = 15) {
 		.prepare(
 			`SELECT l.id AS log_id, l.date, l.rating AS log_rating, l.notes, l.location, ${logEpisodesSql('l')} AS ep,
 				i.id AS item_id, i.title, c.name AS category_name, c.icon AS category_icon,
-				im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source
+				c.color AS category_color, im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source
 			 FROM ${ME} CROSS JOIN item_logs l
 			 JOIN items i ON i.id = l.item_id
 			 JOIN categories c ON c.id = i.category_id
@@ -40,6 +40,7 @@ export function recentActivity(userId: number, limit = 15) {
 		title: string;
 		category_name: string;
 		category_icon: string;
+		category_color: string;
 		img_kind: Image['kind'] | null;
 		img_path: string | null;
 		img_thumb: string | null;
@@ -55,7 +56,7 @@ export function itemStrip(userId: number, kind: 'planned' | 'favorites', limit =
 	const rows = rawDb()
 		.prepare(
 			`SELECT i.id, i.title, ${mine('status')} AS status, c.statuses, c.icon AS category_icon, c.name AS category_name,
-				im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source
+				c.color AS category_color, im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source
 			 FROM ${ME} CROSS JOIN items i
 			 JOIN categories c ON c.id = i.category_id
 			 ${SHARE_JOIN}
@@ -78,6 +79,7 @@ export function itemStrip(userId: number, kind: 'planned' | 'favorites', limit =
 		statuses: string;
 		category_icon: string;
 		category_name: string;
+		category_color: string;
 		img_kind: Image['kind'] | null;
 		img_path: string | null;
 		img_thumb: string | null;

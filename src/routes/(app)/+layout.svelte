@@ -3,7 +3,8 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import SearchOverlay from '$lib/components/SearchOverlay.svelte';
 	import OfflineSync from '$lib/components/OfflineSync.svelte';
-	import { categoryColor } from '$lib/kinds';
+	import ListIcon from '$lib/components/ListIcon.svelte';
+	import { categoryColor, categoryVars } from '$lib/kinds';
 	import WatchCard from '$lib/components/WatchCard.svelte';
 	import { searchUi } from '$lib/search-ui.svelte';
 	import { watchClock } from '$lib/watching-ui.svelte';
@@ -13,6 +14,13 @@
 	const path = $derived(page.url.pathname);
 	const isActive = (href: string) =>
 		href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+
+	// List and item pages wear their list's color, and the top bar joins it
+	const pageColor = $derived<string | undefined>(
+		path.startsWith('/c/') || /^\/items\/\d+$/.test(path) ? page.data.category?.color : undefined
+	);
+
+	const listHasAdd = $derived(page.route.id === '/(app)/c/[slug]' && page.data.category?.access !== 'view');
 
 	// Watching now: the countdowns' clock, and the bar on every page except /watching and the item's
 	// own page (which has its own card)
@@ -41,11 +49,16 @@
 
 <svelte:window onkeydown={onKey} />
 
+<!-- The phone's status bar matches the top bar on colored pages (this wins over the tags in app.html) -->
+<svelte:head>
+	{#if pageColor}<meta name="theme-color" content={categoryColor(pageColor)} />{/if}
+</svelte:head>
+
 <div class="min-h-dvh md:pl-64" style="--watch-bar: {showBar ? barHeight : 0}px">
 	<!-- Desktop sidebar -->
-	<aside class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border bg-surface md:flex">
-		<a href="/" class="flex items-center gap-2 px-5 py-5 text-lg font-semibold tracking-tight">
-			<span aria-hidden="true">🗃️</span> Whatever Tracker
+	<aside class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-bg md:flex">
+		<a href="/" class="px-6 pt-6 pb-5 font-display text-[1.35rem] font-extrabold tracking-tight">
+			Whatever Tracker
 		</a>
 		<nav class="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
 			<a href="/" class="nav-link" class:nav-active={isActive('/')}><Icon name="home" size={18} /> Home</a>
@@ -56,27 +69,30 @@
 				><Icon name="calendar" size={18} /> Calendar</a
 			>
 			<a href="/year" class="nav-link" class:nav-active={isActive('/year')}
-				><Icon name="sparkles" size={18} /> Year in review</a
+				><Icon name="chart" size={18} /> Year in review</a
 			>
 			<button class="nav-link w-full" onclick={() => (searchUi.open = true)}>
 				<Icon name="search" size={18} /> Search
-				<kbd class="ml-auto rounded border border-border px-1.5 text-[10px] text-muted">Ctrl K</kbd>
+				<kbd class="ml-auto rounded-md bg-surface px-1.5 text-[10px] text-muted">Ctrl K</kbd>
 			</button>
 			<a href="/add" class="nav-link" class:nav-active={isActive('/add')}
 				><Icon name="plus" size={18} /> Add</a
 			>
 
-			<p class="section-title mt-6 mb-2 px-3">Lists</p>
+			<p class="sr-only">Lists</p>
+			<div class="h-5"></div>
 			<!-- Their own lists, then the ones shared with them (marked, with whose they are on hover) -->
 			{#each data.categories as c (c.id)}
 				<a
 					href="/c/{c.slug}"
 					class="nav-link"
 					class:nav-active={isActive(`/c/${c.slug}`)}
-					style="--cat: {categoryColor(c.color)}"
+					style={categoryVars(c.color)}
 					title={c.ownerName ? `${c.ownerName}'s list` : undefined}
 				>
-					<span class="w-5 text-center" aria-hidden="true">{c.icon}</span>
+					<span class="cat-fill -ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
+						<ListIcon icon={c.icon} size={16} />
+					</span>
 					<span class="flex min-w-0 items-center gap-1.5">
 						<span class="truncate">{c.name}</span>
 						{#if c.ownerName}
@@ -91,7 +107,7 @@
 				<Icon name="list" size={18} /> Manage lists
 			</a>
 		</nav>
-		<div class="border-t border-border p-3">
+		<div class="p-3">
 			{#if showBar}
 				<div class="mb-2">
 					<WatchCard
@@ -116,21 +132,36 @@
 
 	<!-- Top bar -->
 	<header
-		class="sticky top-0 z-10 border-b border-border bg-bg/85 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-bg/70"
+		class="sticky top-0 z-10 pt-[env(safe-area-inset-top)] {pageColor ? 'on-cat cat-fill' : 'bg-bg'}"
+		style={pageColor ? categoryVars(pageColor) : undefined}
 	>
 		<div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:px-8">
-			<a href="/" class="flex items-center gap-2 font-semibold md:hidden">
-				<span aria-hidden="true">🗃️</span> Tracker
-			</a>
+			<a href="/" class="font-display text-xl font-extrabold tracking-tight md:hidden">Tracker</a>
 			<button
-				class="ml-auto flex min-h-10 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-left text-sm text-muted hover:bg-surface-2 md:ml-0 md:max-w-md"
+				class="-mr-2.5 ml-auto flex h-11 w-11 items-center justify-center rounded-[14px] md:hidden {pageColor
+					? 'hover:bg-current/15'
+					: 'hover:bg-surface'}"
+				onclick={() => (searchUi.open = true)}
+				aria-label="Search"
+			>
+				<Icon name="search" size={22} stroke={2.2} />
+			</button>
+			<button
+				class="hidden min-h-10 max-w-md flex-1 items-center gap-2 rounded-[14px] px-3 text-left text-sm text-muted md:flex {pageColor
+					? 'bg-bg'
+					: 'bg-surface hover:bg-surface-2'}"
 				onclick={() => (searchUi.open = true)}
 			>
 				<Icon name="search" size={18} />
 				<span class="truncate">Search movies, games, whiskey…</span>
-				<kbd class="ml-auto hidden rounded border border-border px-1.5 text-[10px] md:inline">/</kbd>
+				<kbd class="ml-auto rounded-md border border-border px-1.5 text-[10px]">/</kbd>
 			</button>
-			<a href="/add" class="btn btn-primary hidden md:inline-flex"><Icon name="plus" size={18} /> Add</a>
+			<!-- A list you can add to has its own Add, straight to that list -->
+			{#if !listHasAdd}
+				<a href="/add" class="btn btn-primary ml-auto hidden md:inline-flex"
+					><Icon name="plus" size={18} /> Add</a
+				>
+			{/if}
 		</div>
 	</header>
 
@@ -159,10 +190,7 @@
 	{/if}
 
 	<!-- Mobile bottom navigation -->
-	<nav
-		class="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 pb-safe backdrop-blur md:hidden"
-		aria-label="Main"
-	>
+	<nav class="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg pb-safe md:hidden" aria-label="Main">
 		<div class="mx-auto grid max-w-md grid-cols-5">
 			<a href="/" class="tab" class:tab-active={isActive('/')}><Icon name="home" /><span>Home</span></a>
 			<!-- Search lives in the top bar on phones too -->
@@ -170,10 +198,8 @@
 				<Icon name="book" /><span>Journal</span>
 			</a>
 			<a href="/add" class="tab" aria-label="Add">
-				<span
-					class="-mt-5 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-fg shadow-lg"
-				>
-					<Icon name="plus" size={28} />
+				<span class="flex h-[52px] w-14 items-center justify-center rounded-[18px] bg-accent text-accent-fg">
+					<Icon name="plus" size={28} stroke={2.4} />
 				</span>
 			</a>
 			<a href="/categories" class="tab" class:tab-active={isActive('/categories') || path.startsWith('/c/')}>

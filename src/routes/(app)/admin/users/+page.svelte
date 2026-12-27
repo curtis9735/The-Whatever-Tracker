@@ -23,14 +23,14 @@
 		{#each data.users as u (u.id)}
 			<li class="p-4">
 				<div class="flex flex-wrap items-center gap-2">
-					<span class="font-medium">{u.displayName}</span>
+					<span class="font-display font-bold">{u.displayName}</span>
 					<span class="text-sm text-muted">@{u.username}</span>
 					{#if u.isAdmin}<span class="badge">admin</span>{/if}
 					{#if u.id === data.user.id}<span class="badge">you</span>{/if}
 					<span class="ml-auto text-xs text-muted">{`${u.items} ${u.items === 1 ? 'item' : 'items'}`}</span>
 				</div>
 				<details class="mt-2">
-					<summary class="cursor-pointer text-sm text-accent">Manage</summary>
+					<summary class="cursor-pointer text-sm underline">Manage</summary>
 					<div class="mt-3 space-y-3">
 						<form
 							method="POST"
@@ -87,9 +87,14 @@
 		{/each}
 	</ul>
 
-	<section class="card p-4 sm:p-5">
-		<h2 class="mb-3 font-semibold">Add someone</h2>
-		<form method="POST" action="?/create" use:enhance class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+	<section class="space-y-3">
+		<h2 class="section-title px-1">Add someone</h2>
+		<form
+			method="POST"
+			action="?/create"
+			use:enhance
+			class="card grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5"
+		>
 			<div>
 				<label class="label" for="nu-username">Username</label>
 				<input

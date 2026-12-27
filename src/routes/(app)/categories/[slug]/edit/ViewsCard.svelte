@@ -16,7 +16,7 @@
 </script>
 
 <section class="card space-y-4 p-4 sm:p-5">
-	<h2 class="font-semibold">Views</h2>
+	<h2 class="font-display text-xl font-bold">Views</h2>
 	{#if sharedWith > 0}
 		<input type="hidden" name="compare_setting" value="1" />
 		<label class="flex items-start gap-3 text-sm">

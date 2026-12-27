@@ -404,6 +404,10 @@ describe('merging', () => {
 		const b = h.make('heat!');
 		h.make('Heathers');
 		expect(merge.mergeCandidates(h.owner.id, a.id, '').map((c) => c.id)).toEqual([b.id]);
+		expect(merge.mergeCandidates(h.owner.id, a.id, '')[0]).toMatchObject({
+			imageUrl: null,
+			rating: b.rating
+		});
 		expect(merge.mergeCandidates(h.owner.id, a.id, 'heat').map((c) => c.title)).toEqual([
 			'heat!',
 			'Heathers'

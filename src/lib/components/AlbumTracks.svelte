@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { formatShortDate } from '$lib/dates';
+	import Stamp from './Stamp.svelte';
 	// The viewer's own plays of an album, track by track: the tracklist in order (unplayed ones muted),
 	// then what else they played. Lists longer than COLLAPSED are folded behind "Show all".
 	type Row = { name: string; plays: number; last: string | null };
 	let { tracks }: { tracks: { hasTracklist: boolean; tracks: Row[]; also: Row[] } } = $props();
 
 	const COLLAPSED = 15;
+	const thisYear = String(new Date().getFullYear());
 
 	type Line = Row & { num: number | null; heading: boolean };
 	const lines = $derived.by<Line[]>(() => {
@@ -23,14 +24,12 @@
 	const shown = $derived(long && !all ? lines.slice(0, COLLAPSED) : lines);
 </script>
 
-<section class="card mt-5 p-4" aria-labelledby="album-tracks">
-	<h2 id="album-tracks" class="section-title mb-2">Tracks</h2>
-	<ol class="divide-y divide-border text-sm">
+<section class="mt-5 rounded-[18px] bg-surface p-4" aria-labelledby="album-tracks">
+	<h2 id="album-tracks" class="mb-2 font-display text-lg font-bold">Tracks</h2>
+	<ol class="divide-y-2 divide-bg text-sm">
 		{#each shown as t, i (i)}
 			{#if t.heading}
-				<li class="list-none pt-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">
-					Also played
-				</li>
+				<li class="list-none pt-3 pb-1 text-xs font-bold text-muted">Also played</li>
 			{/if}
 			<li class="flex items-baseline gap-2 py-1.5 {t.plays ? '' : 'text-muted'}">
 				<span class="w-6 shrink-0 text-right text-muted tabular-nums"
@@ -40,9 +39,12 @@
 				<span class="shrink-0 text-right text-xs {t.plays ? '' : 'italic'}">
 					{#if t.plays}
 						<span class="font-medium">{t.plays + (t.plays === 1 ? ' play' : ' plays')}</span>
-						{#if t.last}<span class="block text-muted"
-								>{'last played ' + formatShortDate(t.last, { year: 'auto' })}</span
-							>{/if}
+						{#if t.last}
+							<span class="block text-muted">
+								last played
+								<Stamp date={t.last} year={!t.last.startsWith(thisYear)} />
+							</span>
+						{/if}
 					{:else}
 						{'not played'}
 					{/if}

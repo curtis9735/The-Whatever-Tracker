@@ -1,8 +1,10 @@
 <script lang="ts">
 	import BackLink from '$lib/components/BackLink.svelte';
+	import ColorHeader from '$lib/components/ColorHeader.svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import { FIELD_TYPES } from '$lib/fields';
 	import {
 		buildRows,
@@ -227,15 +229,20 @@
 	{/if}
 {/snippet}
 
-<div class="mx-auto max-w-5xl space-y-6">
-	<div>
-		<BackLink href="/c/{cat.slug}" class="mb-3"
-			>{cat.icon}
-			{cat.name}</BackLink
-		>
-		<h1 class="text-2xl font-semibold tracking-tight">Import a spreadsheet into {cat.icon} {cat.name}</h1>
+<!-- Outside the spaced column below, so nothing overrides the margin that joins it to the top bar -->
+<ColorHeader color={cat.color}>
+	<div class="mx-auto max-w-5xl">
+		<BackLink href="/c/{cat.slug}" class="mb-3">{cat.name}</BackLink>
+		<div class="flex items-center gap-3">
+			<ListIcon icon={cat.icon} size={36} />
+			<h1 class="min-w-0 text-[1.75rem] leading-tight font-extrabold tracking-tight break-words">
+				Import a spreadsheet into {cat.name}
+			</h1>
+		</div>
 	</div>
+</ColorHeader>
 
+<div class="mx-auto max-w-5xl space-y-6">
 	{#if form?.done}
 		{@const d = form.done}
 		<div class="card space-y-3 p-5">
@@ -258,7 +265,7 @@
 	{:else}
 		<!-- 1. The data -->
 		<section class="card space-y-3 p-4 sm:p-5">
-			<h2 class="font-semibold">1. Your table</h2>
+			<h2 class="font-display text-lg font-bold">1. Your table</h2>
 			{#if !hasData}
 				<p class="text-sm text-muted">
 					In your spreadsheet, select the cells (with the column names on top, if you have them), copy them,
@@ -314,7 +321,7 @@
 			<!-- 2. Where each column goes -->
 			<section class="card space-y-4 p-4 sm:p-5">
 				<div>
-					<h2 class="font-semibold">2. Where does each column go?</h2>
+					<h2 class="font-display text-lg font-bold">2. Where does each column go?</h2>
 					<p class="text-sm text-muted">
 						These are guessed from the {headerRow ? 'headers' : 'cells'}. Change any of them. Choose
 						<strong>Skip</strong> for columns you don't want. Tap any cell to fix it before importing.
@@ -336,7 +343,7 @@
 				</div>
 
 				{#if statusCol !== -1}
-					<div class="rounded-xl border border-border p-3">
+					<div class="bg-bg rounded-[14px] p-3">
 						<p class="mb-2 text-sm font-medium">
 							Status: what does each value in “{table.headers[statusCol]}” mean?
 						</p>
@@ -366,7 +373,7 @@
 				{/if}
 
 				{#if ratingCol !== -1}
-					<div class="rounded-xl border border-border p-3">
+					<div class="bg-bg rounded-[14px] p-3">
 						<p class="mb-2 text-sm font-medium">Rating: “{table.headers[ratingCol]}”</p>
 						<div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
 							<label class="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
@@ -411,11 +418,11 @@
 				{#if problem}<p class="error-box" role="alert">{problem}</p>{/if}
 
 				<!-- The table -->
-				<div class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+				<div class="bg-bg overflow-x-auto rounded-[14px] p-2">
 					<table class="w-full border-separate border-spacing-0 text-sm">
 						<thead>
 							<tr class="align-bottom">
-								<th class="sticky left-0 z-[1] w-8 border-b border-border bg-surface p-1"></th>
+								<th class="sticky left-0 z-[1] w-8 border-b border-border bg-bg p-1"></th>
 								<th class="min-w-24 border-b border-border p-1 text-left align-bottom text-xs font-medium"
 									>Result</th
 								>
@@ -484,7 +491,7 @@
 							{#each visible as r (r.index)}
 								{@const off = leftOut(r)}
 								<tr class={off ? 'opacity-50' : ''}>
-									<td class="sticky left-0 z-[1] border-b border-border bg-surface p-1 text-center">
+									<td class="sticky left-0 z-[1] border-b border-border bg-bg p-1 text-center">
 										<input
 											type="checkbox"
 											class="h-4 w-4 accent-[var(--accent)]"
@@ -536,7 +543,7 @@
 
 			<!-- 3. Import -->
 			<section class="card space-y-3 p-4 sm:p-5">
-				<h2 class="font-semibold">3. Import</h2>
+				<h2 class="font-display text-lg font-bold">3. Import</h2>
 				<p class="text-sm">
 					<strong>{counts.created}</strong> new,
 					<strong>{counts.updated}</strong> already in the list (updated, not duplicated){counts.logs
@@ -622,7 +629,7 @@
 	.cell-input {
 		min-width: 8rem;
 		border-color: var(--accent);
-		background: var(--surface);
+		background: var(--bg);
 		font-size: 1rem; /* 16px keeps phones from zooming in */
 		outline: none;
 		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);

@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A thin accessible progress bar. `pct` sets the fill; `now`/`max` are what screen readers announce.
+	// A solid accessible progress bar. `pct` sets the fill; `now`/`max` are what screen readers announce.
+	// The fill takes the list color (--cat) where one is set; --bar-fill and --bar-track override both.
 	let {
 		pct,
 		label,
@@ -21,7 +22,7 @@
 </script>
 
 <div
-	class="overflow-hidden rounded-full bg-surface-2 {cls}"
+	class="overflow-hidden rounded-full bg-[var(--bar-track,var(--surface-2))] {cls}"
 	role="progressbar"
 	aria-label={label}
 	aria-valuemin={0}
@@ -30,7 +31,9 @@
 	aria-valuetext={valuetext}
 >
 	<div
-		class="h-full rounded-full bg-accent transition-[width] {smooth ? 'duration-1000' : ''}"
+		class="h-full rounded-full bg-[var(--bar-fill,var(--cat,var(--accent)))] transition-[width] {smooth
+			? 'duration-1000'
+			: ''}"
 		style="width: {pct}%"
 	></div>
 </div>

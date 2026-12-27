@@ -157,6 +157,10 @@
 		if (before !== null && before !== key) untrack(() => onchanged());
 	});
 
+	// The next episode sits on a solid block in the list color, with white buttons on it
+	const white = 'btn bg-white text-[#15171c] hover:bg-white hover:brightness-95';
+	const link = 'font-semibold underline underline-offset-2';
+
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	function checkInText(c: NonNullable<Outcome['checkedIn']>) {
@@ -178,21 +182,29 @@
 	);
 </script>
 
-{#snippet seasonRow(number: number, summary: string, done: boolean)}
-	<li>
+{#snippet seasonRow(number: number, summary: string, done: boolean, fill: number | null = null)}
+	<li class="overflow-hidden rounded-2xl bg-surface">
 		<button
 			type="button"
-			class="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2"
+			class="block min-h-12 w-full px-4 py-3 text-left hover:bg-surface-2"
 			aria-expanded={!!open[number]}
 			onclick={() => (open[number] = !open[number])}
 		>
-			<span class="flex-1 font-medium">{seasonLabel(number)}</span>
-			<span class="text-sm text-muted">{summary}</span>
-			{#if done}<Icon name="check" size={16} class="text-accent" />{/if}
-			<Icon name={open[number] ? 'chevron-up' : 'chevron-down'} size={16} class="text-muted" />
+			<span class="flex items-center gap-3">
+				<span class="flex-1 font-semibold">{seasonLabel(number)}</span>
+				<span class="text-sm text-muted tabular-nums">{summary}</span>
+				{#if done}<Icon name="check" size={16} class="cat-text" />{/if}
+				<Icon name={open[number] ? 'chevron-up' : 'chevron-down'} size={16} class="text-muted" />
+			</span>
+			{#if fill !== null}
+				<!-- Decorative: the counts beside the season say the same -->
+				<span class="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+					<span class="block h-full rounded-full bg-[var(--cat,var(--accent))]" style="width: {fill}%"></span>
+				</span>
+			{/if}
 		</button>
 		{#if open[number]}
-			<div class="px-4">
+			<div class="px-3">
 				<TrackerSeason {itemId} season={number} {today} {version} {submit} {onlog} />
 			</div>
 		{/if}
@@ -219,15 +231,15 @@
 		{@const c = outcome.checkedIn}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 			<span class="min-w-0 flex-1">
-				<Icon name="check" size={14} class="inline text-accent" />
+				<Icon name="check" size={14} class="cat-text inline" />
 				{checkInText(c)}
 			</span>
-			{#if c.logId}<a class="text-accent hover:underline" href="/logs/{c.logId}/edit">Rate it</a>{/if}
+			{#if c.logId}<a class={link} href="/logs/{c.logId}/edit">Rate it</a>{/if}
 			{#if !c.duplicate}
 				<form method="POST" action="?/removePlay" use:enhance={submit(() => (outcome = null))}>
 					<input type="hidden" name="watchId" value={c.watchId} />
 					{@render statusUndo(c.status)}
-					<button class="text-accent hover:underline">Undo</button>
+					<button class={link}>Undo</button>
 				</form>
 			{/if}
 		</div>
@@ -245,7 +257,7 @@
 					<input type="hidden" name="season" value={u.season} />
 					<input type="hidden" name="episode" value={u.episode} />
 					<input type="hidden" name="plays" value={JSON.stringify(u.removed)} />
-					<button class="text-accent hover:underline">Undo</button>
+					<button class={link}>Undo</button>
 				</form>
 			{/if}
 		</div>
@@ -258,11 +270,11 @@
 					: ''}
 			</span>
 			{#if m.logId}
-				<a class="text-accent hover:underline" href="/logs/{m.logId}/edit">Rate it</a>
+				<a class={link} href="/logs/{m.logId}/edit">Rate it</a>
 				<form method="POST" action="?/deleteLog" use:enhance={submit(() => (outcome = null))}>
 					<input type="hidden" name="logId" value={m.logId} />
 					{@render statusUndo(m.status)}
-					<button class="text-accent hover:underline">Undo</button>
+					<button class={link}>Undo</button>
 				</form>
 			{/if}
 		</div>
@@ -276,25 +288,21 @@
 	{/if}
 {/snippet}
 
-<section class="card mt-5 overflow-hidden" aria-label="Episodes">
+<section class="mt-6" aria-label="Episodes">
 	{#if !tracker}
-		<div class="p-4">
-			<h2 class="text-lg font-semibold">Episodes</h2>
-			<p class="mt-2 text-sm text-muted">Loading episodes from TMDB…</p>
-			<div class="mt-3 h-2 animate-pulse rounded-full bg-surface-2"></div>
-			{#if liveHere || finishedHere}<div class="mt-4">{@render watchCard()}</div>{/if}
-		</div>
+		<h2 class="font-display text-xl font-bold">Episodes</h2>
+		<p class="mt-2 text-sm text-muted">Loading episodes from TMDB…</p>
+		<div class="mt-3 h-2 animate-pulse rounded-full bg-surface-2"></div>
+		{#if liveHere || finishedHere}<div class="mt-4">{@render watchCard()}</div>{/if}
 	{:else if !tracker.ok}
-		<div class="p-4">
-			<h2 class="text-lg font-semibold">Episodes</h2>
-			<p class="mt-2 text-sm text-muted">
-				{tracker.error}, so the episode list isn't available right now. You've watched {tracker.watched}
-				episode{tracker.watched === 1 ? '' : 's'}. You can still add a log for an episode below.
-			</p>
-			{#if liveHere || finishedHere}<div class="mt-4">{@render watchCard()}</div>{/if}
-		</div>
+		<h2 class="font-display text-xl font-bold">Episodes</h2>
+		<p class="mt-2 text-sm text-muted">
+			{tracker.error}, so the episode list isn't available right now. You've watched {tracker.watched}
+			episode{tracker.watched === 1 ? '' : 's'}. You can still add a log for an episode below.
+		</p>
+		{#if liveHere || finishedHere}<div class="mt-4">{@render watchCard()}</div>{/if}
 		{#if tracker.seasons.length}
-			<ul class="divide-y divide-border border-t border-border">
+			<ul class="mt-4 space-y-2">
 				{#each tracker.seasons as s (s.number)}
 					{@render seasonRow(s.number, `${s.watched} watched`, false)}
 				{/each}
@@ -302,13 +310,13 @@
 		{/if}
 	{:else}
 		{@const t = tracker}
-		<div class="space-y-4 p-4">
+		<div class="space-y-4">
 			<div>
 				<div class="flex items-baseline justify-between gap-3">
-					<h2 class="text-lg font-semibold">Episodes</h2>
-					<span class="text-sm text-muted">{t.watched} of {t.aired} watched</span>
+					<h2 class="font-display text-xl font-bold">Episodes</h2>
+					<span class="text-sm text-muted tabular-nums">{t.watched} of {t.aired} watched</span>
 				</div>
-				<ProgressBar {pct} label="Episodes watched" now={t.watched} max={t.aired} class="mt-2 h-2" />
+				<ProgressBar {pct} label="Episodes watched" now={t.watched} max={t.aired} class="mt-2 h-2.5" />
 			</div>
 
 			{#if finishedHere && !liveHere}{@render watchCard()}{/if}
@@ -316,42 +324,45 @@
 			{#if liveHere}
 				{@render watchCard()}
 			{:else if t.next}
-				<div class="flex flex-wrap items-center gap-3">
-					<div class="min-w-0 flex-[1_1_10rem]">
-						<p class="text-xs text-muted">
-							{t.next.watchedBefore ? 'Next (watched before)' : 'Next episode'}
-						</p>
-						<p class="font-medium">
-							{episodeCode(t.next.season, t.next.episode)}{t.next.title ? ` · ${t.next.title}` : ''}
-						</p>
-						{#if t.next.airDate}<p class="text-xs text-muted">Aired {formatDate(t.next.airDate)}</p>{/if}
-					</div>
-					<!-- Check in: live, for the episode's length; Mark watched: right away -->
-					<CheckInButton
-						{itemId}
-						pick={{ season: t.next.season, episode: t.next.episode }}
-						minutes={t.next.runtime}
-						disabled={busy}
-						onchanged={watchChanged}
-						onbusy={(b) => (checkingIn = b)}
-					/>
-					<form method="POST" action="?/checkIn" use:enhance={submit()}>
-						<input type="hidden" name="season" value={t.next.season} />
-						<input type="hidden" name="episode" value={t.next.episode} />
-						<input type="hidden" name="when" value="today" />
-						<button class="btn" disabled={busy || checkingIn}>
-							<Icon name="check" size={16} />
-							{busy ? 'Saving…' : 'Mark watched'}
-						</button>
-					</form>
-				</div>
-				<button
-					type="button"
-					class="-mt-2 text-sm text-accent hover:underline"
-					onclick={() => t.next && onlog(t.next.season, t.next.episode)}
+				<div
+					class="rounded-[18px] bg-[var(--cat,var(--accent))] p-4 text-[var(--cat-ink,var(--accent-fg))] sm:p-5"
 				>
-					Other date, rating or notes
-				</button>
+					<p class="text-sm font-semibold">
+						{t.next.watchedBefore ? 'Next (watched before)' : 'Next episode'}
+					</p>
+					<p class="mt-1 font-display text-2xl leading-tight font-extrabold break-words">
+						{episodeCode(t.next.season, t.next.episode)}{t.next.title ? ` · ${t.next.title}` : ''}
+					</p>
+					{#if t.next.airDate}<p class="mt-1 text-sm">Aired {formatDate(t.next.airDate)}</p>{/if}
+					<!-- Check in: live, for the episode's length; Mark watched: right away -->
+					<div class="mt-4 flex flex-wrap items-center gap-2">
+						<CheckInButton
+							{itemId}
+							pick={{ season: t.next.season, episode: t.next.episode }}
+							minutes={t.next.runtime}
+							cls={white}
+							disabled={busy}
+							onchanged={watchChanged}
+							onbusy={(b) => (checkingIn = b)}
+						/>
+						<form method="POST" action="?/checkIn" use:enhance={submit()}>
+							<input type="hidden" name="season" value={t.next.season} />
+							<input type="hidden" name="episode" value={t.next.episode} />
+							<input type="hidden" name="when" value="today" />
+							<button class={white} disabled={busy || checkingIn}>
+								<Icon name="check" size={16} />
+								{busy ? 'Saving…' : 'Mark watched'}
+							</button>
+						</form>
+					</div>
+					<button
+						type="button"
+						class="mt-2 -mb-2 min-h-9 text-sm {link}"
+						onclick={() => t.next && onlog(t.next.season, t.next.episode)}
+					>
+						Other date, rating or notes
+					</button>
+				</div>
 			{:else}
 				<p class="text-sm">
 					{t.allWatched && t.ended
@@ -368,7 +379,7 @@
 			{/if}
 
 			{#if outcome}
-				<div class="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status">{@render outcomeLine()}</div>
+				<div class="rounded-2xl bg-surface px-4 py-3 text-sm" role="status">{@render outcomeLine()}</div>
 			{/if}
 			{#if problem}<p class="error-box" role="alert">{problem}</p>{/if}
 
@@ -376,7 +387,7 @@
 				<form
 					method="POST"
 					action="?/markRemaining"
-					class="flex flex-wrap items-center gap-2 rounded-xl border border-border p-3 text-sm"
+					class="flex flex-wrap items-center gap-2 rounded-2xl bg-surface p-3 text-sm"
 					use:enhance={submit()}
 				>
 					<span class="min-w-0 flex-1">
@@ -394,7 +405,7 @@
 			{/if}
 		</div>
 
-		<ul class="divide-y divide-border border-t border-border">
+		<ul class="mt-4 space-y-2">
 			{#each t.seasons as s (s.number)}
 				{@render seasonRow(
 					s.number,
@@ -403,7 +414,8 @@
 						: s.airDate && s.airDate > today
 							? `Airs ${formatDate(s.airDate)}`
 							: 'Not out yet',
-					s.aired > 0 && s.watched === s.aired
+					s.aired > 0 && s.watched === s.aired,
+					s.aired > 0 ? Math.min(100, (s.watched / s.aired) * 100) : null
 				)}
 			{/each}
 			{#each gone as n (n)}

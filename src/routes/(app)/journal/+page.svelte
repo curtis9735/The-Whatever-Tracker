@@ -2,10 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
+	import ListIcon from '$lib/components/ListIcon.svelte';
 	import RangePicker from '$lib/components/RangePicker.svelte';
-	import Rating from '$lib/components/Rating.svelte';
-	import { formatDate, formatWeekdayDate } from '$lib/dates';
-	import { categoryColor } from '$lib/kinds';
+	import ScoreBlock from '$lib/components/ScoreBlock.svelte';
+	import Stamp from '$lib/components/Stamp.svelte';
+	import { formatDate } from '$lib/dates';
+	import { categoryVars } from '$lib/kinds';
 
 	let { data } = $props();
 
@@ -46,10 +48,14 @@
 		`?${new URLSearchParams({ ...keep, from: date, to: date, listening: 'all' })}`;
 	const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
-	// Heatmap shades: the theme's accent, stronger for busier days
+	/** The weekday beside a day's stamp; parsed as local noon so no time zone can shift it */
+	const weekday = (date: string) =>
+		new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' });
+
+	// Heatmap shades: the stamp red, stronger for busier days; empty days are plain grey
 	const SHADE = [0, 35, 55, 78, 100];
 	const shade = (level: number) =>
-		level ? `color-mix(in srgb, var(--accent) ${SHADE[level]}%, var(--surface-2))` : 'var(--surface-2)';
+		level ? `color-mix(in srgb, var(--stamp) ${SHADE[level]}%, var(--surface))` : 'var(--surface-2)';
 	const monthAt = $derived(new Map(data.heat.months.map((m) => [m.col, m.label])));
 	const ROW_LABELS = ['Sun', '', 'Tue', '', 'Thu', '', 'Sat'];
 
@@ -66,17 +72,19 @@
 <div class="space-y-6">
 	<div class="flex flex-wrap items-start justify-between gap-3">
 		<div>
-			<h1 class="text-2xl font-semibold tracking-tight">Journal</h1>
+			<h1 class="text-[1.75rem] leading-tight font-extrabold tracking-tight">Journal</h1>
 			<p class="text-sm text-muted">Everything you've logged, day by day.</p>
 		</div>
 		<a href="/year" class="btn btn-sm"><Icon name="sparkles" size={14} /> Year in review</a>
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<RangePicker range={data.range} today={data.today} {keep} />
+		<div class="flex-auto sm:flex-none">
+			<RangePicker range={data.range} today={data.today} {keep} />
+		</div>
 		{#if page.data.categories.length >= 2}
 			<select
-				class="input min-h-10 w-auto"
+				class="input w-0 min-w-36 flex-1 border-transparent bg-surface font-semibold sm:w-auto sm:flex-none md:h-10 md:min-h-10"
 				aria-label="Which lists"
 				value={data.list?.slug ?? ''}
 				onchange={(e) => goto(hrefWith({ list: (e.currentTarget as HTMLSelectElement).value || null }))}
@@ -89,25 +97,19 @@
 		{/if}
 	</div>
 
-	<!-- Stats -->
-	<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+	<!-- Stats: one flat band of figures, rows on a phone and side by side when there is room -->
+	<div class="grid grid-cols-1 gap-3 rounded-[18px] bg-surface p-4 sm:grid-cols-3 sm:gap-6 sm:p-5">
 		{@render stat(
-			'activity',
-			'var(--accent)',
 			'Logs',
 			data.stats.total.toLocaleString(),
 			data.stats.total ? `on ${days(data.stats.activeDays)}` : 'Nothing logged in this range'
 		)}
 		{@render stat(
-			'calendar',
-			'#10b981',
 			'Most active day',
 			data.stats.busiestDay?.name ?? '—',
 			data.stats.busiestDay ? `${data.stats.busiestDay.percent}% of activity` : ''
 		)}
 		{@render stat(
-			'flame',
-			'#f43f5e',
 			'Current streak',
 			days(data.stats.currentStreak),
 			`Any date, not just this range · longest here: ${days(data.stats.longestStreak)}`
@@ -115,8 +117,8 @@
 	</div>
 
 	<!-- Heatmap -->
-	<section class="card p-4 sm:p-5">
-		<h2 class="mb-3 font-semibold">Days you logged</h2>
+	<section class="rounded-[18px] bg-surface p-4 sm:p-5">
+		<h2 class="mb-3 font-display text-lg font-bold">Days you logged</h2>
 		<div class="overflow-x-auto pb-1" bind:this={heatEl}>
 			<div class="inline-flex gap-[3px] text-[10px] leading-none text-muted">
 				<div class="mr-1 grid grid-rows-[14px_repeat(7,13px)] gap-[3px]">
@@ -163,8 +165,8 @@
 
 	<!-- Feed -->
 	{#if !data.entries.length}
-		<div class="card p-8 text-center text-sm text-muted">
-			<p class="mb-1 text-3xl" aria-hidden="true">📔</p>
+		<div class="rounded-[18px] bg-surface p-8 text-center text-sm text-muted">
+			<Icon name="book" size={28} class="mx-auto mb-2" />
 			Nothing logged {data.range.key === 'custom' ? 'between these dates' : 'in this range'}{data.list
 				? ` in ${data.list.name}`
 				: ''}. Each time you add a log (a show you saw, a whiskey you tasted, a movie you watched) it appears
@@ -173,17 +175,19 @@
 	{:else}
 		{#each groups as g (g.date)}
 			<section>
-				<div class="mb-3 flex items-center gap-3">
-					<h2 class="text-sm font-semibold">{formatWeekdayDate(g.date, { year: 'always' })}</h2>
-					<span class="h-px flex-1 bg-border"></span>
+				<div class="mb-3 flex items-center justify-between gap-3">
+					<h2 class="flex min-w-0 flex-wrap items-center gap-x-3">
+						<Stamp date={g.date} class="text-2xl" />
+						<span class="text-sm text-muted">{weekday(g.date)}</span>
+					</h2>
 					<span class="text-xs text-muted">{g.entries.length}</span>
 				</div>
-				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 					{#each g.entries as e (e.id)}
 						{#if e.kind === 'listening'}
 							<a
 								href={listeningDayHref(e.date)}
-								class="card flex items-center gap-3 p-3 hover:bg-surface-2 sm:col-span-2 lg:col-span-3"
+								class="flex items-center gap-3 rounded-[18px] bg-surface p-3 hover:bg-surface-2 sm:col-span-2 lg:col-span-3"
 							>
 								<div class="flex shrink-0 -space-x-3">
 									{#each e.covers as src, i (i)}
@@ -191,22 +195,23 @@
 											{src}
 											alt=""
 											loading="lazy"
-											class="h-12 w-12 rounded-lg border-2 border-surface object-cover"
+											class="h-12 w-12 rounded-[10px] border-2 border-surface object-cover"
 										/>
 									{:else}
-										<span
-											class="flex h-12 w-12 items-center justify-center rounded-lg bg-surface-2 text-2xl"
-											aria-hidden="true">🎧</span
-										>
+										<span class="flex h-12 w-12 items-center justify-center rounded-[10px] bg-surface-2">
+											<Icon name="music" size={22} />
+										</span>
 									{/each}
 								</div>
 								<div class="min-w-0 flex-1">
-									<p class="truncate font-semibold">
-										<span aria-hidden="true">🎧</span>
-										{'Listened to ' +
-											plural(e.albums, 'album', 'albums') +
-											' · ' +
-											plural(e.tracks, 'track', 'tracks')}
+									<p class="flex items-start gap-1.5 font-semibold">
+										{#if e.covers.length}<Icon name="music" size={16} class="mt-1 shrink-0" />{/if}
+										<span class="line-clamp-2 min-w-0">
+											{'Listened to ' +
+												plural(e.albums, 'album', 'albums') +
+												' · ' +
+												plural(e.tracks, 'track', 'tracks')}
+										</span>
 									</p>
 									<p class="text-xs text-muted">
 										See the {e.albums === 1 ? 'album' : 'albums'}
@@ -215,36 +220,39 @@
 								<Icon name="chevron-right" size={16} class="shrink-0 text-muted" />
 							</a>
 						{:else}
-							<a href="/items/{e.itemId}" class="card flex gap-3 p-3 hover:bg-surface-2">
-								<div
-									class="flex h-24 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-2xl"
-								>
-									{#if e.imageUrl}
-										<img src={e.imageUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-									{:else}
-										<span aria-hidden="true">{e.categoryIcon}</span>
-									{/if}
-								</div>
+							<a
+								href="/items/{e.itemId}"
+								class="flex items-start gap-3 rounded-[18px] bg-surface p-3 hover:bg-surface-2"
+								style={categoryVars(e.categoryColor)}
+							>
+								{#if e.imageUrl}
+									<img
+										src={e.imageUrl}
+										alt=""
+										loading="lazy"
+										class="h-24 w-16 shrink-0 rounded-[10px] object-cover"
+									/>
+								{:else}
+									<span class="cat-fill flex h-24 w-16 shrink-0 items-center justify-center rounded-[10px]">
+										<ListIcon icon={e.categoryIcon} size={28} />
+									</span>
+								{/if}
 								<div class="min-w-0 flex-1 space-y-0.5">
-									<p class="truncate font-semibold">{e.title}</p>
-									<p
-										class="flex items-center gap-1.5 text-xs font-medium"
-										style="color: {categoryColor(e.categoryColor)}"
-									>
-										<span class="h-1.5 w-1.5 rounded-full bg-current"></span>
-										{e.categoryName}
+									<p class="line-clamp-2 font-semibold break-words">{e.title}</p>
+									<p class="cat-text flex items-center gap-1.5 text-xs font-semibold">
+										<span class="cat-fill h-2.5 w-2.5 shrink-0 rounded-[3px]"></span>
+										<span class="truncate">{e.categoryName}</span>
 									</p>
 									{#if e.episode}<p class="truncate text-sm">{e.episode}</p>{/if}
-									{#if e.rating !== null}<Rating value={e.rating} class="text-sm" />{/if}
 									{#if e.location}
-										<p class="flex items-center gap-1 truncate text-xs text-muted">
-											<Icon name="pin" size={12} />
+										<p class="flex items-center gap-1 text-xs text-muted">
+											<Icon name="pin" size={12} class="shrink-0" />
 											<span class="truncate">{e.location}</span>
 										</p>
 									{/if}
 									{#if e.plays}
 										<p class="flex items-center gap-1 text-xs text-muted">
-											<span aria-hidden="true">🎧</span>
+											<Icon name="music" size={12} />
 											{plural(e.plays, 'track', 'tracks')}
 										</p>
 									{/if}
@@ -255,6 +263,7 @@
 									{/if}
 									{#if e.notes}<p class="line-clamp-2 text-xs break-words text-muted">{e.notes}</p>{/if}
 								</div>
+								{#if e.rating !== null}<ScoreBlock value={e.rating} size="sm" />{/if}
 							</a>
 						{/if}
 					{/each}
@@ -271,18 +280,14 @@
 	{/if}
 </div>
 
-{#snippet stat(icon: string, color: string, label: string, value: string, sub: string)}
-	<div class="card flex items-center gap-4 p-4">
-		<span
-			class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
-			style="color: {color}; background: color-mix(in srgb, {color} 16%, transparent)"
+{#snippet stat(label: string, value: string, sub: string)}
+	<div class="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-x-3 sm:flex sm:flex-col sm:items-start">
+		<p class="col-start-2 row-start-1 text-sm font-semibold">{label}</p>
+		<p
+			class="col-start-1 row-span-2 row-start-1 font-display text-2xl font-extrabold tracking-tight tabular-nums sm:text-3xl"
 		>
-			<Icon name={icon} size={22} />
-		</span>
-		<div class="min-w-0">
-			<p class="text-sm text-muted">{label}</p>
-			<p class="text-2xl font-semibold tracking-tight">{value}</p>
-			{#if sub}<p class="text-xs text-muted">{sub}</p>{/if}
-		</div>
+			{value}
+		</p>
+		{#if sub}<p class="col-start-2 row-start-2 text-xs text-muted">{sub}</p>{/if}
 	</div>
 {/snippet}

@@ -56,11 +56,11 @@
 	let showBarcode = $state(untrack(() => !!values.barcode));
 </script>
 
-<div class="space-y-4">
+<div class="space-y-4 rounded-[18px] bg-surface p-4 sm:p-5">
 	<div>
 		<label class="label" for="title">Name</label>
 		<input
-			class="input text-lg font-medium"
+			class="input font-display text-lg font-bold"
 			id="title"
 			name="title"
 			required
@@ -157,7 +157,7 @@
 		</div>
 	{:else}
 		<input type="hidden" name="barcode" value={values.barcode ?? ''} />
-		<button type="button" class="text-sm text-accent" onclick={() => (showBarcode = true)}>
+		<button type="button" class="min-h-10 text-sm font-medium underline" onclick={() => (showBarcode = true)}>
 			+ Barcode
 		</button>
 	{/if}

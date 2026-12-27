@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
+	import ScoreBlock from '$lib/components/ScoreBlock.svelte';
 	import {
 		gapOf,
 		everyoneWants,
@@ -99,7 +100,7 @@
 			aria-current={filter === c.value ? 'true' : undefined}
 		>
 			{c.label}
-			<span class="text-muted tabular-nums">{counts[c.value]}</span>
+			<span class="tabular-nums {filter === c.value ? '' : 'text-muted'}">{counts[c.value]}</span>
 		</a>
 	{/each}
 </div>
@@ -107,7 +108,7 @@
 <div class="mb-4 flex items-center gap-2">
 	<select
 		aria-label="Sort by"
-		class="input min-h-9 w-auto rounded-lg py-0 text-xs md:min-h-8"
+		class="input min-h-9 w-auto rounded-[14px] py-0 text-xs md:min-h-8"
 		onchange={(e) =>
 			goto(hrefFor({ sort: e.currentTarget.value === 'title' ? null : e.currentTarget.value }), {
 				replaceState: true,
@@ -133,10 +134,10 @@
 	</div>
 {:else}
 	<!-- Desktop: a table. The wrapper scrolls on its own if there are very many people -->
-	<div class="card hidden overflow-x-auto md:block">
+	<div class="hidden overflow-x-auto md:block">
 		<table class="w-full text-sm">
 			<thead>
-				<tr class="border-b border-border text-left text-xs text-muted">
+				<tr class="border-b border-border text-left text-sm text-muted">
 					<th scope="col" class="px-3 py-2 font-medium">Title</th>
 					{#each people as p (p.id)}
 						<th scope="col" class="px-3 py-2 font-medium">{nameOf(p)}</th>
@@ -147,9 +148,9 @@
 			<tbody class="divide-y divide-border">
 				{#each items as item (item.id)}
 					{@const gap = gapOf(item)}
-					<tr class="hover:bg-surface-2">
+					<tr class="hover:bg-surface">
 						<td class="max-w-xs p-0">
-							<a href="/items/{item.id}?history=everyone" class="block truncate px-3 py-2 font-medium"
+							<a href="/items/{item.id}?history=everyone" class="block truncate px-3 py-3 font-bold"
 								>{item.title}</a
 							>
 						</td>
@@ -165,7 +166,11 @@
 									{:else if !e.status && n === null}
 										<span class="text-muted">—</span>
 									{:else}
-										<span class="block font-semibold tabular-nums">{n === null ? '—' : formatPoints(n)}</span>
+										{#if e.rating === null}
+											<span class="block font-semibold">—</span>
+										{:else}
+											<span class="flex"><ScoreBlock value={e.rating} size="sm" /></span>
+										{/if}
 										{#if label}<span class="block text-xs text-muted">{label}</span>{/if}
 									{/if}
 								</a>
@@ -177,7 +182,7 @@
 									<span class="text-muted">—</span>
 								{:else}
 									<span
-										class="inline-block rounded-md px-2 py-0.5 font-semibold tabular-nums {isBigGap(gap)
+										class="inline-block rounded-lg px-2 py-0.5 font-bold tabular-nums {isBigGap(gap)
 											? 'bg-warn/15 text-warn'
 											: ''}">{formatPoints(gap)}</span
 									>
@@ -195,11 +200,11 @@
 		{#each items as item (item.id)}
 			{@const gap = gapOf(item)}
 			<li>
-				<a href="/items/{item.id}?history=everyone" class="card block p-3 hover:bg-surface-2">
+				<a href="/items/{item.id}?history=everyone" class="card block p-3.5 hover:bg-surface-2">
 					<div class="flex items-start gap-2">
-						<span class="min-w-0 flex-1 font-medium break-words">{item.title}</span>
+						<span class="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{item.title}</span>
 						{#if gap !== null && isBigGap(gap)}
-							<span class="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn"
+							<span class="shrink-0 rounded-lg bg-warn/15 px-2 py-0.5 text-xs font-bold text-warn"
 								>{gapText(gap)}</span
 							>
 						{/if}

@@ -6,7 +6,13 @@ import { cleanIcon } from '$lib/icons';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => ({
-	templates: TEMPLATES.map((t) => ({ key: t.key, name: t.name, icon: t.icon, description: t.description }))
+	templates: TEMPLATES.map((t) => ({
+		key: t.key,
+		name: t.name,
+		icon: t.icon,
+		color: t.color,
+		description: t.description
+	}))
 });
 
 export const actions: Actions = {

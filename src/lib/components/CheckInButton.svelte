@@ -60,7 +60,11 @@
 
 {#if ui.conflict}
 	{@const c = ui.conflict}
-	<div class="order-last basis-full rounded-xl border border-border p-3 text-sm" role="alert">
+	<!-- Its own background and text color: this can open on a solid color block -->
+	<div
+		class="order-last basis-full rounded-2xl border border-border bg-bg p-3 text-left text-sm text-fg"
+		role="alert"
+	>
 		<p>
 			{`You're watching ${c.title}${c.label ? ` · ${c.label}` : ''}.`}
 		</p>
@@ -81,4 +85,8 @@
 		</div>
 	</div>
 {/if}
-{#if ui.problem}<p class="error-box order-last basis-full" role="alert">{ui.problem}</p>{/if}
+{#if ui.problem}
+	<div class="order-last basis-full rounded-2xl bg-bg text-left">
+		<p class="error-box" role="alert">{ui.problem}</p>
+	</div>
+{/if}

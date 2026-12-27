@@ -68,7 +68,7 @@
 
 <div class="space-y-4 border-t border-border pt-5">
 	<div>
-		<h3 class="font-semibold">Share with a link</h3>
+		<h3 class="font-display text-lg font-bold">Share with a link</h3>
 		<p class="mt-1 text-sm text-muted">
 			Anyone with the link can see this list, its notes, places and prices, without an account. They can't
 			change anything.

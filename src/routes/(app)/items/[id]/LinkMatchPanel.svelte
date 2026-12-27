@@ -20,11 +20,11 @@
 	let linkMatch = $state<SearchResult | null>(null);
 </script>
 
-<section class="card mt-5 p-4">
+<section class="card p-4">
 	{#if !linkOpen}
 		<div class="flex flex-wrap items-center gap-3">
 			<p class="flex-1 text-sm text-muted">No poster or details yet.</p>
-			<button class="btn btn-primary btn-sm" onclick={() => (linkOpen = true)}>
+			<button class="btn btn-primary btn-sm min-h-11" onclick={() => (linkOpen = true)}>
 				<Icon name="search" size={14} /> Find details on {linkSources}
 			</button>
 		</div>
@@ -48,10 +48,10 @@
 			</div>
 			<MetadataMatch kinds={matchKinds} query={linkQuery} bind:selected={linkMatch} />
 			<div class="flex gap-2">
-				<button class="btn btn-primary btn-sm" disabled={!linkMatch || busy}>
+				<button class="btn btn-primary btn-sm min-h-11" disabled={!linkMatch || busy}>
 					{busy ? 'Loading details…' : 'Use this match'}
 				</button>
-				<button type="button" class="btn btn-sm" onclick={() => (linkOpen = false)}>Cancel</button>
+				<button type="button" class="btn btn-sm min-h-11" onclick={() => (linkOpen = false)}>Cancel</button>
 			</div>
 		</form>
 	{/if}

@@ -9,6 +9,7 @@
 	import ImagePicker from '$lib/components/ImagePicker.svelte';
 	import LogFields from '$lib/components/LogFields.svelte';
 	import SetlistPicker from '$lib/components/SetlistPicker.svelte';
+	import { categoryVars } from '$lib/kinds';
 	import EpisodeSelect from '$lib/components/EpisodeSelect.svelte';
 	import { logEpisodeLabel } from '$lib/episodes';
 	import { unsavedChanges } from '$lib/unsaved.svelte';
@@ -65,15 +66,15 @@
 
 <svelte:head><title>Edit log · {data.item.title} · The Whatever Tracker</title></svelte:head>
 
-<div class="mx-auto max-w-2xl">
+<div class="mx-auto max-w-2xl" style={categoryVars(data.category.color)}>
 	<BackLink href="/items/{data.item.id}" class="mb-4">{data.item.title}</BackLink>
-	<h1 class="mb-5 text-2xl font-semibold tracking-tight">Edit log</h1>
+	<h1 class="mb-5 font-display text-3xl font-extrabold">Edit log</h1>
 
 	<form
 		method="POST"
 		action="?/save"
 		enctype="multipart/form-data"
-		class="space-y-5"
+		class="space-y-5 rounded-[18px] bg-surface p-4 sm:p-5"
 		bind:this={formEl}
 		use:enhance={() => {
 			busy = true;
@@ -89,7 +90,7 @@
 
 		{#if data.canSetlist}
 			{#if data.pick && !existing}
-				<p class="rounded-xl border border-border bg-surface-2/50 p-3 text-sm">
+				<p class="rounded-[14px] bg-bg p-3 text-sm">
 					Saved. setlist.fm lists more than one {data.item.title} show that day, so pick yours below to add its
 					venue and setlist.
 				</p>
@@ -103,7 +104,7 @@
 			/>
 			<input type="hidden" name="log_external" value={chosen ? JSON.stringify({ setlist: chosen }) : ''} />
 		{:else if existing}
-			<div class="card p-4 text-sm">
+			<div class="rounded-[14px] bg-bg p-4 text-sm">
 				<p class="font-medium">
 					Setlist: {existing.venue}, {existing.city} ({existing.songs.length} songs)
 				</p>
@@ -120,7 +121,7 @@
 
 		{#if data.tracked}
 			{#if playsLabel}
-				<p class="card p-4 text-sm">
+				<p class="rounded-[14px] bg-bg p-4 text-sm">
 					<span class="font-medium">{playsLabel}</span>
 					<span class="text-muted">· marked together. Deleting this log un-watches them.</span>
 				</p>
@@ -148,19 +149,21 @@
 
 		<ImagePicker prefix="logimg_" label="Add photos" />
 
-		<div class="flex flex-wrap items-center gap-3">
-			<button class="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+		<div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+			<button class="btn btn-primary w-full sm:w-auto" disabled={busy}
+				>{busy ? 'Saving…' : 'Save changes'}</button
+			>
 			<a class="btn" href="/items/{data.item.id}">Cancel</a>
 			{#if unsaved.dirty}<p class="text-sm text-muted">You have unsaved changes.</p>{/if}
 		</div>
 	</form>
 
 	{#if data.images.length}
-		<h2 class="section-title mt-8 mb-2">Photos on this log</h2>
+		<h2 class="mt-8 mb-2 font-display text-lg font-bold">Photos on this log</h2>
 		<div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
 			{#each data.images as img (img.id)}
 				<div>
-					<img src={imageSrc(img)} alt="" class="aspect-square w-full rounded-lg object-cover" />
+					<img src={imageSrc(img)} alt="" class="aspect-square w-full rounded-[10px] object-cover" />
 					<form
 						method="POST"
 						action="?/deleteImage"

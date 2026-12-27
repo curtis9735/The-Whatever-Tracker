@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { daysAgoLabel, formatDate, formatShortDate, formatTimestamp, formatWeekdayDate } from './dates';
+import {
+	daysAgoLabel,
+	formatDate,
+	formatShortDate,
+	formatStampDate,
+	formatTimestamp,
+	formatWeekdayDate
+} from './dates';
 
 describe('dates', () => {
 	it('formats a day without shifting it', () => {
@@ -60,5 +67,14 @@ describe('daysAgoLabel', () => {
 			'3 months ago',
 			'6 months ago'
 		]);
+	});
+});
+
+describe('stamped dates', () => {
+	it('has no commas or dots, and the year only when wanted', () => {
+		expect(formatStampDate('2026-12-20')).not.toMatch(/[.,]/);
+		expect(formatStampDate('2026-12-20')).toContain('2026');
+		expect(formatStampDate('2026-12-20', false)).not.toContain('2026');
+		expect(formatStampDate('2026-12-20', false)).toContain('20');
 	});
 });

@@ -18,7 +18,9 @@
 		<legend class="label">{def.label}</legend>
 		<div class="flex flex-wrap gap-2">
 			{#each def.options as opt (opt)}
-				<label class="chip cursor-pointer has-[:checked]:chip-active">
+				<label
+					class="chip cursor-pointer has-[:checked]:chip-active has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
+				>
 					<input type="checkbox" {name} value={opt} class="sr-only" checked={selected.has(opt)} />
 					{opt}
 				</label>

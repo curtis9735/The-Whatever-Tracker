@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { formatDate } from '$lib/dates';
 	import { onMount } from 'svelte';
 	import LogFields from '$lib/components/LogFields.svelte';
+	import Stamp from '$lib/components/Stamp.svelte';
 	import {
 		entryFromForm,
 		newEntryId,
@@ -140,12 +140,10 @@
 </svelte:head>
 
 <div class="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-16">
-	<div
-		class="mb-5 flex items-center gap-3 rounded-xl bg-accent-soft px-3 py-2 text-sm text-accent"
-		role="status"
-	>
+	<div class="bg-surface mb-6 flex items-center gap-3 rounded-[18px] px-4 py-3 text-sm" role="status">
 		<p class="min-w-0 flex-1">
-			<span class="block font-semibold">{online ? "Can't reach the tracker" : "You're offline"}</span>
+			<span class="font-display block font-bold">{online ? "Can't reach the tracker" : "You're offline"}</span
+			>
 			{online
 				? 'The server is not answering. You can still log things here.'
 				: 'You can still log things here. They are sent when you are back online.'}
@@ -155,7 +153,7 @@
 		>
 	</div>
 
-	<h1 class="mb-1 text-xl font-semibold tracking-tight">Log something</h1>
+	<h1 class="mb-1 text-[1.75rem] leading-tight font-extrabold tracking-tight">Log something</h1>
 
 	{#if loaded && userId === null}
 		<p class="card mt-4 p-4 text-sm text-muted">
@@ -197,7 +195,7 @@
 						<li>
 							<button
 								type="button"
-								class="w-full px-4 py-3 text-left font-medium text-accent hover:bg-surface-2"
+								class="hover:bg-surface-2 w-full px-4 py-3 text-left font-bold"
 								onclick={chooseNew}
 							>
 								Something new: {typed}
@@ -214,7 +212,9 @@
 				<form class="card mt-4 space-y-4 p-4" onsubmit={save}>
 					<div>
 						<p class="text-xs text-muted">{'item' in picked ? picked.item.listName : 'Something new'}</p>
-						<p class="text-lg font-semibold">{'item' in picked ? picked.item.title : picked.title}</p>
+						<p class="font-display text-lg font-bold break-words">
+							{'item' in picked ? picked.item.title : picked.title}
+						</p>
 					</div>
 					{#if 'title' in picked}
 						<div>
@@ -240,7 +240,7 @@
 	{/if}
 
 	{#if queue.length}
-		<h2 class="mt-8 mb-2 font-semibold">Waiting to send ({queue.length})</h2>
+		<h2 class="section-title mt-8 mb-2">Waiting to send ({queue.length})</h2>
 		<ul class="card divide-y divide-border overflow-hidden">
 			{#each queue as q (q.id)}
 				<li class="flex items-center gap-3 px-4 py-3">
@@ -248,10 +248,11 @@
 						<p class="truncate font-medium">
 							{q.label}{#if q.newItem}{' '}<span class="badge">new</span>{/if}
 						</p>
-						<p class="text-xs text-muted">
-							{[formatDate(q.date), q.listName, q.rating ? `${q.rating}/10` : null]
-								.filter(Boolean)
-								.join(' · ')}
+						<p class="text-muted mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+							<Stamp date={q.date} />
+							{#if q.listName || q.rating}
+								<span>{[q.listName, q.rating ? `${q.rating}/10` : null].filter(Boolean).join(' · ')}</span>
+							{/if}
 						</p>
 					</div>
 					<button type="button" class="btn btn-sm btn-ghost" onclick={() => remove(q.id)}>Remove</button>

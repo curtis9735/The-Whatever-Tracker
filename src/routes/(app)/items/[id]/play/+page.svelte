@@ -64,10 +64,13 @@
 
 <svelte:head><title>Score pad · {data.title}</title></svelte:head>
 
-<div class="mx-auto max-w-md space-y-4 [&_button]:touch-manipulation">
+<!-- The pad's own parts are styled from here: big scores, and buttons that show on the grey rows -->
+<div
+	class="mx-auto max-w-md space-y-4 [&_[aria-label$='a_score']]:font-display [&_[aria-label$='a_score']]:text-4xl [&_[aria-label$='a_score']]:font-extrabold [&_.card.ring-2]:ring-accent [&_button]:touch-manipulation"
+>
 	<div>
 		<BackLink href="/items/{data.itemId}" class="min-h-11">Back to the game</BackLink>
-		<h1 class="text-xl font-semibold break-words">{data.title}</h1>
+		<h1 class="font-display text-2xl font-extrabold break-words">{data.title}</h1>
 		{#if data.suggested && !data.edit}
 			<p class="text-sm text-muted">
 				BoardGameGeek says: {data.suggested === 'coop' ? 'co-op game' : 'team game'}
@@ -78,12 +81,12 @@
 	{#if setup}
 		<fieldset>
 			<legend class="label">How are you playing?</legend>
-			<div class="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
+			<div class="grid grid-cols-3 gap-1 rounded-2xl bg-surface p-1">
 				{#each modes as [mode, label] (mode)}
 					<button
 						type="button"
-						class="min-h-11 rounded-lg px-1 text-sm font-medium {pad.mode === mode
-							? 'bg-surface text-accent shadow-sm'
+						class="min-h-11 rounded-xl px-1 text-sm font-semibold {pad.mode === mode
+							? 'bg-accent text-accent-fg'
 							: 'text-muted'}"
 						aria-pressed={pad.mode === mode}
 						onclick={() => setMode(mode)}>{label}</button

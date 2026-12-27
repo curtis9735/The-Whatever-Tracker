@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { idOrNull, parseId } from '$lib/server/forms';
-import { getItem } from '$lib/server/services/items';
+import { getItem, getItemDetail } from '$lib/server/services/items';
+import { imageSrc } from '$lib/images';
 import { getCategoryById } from '$lib/server/services/categories';
 import { describeMerge, mergeCandidates, mergeItems } from '$lib/server/services/merge';
 import type { Actions, PageServerLoad } from './$types';
@@ -14,8 +15,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const { category } = getCategoryById(userId, item.categoryId, 'owner');
 	const q = (url.searchParams.get('q') ?? '').slice(0, 100);
 	return {
-		item: { id: item.id, title: item.title, subtitle: item.subtitle },
-		category: { name: category.name, icon: category.icon, slug: category.slug },
+		item: {
+			id: item.id,
+			title: item.title,
+			subtitle: item.subtitle,
+			rating: item.rating,
+			imageUrl: imageSrc(getItemDetail(userId, item.id).cover)
+		},
+		category: { name: category.name, icon: category.icon, color: category.color },
 		q,
 		candidates: mergeCandidates(userId, item.id, q)
 	};

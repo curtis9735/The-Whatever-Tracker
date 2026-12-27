@@ -125,7 +125,7 @@
 
 	<p class="text-sm text-muted">
 		Songs you play on Plex are included when Plex is connected and its
-		<a class="text-accent underline" href="/settings">Music plays</a> setting is on.
+		<a class="underline" href="/settings">Music plays</a> setting is on.
 	</p>
 
 	{#if form?.connected}<p class="ok-box" role="status">{form.connected}</p>{/if}
@@ -141,7 +141,7 @@
 			<p class="text-sm text-muted">
 				last.fm isn't set up yet. Ask an admin to add an API key.
 				{#if data.isAdmin}
-					<a class="text-accent underline" href="/settings#integrations">Add it under Online lookups.</a>
+					<a class="underline" href="/settings#integrations">Add it under Online lookups.</a>
 				{/if}
 			</p>
 		</section>
@@ -200,7 +200,7 @@
 	{:else}
 		<section class="card space-y-3 p-4 sm:p-5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h2 class="font-semibold">Connected as {a.username}</h2>
+				<h2 class="font-display text-lg font-bold">Connected as {a.username}</h2>
 				<form
 					method="POST"
 					action="?/sync"
@@ -258,7 +258,7 @@
 		</section>
 
 		<section class="card p-4 sm:p-5">
-			<h2 class="mb-3 font-semibold">Sync settings</h2>
+			<h2 class="font-display mb-3 text-lg font-bold">Sync settings</h2>
 			<form
 				method="POST"
 				action="?/save"
@@ -304,7 +304,7 @@
 		</section>
 
 		<section class="card space-y-4 p-4 sm:p-5">
-			<h2 class="font-semibold">Stop or start over</h2>
+			<h2 class="font-display text-lg font-bold">Stop or start over</h2>
 			<form
 				method="POST"
 				action="?/disconnect"
@@ -332,7 +332,7 @@
 	<!-- With last.fm connected, the same button is under "Stop or start over" -->
 	{#if !a && data.imported}
 		<section class="card space-y-3 p-4 sm:p-5">
-			<h2 class="font-semibold">Imported listening</h2>
+			<h2 class="font-display text-lg font-bold">Imported listening</h2>
 			<p class="text-sm text-muted">
 				Your imported listening is still here.
 				{#if data.lastfmReady}

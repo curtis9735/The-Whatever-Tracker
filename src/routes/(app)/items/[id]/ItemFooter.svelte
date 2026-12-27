@@ -9,9 +9,9 @@
 	const cat = $derived(data.category);
 </script>
 
-<div class="mt-12 flex flex-wrap items-center gap-2 border-t border-border pt-6">
+<div class="mt-8! flex flex-wrap items-center gap-2 border-t border-border pt-6">
 	{#if cat.access === 'owner'}
-		<a class="btn btn-ghost btn-sm" href="/items/{item.id}/merge"
+		<a class="btn btn-ghost btn-sm min-h-11" href="/items/{item.id}/merge"
 			><Icon name="link" size={14} /> Merge with…</a
 		>
 	{/if}
@@ -27,7 +27,9 @@
 				if (!confirm(`Delete “${item.title}” and ${what}? This cannot be undone.`)) cancel();
 			}}
 		>
-			<button class="btn btn-ghost btn-sm text-danger"><Icon name="trash" size={14} /> Delete item</button>
+			<button class="btn btn-ghost btn-sm min-h-11 text-danger"
+				><Icon name="trash" size={14} /> Delete item</button
+			>
 		</form>
 	{:else}
 		<p class="w-full text-sm text-muted">

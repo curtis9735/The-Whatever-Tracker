@@ -20,6 +20,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			key: t.key,
 			name: t.name,
 			icon: t.icon,
+			color: t.color,
 			description: t.description,
 			// Only search sources matter here; setlist.fm is optional extra detail when logging
 			needsSource: t.providerKinds.some((k) => KIND_BY_KEY.has(k)),

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { KINDS, KIND_BY_KEY, LOG_SOURCES, canLookUp, keepHiddenKinds, lookupKinds } from './kinds';
+import {
+	CATEGORY_COLORS,
+	KINDS,
+	KIND_BY_KEY,
+	LOG_SOURCES,
+	canLookUp,
+	categoryColor,
+	categoryInk,
+	categoryTint,
+	categoryVars,
+	keepHiddenKinds,
+	lookupKinds
+} from './kinds';
 import { TEMPLATES, TEMPLATE_BY_KEY } from './server/templates';
 
 describe('hidden MusicBrainz kinds', () => {
@@ -58,5 +70,36 @@ describe('templates', () => {
 		const forKinds: readonly string[] = LOG_SOURCES[0].forKinds;
 		expect(forKinds).toContain('lastfm:artist');
 		expect(forKinds).toContain('musicbrainz:artist');
+	});
+});
+
+/** WCAG relative luminance of a "#rrggbb" color */
+function luminance(hex: string) {
+	const [r, g, b] = [1, 3, 5].map((i) => {
+		const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+		return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string) {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('category colors', () => {
+	it.each(Object.keys(CATEGORY_COLORS))('%s has readable ink on its fill', (name) => {
+		expect(contrast(categoryColor(name), categoryInk(name))).toBeGreaterThanOrEqual(4.5);
+	});
+
+	it('gives both variables for a style attribute', () => {
+		expect(categoryVars('indigo')).toBe('--cat: #3d4fd8; --cat-ink: #ffffff');
+		expect(categoryVars('amber')).toBe('--cat: #f2b22c; --cat-ink: #1c1503');
+	});
+
+	it('falls back to slate', () => {
+		expect(categoryColor('nope')).toBe(CATEGORY_COLORS.slate);
+		expect(categoryInk('nope')).toBe('#ffffff');
+		expect(categoryTint('nope')).toContain(CATEGORY_COLORS.slate);
 	});
 });

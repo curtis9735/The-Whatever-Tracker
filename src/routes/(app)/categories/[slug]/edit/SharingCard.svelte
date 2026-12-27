@@ -27,14 +27,14 @@
 <section class="card space-y-5 p-4 sm:p-5">
 	<div class="space-y-4">
 		<div>
-			<h2 class="font-semibold">Sharing</h2>
+			<h2 class="font-display text-xl font-bold">Sharing</h2>
 			<p class="mt-1 text-sm text-muted">
 				People you share with see this list's items, fields and photos. Each keeps their own status,
 				favorites, logs (with their ratings) and episodes.
 			</p>
 		</div>
 		{#if people.length}
-			<ul class="divide-y divide-border rounded-xl border border-border">
+			<ul class="divide-y divide-border rounded-2xl bg-bg">
 				{#each people as p (p.id)}
 					<li class="flex items-center gap-3 p-3">
 						<label class="min-w-0 flex-1" for="share-{p.id}">
@@ -82,7 +82,7 @@
 			<p class="text-sm text-muted">
 				Nobody else has an account here yet.
 				{#if isAdmin}
-					Add people under <a class="text-accent underline" href="/admin/users">Household accounts</a>.
+					Add people under <a class="font-medium underline" href="/admin/users">Household accounts</a>.
 				{:else}
 					Ask whoever runs this tracker to add an account for them.
 				{/if}

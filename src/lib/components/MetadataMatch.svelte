@@ -82,14 +82,14 @@
 	const libraryId = (r: SearchResult) => inLibrary[`${r.provider}:${r.kind}:${r.id}`];
 </script>
 
-<div class="rounded-xl border border-border bg-surface-2/50 p-3">
+<div class="rounded-2xl bg-bg p-3">
 	{#if selected}
 		<div class="flex items-center gap-3">
-			<div class="h-16 w-11 shrink-0 overflow-hidden rounded-md bg-surface-2">
+			<div class="h-16 w-11 shrink-0 overflow-hidden rounded-[10px] bg-surface-2">
 				{#if selected.imageUrl}<img src={selected.imageUrl} alt="" class="h-full w-full object-cover" />{/if}
 			</div>
 			<div class="min-w-0 flex-1 text-sm">
-				<p class="text-xs text-emerald-700 dark:text-emerald-400">
+				<p class="text-xs text-ok">
 					Matched on {PROVIDER_LABELS[selected.provider]}: poster and details are added when you save
 				</p>
 				<p class="truncate font-medium">{selected.title}</p>
@@ -126,15 +126,15 @@
 						{#if libraryId(r)}
 							<a
 								href="/items/{libraryId(r)}"
-								class="flex items-center gap-3 rounded-lg p-1.5 text-sm hover:bg-surface-2"
+								class="flex items-center gap-3 rounded-[14px] p-1.5 text-sm hover:bg-surface"
 							>
 								{@render row(r)}
-								<span class="badge bg-accent-soft text-accent">In library</span>
+								<span class="badge">In library</span>
 							</a>
 						{:else}
 							<button
 								type="button"
-								class="flex w-full items-center gap-3 rounded-lg p-1.5 text-left text-sm hover:bg-surface-2"
+								class="flex w-full items-center gap-3 rounded-[14px] p-1.5 text-left text-sm hover:bg-surface"
 								onclick={() => pick(r)}
 							>
 								{@render row(r)}
@@ -149,7 +149,7 @@
 </div>
 
 {#snippet row(r: SearchResult)}
-	<span class="h-14 w-10 shrink-0 overflow-hidden rounded-md bg-surface-2">
+	<span class="h-14 w-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-2">
 		{#if r.imageUrl}<img src={r.imageUrl} alt="" loading="lazy" class="h-full w-full object-cover" />{/if}
 	</span>
 	<span class="min-w-0 flex-1">
