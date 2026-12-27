@@ -160,15 +160,24 @@ export function normalizeBggThing(t: BggThing): NormalizedMetadata {
 	};
 }
 
-async function things(ids: string[], signal?: AbortSignal): Promise<BggThing[]> {
+async function things(
+	ids: string[],
+	signal?: AbortSignal,
+	opts: { force?: boolean } = {}
+): Promise<BggThing[]> {
 	if (!ids.length) return [];
 	const key = `bgg:things:${[...ids].sort().join(',')}`;
-	return cached(key, 30 * DAY, async () => {
-		const xml = (await bggGet('thing', { id: ids.join(','), stats: '1' }, signal)) as {
-			items?: { item?: BggThing[] };
-		};
-		return xml.items?.item ?? [];
-	});
+	return cached(
+		key,
+		30 * DAY,
+		async () => {
+			const xml = (await bggGet('thing', { id: ids.join(','), stats: '1' }, signal)) as {
+				items?: { item?: BggThing[] };
+			};
+			return xml.items?.item ?? [];
+		},
+		opts
+	);
 }
 
 export const bgg: Provider = {
@@ -217,9 +226,9 @@ export const bgg: Provider = {
 			};
 		});
 	},
-	async details(kind, id, signal) {
+	async details(kind, id, signal, opts) {
 		if (kind !== 'boardgame' || !/^\d+$/.test(id)) throw new Error('Bad BGG id');
-		const [t] = await things([id], signal);
+		const [t] = await things([id], signal, opts);
 		if (!t) throw new ProviderError('BoardGameGeek: not found', 404);
 		return normalizeBggThing(t);
 	}

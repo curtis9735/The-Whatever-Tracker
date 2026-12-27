@@ -84,5 +84,10 @@
 	>
 		<Icon name="plus" size={14} /> Add status
 	</button>
-	<input type="hidden" name="statuses_json" value={JSON.stringify(statuses.filter((s) => s.label.trim()))} />
+	<!-- Only untouched new rows are left out: a saved status with its name cleared is refused, not deleted -->
+	<input
+		type="hidden"
+		name="statuses_json"
+		value={JSON.stringify(statuses.filter((s) => s.key || s.label.trim()))}
+	/>
 </fieldset>

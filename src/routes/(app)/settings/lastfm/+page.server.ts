@@ -18,7 +18,6 @@ import {
 	connectListenbrainz,
 	disconnectListenbrainz,
 	getListenbrainzAccount,
-	ListenbrainzUserError,
 	newestPlayUts,
 	requestListenbrainzSync,
 	updateListenbrainzSettings
@@ -39,9 +38,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		newestPlayUts: newestPlayUts(userId),
 		// Listening is stored (also after "Stop syncing"), so it can be deleted
 		imported,
-		lists,
-		// What "Delete imported listening" would remove, for its confirmation
-		deletePreview: account || imported ? previewDeleteImported(userId) : null
+		lists
 	};
 };
 
@@ -97,6 +94,12 @@ export const actions: Actions = {
 		return { disconnected: 'Stopped syncing. Everything imported so far stays.' };
 	},
 
+	// What "Delete imported listening" would remove, for its confirm step. It is a trial run of the whole
+	// delete, so it only happens when asked for
+	previewDelete: async ({ locals }) => {
+		return { deletePreview: previewDeleteImported(locals.user!.id) };
+	},
+
 	deleteImported: async ({ locals }) => {
 		const r = deleteImportedListening(locals.user!.id);
 		return { deleted: r };
@@ -119,9 +122,9 @@ export const actions: Actions = {
 		try {
 			await connectListenbrainz(locals.user!.id, { username, categoryId, mode }, request.signal);
 		} catch (e) {
-			if (e instanceof ListenbrainzUserError) {
-				return fail(400, { lbConnectError: e.message, lbUsername: username });
-			}
+			// Also covers a list that can't be added to any more (a last.fm error)
+			const m = message(e);
+			if (m) return fail(400, { lbConnectError: m, lbUsername: username });
 			throw e;
 		}
 		return {
@@ -134,7 +137,8 @@ export const actions: Actions = {
 		try {
 			updateListenbrainzSettings(locals.user!.id, { categoryId: category ?? undefined });
 		} catch (e) {
-			if (e instanceof ListenbrainzUserError) return fail(400, { lbSaveError: e.message });
+			const m = message(e);
+			if (m) return fail(400, { lbSaveError: m });
 			throw e;
 		}
 		return { lbSaved: true };

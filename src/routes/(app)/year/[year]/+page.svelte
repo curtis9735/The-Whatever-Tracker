@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import Cover from '$lib/components/Cover.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ListIcon from '$lib/components/ListIcon.svelte';
 	import ScoreBlock from '$lib/components/ScoreBlock.svelte';
@@ -34,16 +35,6 @@
 		from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
 
 	const peak = $derived(r.highlights.busiestMonth);
-	// The highest rated log wears its list's color (the highlight itself only names the list)
-	const topColor = $derived.by(() => {
-		const t = r.highlights.topRated;
-		if (!t) return 'slate';
-		const list =
-			r.lists.find((l) => l.topRated.some((x) => x.itemId === t.itemId)) ??
-			r.lists.find((l) => l.name === t.listName && l.icon === t.listIcon);
-		return list?.color ?? 'slate';
-	});
-
 	// Desktop lays highlights two to a row; with an odd number, the first row takes three, so none is left alone
 	const tileKeys = $derived.by(() => {
 		const h = r.highlights;
@@ -279,16 +270,11 @@
 						class="flex items-center gap-3 rounded-[14px] bg-bg p-3 text-fg hover:bg-surface"
 					>
 						<div
-							class="flex h-24 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] {w
-								.topShow.coverUrl
-								? 'bg-surface-2'
-								: 'cat-fill'}"
+							class="flex h-24 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 						>
-							{#if w.topShow.coverUrl}
-								<img src={w.topShow.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-							{:else}
+							<Cover src={w.topShow.coverUrl} loading="lazy" class="h-full w-full object-cover">
 								<ListIcon icon="📺" size={28} />
-							{/if}
+							</Cover>
 						</div>
 						<div class="min-w-0">
 							<p class="truncate font-display text-xl font-bold">{w.topShow.title}</p>
@@ -340,11 +326,9 @@
 								class="relative mb-1.5 flex aspect-square items-center justify-center overflow-hidden rounded-2xl"
 								style="background: color-mix(in srgb, var(--cat-ink) 16%, var(--cat))"
 							>
-								{#if a.coverUrl}
-									<img src={a.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-								{:else}
+								<Cover src={a.coverUrl} loading="lazy" class="h-full w-full object-cover">
 									<ListIcon icon="💿" size={36} />
-								{/if}
+								</Cover>
 								<span
 									class="absolute top-1.5 left-1.5 min-w-7 rounded-lg bg-white px-1.5 py-0.5 text-center font-display text-sm font-extrabold text-[#15171c]"
 								>
@@ -366,15 +350,11 @@
 								<li class="flex items-center gap-3 p-2.5">
 									<span class="w-5 text-center font-display font-extrabold tabular-nums">{i + 1}</span>
 									<span
-										class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] {a.coverUrl
-											? 'bg-surface-2'
-											: 'cat-fill'}"
+										class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 									>
-										{#if a.coverUrl}
-											<img src={a.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-										{:else}
+										<Cover src={a.coverUrl} loading="lazy" class="h-full w-full object-cover">
 											<ListIcon icon="🎤" size={20} />
-										{/if}
+										</Cover>
 									</span>
 									<span class="min-w-0 flex-1">
 										<span class="block truncate text-sm font-semibold">{a.artist}</span>
@@ -392,15 +372,11 @@
 									<li class="flex items-center gap-3 p-2.5">
 										<span class="w-5 text-center font-display font-extrabold tabular-nums">{i + 1}</span>
 										<span
-											class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] {t.coverUrl
-												? 'bg-surface-2'
-												: 'cat-fill'}"
+											class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 										>
-											{#if t.coverUrl}
-												<img src={t.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-											{:else}
+											<Cover src={t.coverUrl} loading="lazy" class="h-full w-full object-cover">
 												<Icon name="music" size={18} />
-											{/if}
+											</Cover>
 										</span>
 										<span class="min-w-0 flex-1">
 											<span class="block truncate text-sm font-semibold">{t.name}</span>
@@ -493,19 +469,14 @@
 						class="flex items-center gap-4 rounded-[18px] bg-surface p-4 hover:bg-surface-2 sm:col-span-2 {span(
 							'topRated'
 						)}"
-						style={categoryVars(topColor)}
+						style={categoryVars(h.topRated.listColor)}
 					>
 						<div
-							class="flex h-32 w-[5.5rem] shrink-0 items-center justify-center overflow-hidden rounded-[10px] {h
-								.topRated.coverUrl
-								? 'bg-surface-2'
-								: 'cat-fill'}"
+							class="flex h-32 w-[5.5rem] shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 						>
-							{#if h.topRated.coverUrl}
-								<img src={h.topRated.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-							{:else}
+							<Cover src={h.topRated.coverUrl} loading="lazy" class="h-full w-full object-cover">
 								<ListIcon icon={h.topRated.listIcon} size={36} />
-							{/if}
+							</Cover>
 						</div>
 						<div class="min-w-0 flex-1">
 							<p class="text-sm font-semibold">Highest rated</p>
@@ -556,11 +527,9 @@
 			class="relative mb-1.5 flex aspect-[2/3] items-center justify-center overflow-hidden rounded-2xl"
 			style="background: color-mix(in srgb, var(--cat-ink) 16%, var(--cat))"
 		>
-			{#if t.coverUrl}
-				<img src={t.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-			{:else}
+			<Cover src={t.coverUrl} loading="lazy" class="h-full w-full object-cover">
 				<ListIcon {icon} size={40} />
-			{/if}
+			</Cover>
 			{#if showCount && t.count > 1}
 				<span
 					class="absolute top-1.5 right-1.5 rounded-lg bg-black/75 px-1.5 py-0.5 text-xs font-bold text-white"

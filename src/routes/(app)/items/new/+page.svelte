@@ -61,6 +61,11 @@
 		unsaved.check(); // the lookup filled the name from code, not from typing
 	}
 
+	// What was typed and doesn't fit in the URL (a description can be long), kept across a list switch.
+	// It rides on that history entry, so a new name from search or a scan arrives without it
+	type Carried = { description: string; tags: string; favorite: boolean; notes: string };
+	const carried = $derived((page.state as { carried?: Carried }).carried);
+
 	function switchCategory(slug: string) {
 		match = null;
 		status = undefined; // the other list has its own statuses; ItemForm picks its first
@@ -72,9 +77,19 @@
 			const el = document.getElementById(name) as HTMLInputElement | null;
 			if (el?.value) sp.set(name, el.value);
 		}
-		// Typed name, subtitle and barcode travel with it, so this is not leaving
+		const typed = new FormData(formEl);
+		const state = {
+			carried: {
+				description: String(typed.get('description') ?? ''),
+				tags: String(typed.get('tags') ?? ''),
+				favorite: typed.has('favorite'),
+				// The notes field only shows for a finished status: without it, keep the earlier ones
+				notes: String(typed.get('log_notes') ?? carried?.notes ?? '')
+			}
+		};
+		// What was typed travels with it, so this is not leaving
 		unsaved.skipNext(true);
-		goto(`?${sp}`, { replaceState: true, keepFocus: true, noScroll: true });
+		goto(`?${sp}`, { replaceState: true, keepFocus: true, noScroll: true, state });
 	}
 </script>
 
@@ -150,7 +165,13 @@
 					title: data.defaults.title,
 					subtitle: data.defaults.subtitle,
 					barcode: data.defaults.barcode,
-					status: cat.statuses[0]?.key
+					status: cat.statuses[0]?.key,
+					description: carried?.description,
+					tags: carried?.tags
+						.split(',')
+						.map((t) => t.trim())
+						.filter(Boolean),
+					favorite: carried?.favorite
 				}}
 			>
 				{#snippet afterTitle()}
@@ -184,6 +205,7 @@
 								<div class="mt-3 space-y-4">
 									<LogFields
 										logFields={data.chosen.logFields}
+										values={{ notes: carried?.notes }}
 										dateDefault={data.today}
 										showDate={false}
 										showRating={false}

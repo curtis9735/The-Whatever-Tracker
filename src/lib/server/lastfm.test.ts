@@ -27,6 +27,7 @@ const { env } = await import('$env/dynamic/private');
 const { GET: statusApi } = await import('../../routes/api/lastfm/status/+server');
 const tracksApi = await import('../../routes/(app)/items/[id]/tracks/+server');
 const trackSvc = await import('./services/tracks');
+const settingsPage = await import('../../routes/(app)/settings/lastfm/+page.server');
 
 setLastfmMinInterval(0);
 
@@ -2100,5 +2101,27 @@ describe('the viewer’s tracks of an album', () => {
 		// A person with no plays of it sees none, even though the list is shared with them
 		expect((await get(quiet.id, item.id, '2024-06-10')).tracks).toEqual([]);
 		expect(trackSvc.listenedTracks(quiet.id, item.id, item.metadata).also).toEqual([]);
+	});
+});
+
+describe('deleting from the Listening page', () => {
+	it('counts only when asked, and counting deletes nothing', async () => {
+		const w = listener();
+		server.plays.set(w.lfm, history(3, 1));
+		await connect(w);
+		await drain(w.user.id);
+		const event = { locals: { user: w.user } } as never;
+
+		const data = (await settingsPage.load(event)) as Record<string, unknown>;
+		expect(data.imported).toBe(true);
+		expect(data).not.toHaveProperty('deletePreview');
+
+		const logs = () => count('SELECT COUNT(*) AS n FROM item_logs WHERE user_id = ?', w.user.id);
+		const before = logs();
+		expect(await settingsPage.actions.previewDelete(event)).toEqual({
+			deletePreview: { logs: before, items: 1, restored: expect.any(Number) }
+		});
+		expect(logs()).toBe(before);
+		expect(sync.getLastfmAccount(w.user.id)).not.toBeNull();
 	});
 });

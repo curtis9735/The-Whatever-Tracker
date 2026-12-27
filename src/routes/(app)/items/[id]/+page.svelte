@@ -25,15 +25,7 @@
 	import LinkMatchPanel from './LinkMatchPanel.svelte';
 	import PlayRecord from './PlayRecord.svelte';
 	import SameNight from '$lib/components/SameNight.svelte';
-	import {
-		buildEntries,
-		buildHistoryChips,
-		buildPeople,
-		mergePlays,
-		ratingGap,
-		resolveHistoryFilter,
-		type ItemMeta
-	} from './item-page';
+	import { buildPeople, ratingGap, type ItemMeta } from './item-page';
 
 	let { data, form } = $props();
 
@@ -132,25 +124,6 @@
 		await tick();
 		document.getElementById('add-log')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
-
-	// How many dates the history below lists, under whichever filter it has
-	const played = $derived(
-		new Set(data.plays.flatMap((p) => p.players.flatMap((x) => (x.userId === null ? [] : [x.userId]))))
-	);
-	const historyFilter = $derived(
-		resolveHistoryFilter(
-			buildHistoryChips(data.members, played),
-			page.url.searchParams.get('history') ?? 'everyone'
-		)
-	);
-	const times = $derived(
-		mergePlays(
-			buildEntries(data.logs, data.members, shared, historyFilter),
-			data.plays,
-			historyFilter,
-			data.meId
-		).length
-	);
 
 	const actionButton = 'btn h-12 w-full rounded-2xl text-base font-semibold';
 
@@ -346,11 +319,7 @@
 			class="card overflow-hidden [&>div+div]:mt-3 [&>div+div]:px-4 [&>p]:px-4 [&>p]:py-3"
 			aria-labelledby="dates-logged"
 		>
-			<div class="flex items-baseline justify-between gap-3 border-b-2 border-bg px-4 pt-4 pb-3">
-				<h2 id="dates-logged" class="font-display text-xl font-bold">Dates logged</h2>
-				{#if times}<span class="text-sm text-muted">{times} {times === 1 ? 'time' : 'times'}</span>{/if}
-			</div>
-			<ItemHistory {data} {shared} onopenimage={(src) => (lightbox = src)} />
+			<ItemHistory {data} {form} {shared} onopenimage={(src) => (lightbox = src)} />
 		</section>
 
 		{#if data.tags.length}

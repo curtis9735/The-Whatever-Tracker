@@ -110,6 +110,8 @@ describe('Up next after a big last.fm import', () => {
 		expect(dates).toContain('2026-10-01');
 		expect(dates).not.toContain('2026-10-20');
 		expect(recentActivity(user.id)[0].category_color).toBe(category.color);
+		// The home page shows no pictures there, so none are fetched
+		expect(recentActivity(user.id)[0]).not.toHaveProperty('img_kind');
 		expect(itemStrip(user.id, 'planned', 1)[0].category_color).toBe(category.color);
 	});
 });

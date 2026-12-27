@@ -6,7 +6,7 @@ import { resolveList, type RunCache } from '../lastfm/shared';
 import { relinkPending } from '../lastfm/link';
 import { storePlays } from '../lastfm/plays';
 import { retryDelay } from '../lastfm/sync';
-import { accountRow, DAY, HOUR, OVERLAP_S } from './shared';
+import { accountRow, DAY, HOUR, OVERLAP_S, type AccountRow } from './shared';
 
 /** How the running read moves in the same transaction that stores a page */
 export interface PagePatch {
@@ -43,9 +43,10 @@ export function applyListens(
 		});
 
 		const set: Partial<typeof schema.listenbrainzAccounts.$inferInsert> = {
-			found: a.found + fresh.length,
+			// The hourly sync asks for the newest page, mostly read before: only what is new counts there
+			found: a.found + (a.job === 'sync' ? inserted : fresh.length),
 			added: a.added + inserted,
-			skipped: a.skipped + skipped,
+			skipped: a.skipped + (a.job === 'sync' ? 0 : skipped),
 			errorCode: error ? 'list' : null,
 			errorMessage: error ?? null,
 			errorCount: 0,
@@ -95,6 +96,20 @@ function recordError(userId: number, e: unknown) {
 }
 
 /**
+ * The account was disconnected, or connected again, since `a` was read. A new connection is a new row:
+ * its time is stored to the millisecond, and the name and start are compared as well.
+ */
+function replaced(a: AccountRow) {
+	const b = accountRow(a.userId);
+	return (
+		!b ||
+		b.connectedAt.getTime() !== a.connectedAt.getTime() ||
+		b.username !== a.username ||
+		b.startFrom !== a.startFrom
+	);
+}
+
+/**
  * One request of an account's history: starts the read if none runs, reads one page, stores it.
  * 'more': call again; 'done': the read just finished; 'idle': nothing to do now (or it failed and is
  * waiting to retry).
@@ -134,9 +149,12 @@ export async function runListenbrainzPage(
 		page = await getListens(a.username, { maxTs: a.cursorTs ?? undefined }, signal);
 	} catch (e) {
 		if (signal?.aborted) return 'idle';
+		if (replaced(a)) return 'more';
 		recordError(userId, e);
 		return 'idle';
 	}
+	// What was read belongs to the old connection: the next call reads the new one
+	if (replaced(a)) return 'more';
 
 	// Done on an empty page or one that reached the floor. A short page isn't taken as the end:
 	// the API may cap a page below what was asked.

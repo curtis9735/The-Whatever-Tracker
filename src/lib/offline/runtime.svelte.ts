@@ -27,11 +27,13 @@ export const offlineUi = $state<{ online: boolean; waiting: number; notice: Noti
 });
 
 let who: number | null = null;
-let sending = false;
+let inFlight: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Tells the sender who is signed in (waiting logs of anyone else are never sent) */
 export function setOfflineUser(userId: number | null) {
+	// A notice naming one person's logs is not for the next one
+	if (who !== null && userId !== null && userId !== who) offlineUi.notice = null;
 	who = userId;
 }
 
@@ -54,35 +56,54 @@ export async function discardLog(id: string) {
 	await refreshWaiting();
 }
 
-/** Sends everything waiting for the signed-in person, if the phone is online */
-export async function sendWaiting() {
-	if (sending || who === null || !storageAvailable() || !navigator.onLine) return;
-	const me = who;
-	sending = true;
+/**
+ * Sends everything waiting for the signed-in person, if the phone is online. While a send is going,
+ * every caller gets that same one, so what they do next happens after it has finished.
+ */
+export function sendWaiting(): Promise<void> {
+	if (inFlight) return inFlight;
+	if (who === null || !storageAvailable() || !navigator.onLine) return Promise.resolve();
+	inFlight = send(who).finally(() => (inFlight = null));
+	return inFlight;
+}
+
+async function send(me: number) {
 	try {
 		const result = await syncQueue({
 			list: async () => (await listQueue()).filter((e) => e.userId === me),
 			remove: removeFromQueue,
 			send: async (entry) => {
-				const { id, userId, itemId, newItem, date, rating, notes, location, price } = entry;
+				const { id, userId, itemId, newItem, date, rating, notes, location, price, custom } = entry;
 				const res = await fetch('/api/offline/logs', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json', accept: 'application/json' },
-					body: JSON.stringify({ id, userId, itemId, newItem, date, rating, notes, location, price })
+					body: JSON.stringify({
+						id,
+						userId,
+						itemId,
+						newItem,
+						date,
+						rating,
+						notes,
+						location,
+						price,
+						custom
+					})
 				});
 				return res.status;
 			}
 		});
-		const notice = syncNotice(result);
-		if (notice) offlineUi.notice = notice;
+		if (result.sent || result.dropped.length || result.signIn) {
+			// Refused logs still named on screen (not dismissed yet) stay named
+			const held = offlineUi.notice?.dropped ?? [];
+			offlineUi.notice = syncNotice({ ...result, dropped: [...held, ...result.dropped] });
+		}
 		offlineUi.waiting = result.waiting;
 		// Something is still waiting (no signal, or the server hiccuped): try again in a minute
 		clearTimeout(timer);
 		if (result.waiting && !result.signIn) timer = setTimeout(() => void sendWaiting(), 60_000);
 	} catch {
 		/* storage unavailable */
-	} finally {
-		sending = false;
 	}
 }
 

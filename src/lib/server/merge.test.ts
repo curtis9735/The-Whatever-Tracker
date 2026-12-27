@@ -151,8 +151,8 @@ describe('merging', () => {
 		const h = setup();
 		const keep = h.make('Heat');
 		const drop = h.make('heat');
-		items.setTags(h.owner.id, keep.id, ['crime']);
-		items.setTags(h.owner.id, drop.id, ['crime', 'classic']);
+		items.writeTags(h.owner.id, keep.id, ['crime']);
+		items.writeTags(h.owner.id, drop.id, ['crime', 'classic']);
 		const l1 = log(h.owner.id, drop.id, '2024-05-01');
 		log(h.owner.id, keep.id, '2023-01-01');
 		const logPhoto = photo(h.owner.id, { logId: l1.id });
@@ -309,6 +309,48 @@ describe('merging', () => {
 		expect(
 			rawDb().prepare('SELECT COUNT(*) AS n FROM episode_watches WHERE log_id = ?').get(dated.id)
 		).toEqual({ n: 1 });
+	});
+
+	// Imported plays have no log, and may have a date of their own
+	const play = (userId: number, itemId: number, watchedAt: string | null, logId: number | null = null) =>
+		db()
+			.insert(schema.episodeWatches)
+			.values({ userId, itemId, season: 1, episode: 1, watchedAt, logId })
+			.run();
+	const playDates = (itemId: number) =>
+		rawDb()
+			.prepare(
+				`SELECT COALESCE(l.date, w.watched_at) AS date FROM episode_watches w
+				 LEFT JOIN item_logs l ON l.id = w.log_id WHERE w.item_id = ? ORDER BY date`
+			)
+			.all(itemId)
+			.map((r) => (r as { date: string | null }).date);
+
+	it.each([
+		['keeps a dated import beside an undated mark', null, '2023-03-04', [null, '2023-03-04']],
+		['keeps imports of two different dates', '2022-01-02', '2023-03-04', ['2022-01-02', '2023-03-04']],
+		['counts an import of the same date once', '2023-03-04', '2023-03-04', ['2023-03-04']],
+		['drops an undated mark beside a dated import', '2023-03-04', null, ['2023-03-04']]
+	])('%s', (_, onKeep, onDrop, expected) => {
+		const h = setup();
+		const keep = h.make('Heat');
+		const drop = h.make('Heat');
+		play(h.owner.id, keep.id, onKeep);
+		play(h.owner.id, drop.id, onDrop);
+		merge.mergeItems(h.owner.id, keep.id, drop.id);
+		expect(playDates(keep.id)).toEqual(expected);
+	});
+
+	it('counts an import once when the kept item has a log of the same date', () => {
+		const h = setup();
+		const keep = h.make('Heat');
+		const drop = h.make('Heat');
+		play(h.owner.id, keep.id, null, log(h.owner.id, keep.id, '2023-03-04').id);
+		play(h.owner.id, drop.id, '2023-03-04');
+		play(h.erin.id, drop.id, '2023-03-04'); // someone else's play is their own
+		merge.mergeItems(h.owner.id, keep.id, drop.id);
+		expect(playDates(keep.id)).toEqual(['2023-03-04', '2023-03-04']);
+		expect(count('episode_watches', 'user_id', h.erin.id)).toBe(1);
 	});
 
 	it('moves everyone’s progress: alone it moves, on both the kept one wins and blanks fill', () => {

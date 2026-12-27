@@ -12,7 +12,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	const body = icsCalendar(
 		'Whatever Tracker releases',
 		events.map((e) => ({
-			uid: `release-${e.id}@${host}`,
+			uid: `release-${e.key}@${host}`,
 			date: e.date,
 			summary: e.kind === 'episode' ? `${e.title} ${e.label}` : `${e.title} (${e.label.toLowerCase()})`,
 			description: [e.episodeTitle, `${e.categoryIcon} ${e.categoryName}`, `${url.origin}/items/${e.itemId}`]

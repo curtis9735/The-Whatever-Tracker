@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldKey, formatFieldValue, parseCustomFields, slugify } from './fields';
+import { cardSummary, fieldKey, formatFieldValue, parseCustomFields, slugify } from './fields';
 import type { FieldDef } from './types';
 
 const def = (key: string, type: FieldDef['type'], extra: Partial<FieldDef> = {}): FieldDef => ({
@@ -76,5 +76,28 @@ describe('helpers', () => {
 		expect(slugify('Hot Sauces 🌶️')).toBe('hot-sauces');
 		expect(slugify('Crème brûlée')).toBe('creme-brulee');
 		expect(fieldKey('Where we met')).toBe('where_we_met');
+	});
+});
+
+describe('cardSummary', () => {
+	const season = { key: 'current_season', type: 'number' as const, unit: null };
+	const episode = { key: 'current_episode', type: 'number' as const, unit: null };
+	const age = { key: 'age', type: 'number' as const, unit: 'yrs' };
+	const region = { key: 'region', type: 'text' as const, unit: null };
+
+	it('joins the filled card fields', () => {
+		expect(cardSummary([region, age], { region: 'Islay', age: 16 })).toBe('Islay · 16 yrs');
+		expect(cardSummary([region, age], { age: 16 })).toBe('16 yrs');
+		expect(cardSummary([region], {})).toBe('');
+		expect(cardSummary([], { region: 'Islay' })).toBe('');
+	});
+
+	it('reads TV progress as one "S3 E5"', () => {
+		const custom = { current_season: 3, current_episode: 5 };
+		expect(cardSummary([season, episode], custom)).toBe('S3 E5');
+		expect(cardSummary([season], { current_season: 3 })).toBe('Season 3');
+		expect(cardSummary([season, episode], { current_episode: 5 })).toBe('');
+		// Without a season field on the card, the episode is just a value
+		expect(cardSummary([episode], custom)).toBe('5');
 	});
 });

@@ -20,13 +20,19 @@
 		mergePlays,
 		resolveHistoryFilter
 	} from './item-page';
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 
 	let {
 		data,
+		form,
 		shared,
 		onopenimage
-	}: { data: PageData; shared: boolean; onopenimage: (src: string | null) => void } = $props();
+	}: {
+		data: PageData;
+		form: ActionData;
+		shared: boolean;
+		onopenimage: (src: string | null) => void;
+	} = $props();
 
 	const item = $derived(data.item);
 
@@ -53,6 +59,14 @@
 	);
 	const hints = $derived(cappedHints(data.members, historyFilter));
 </script>
+
+<!-- No wrapper element: the panel's spacing styles apply to these as its own children -->
+<div class="flex items-baseline justify-between gap-3 border-b-2 border-bg px-4 pt-4 pb-3">
+	<h2 id="dates-logged" class="font-display text-xl font-bold">Dates logged</h2>
+	{#if entries.length}<span class="text-sm text-muted"
+			>{entries.length} {entries.length === 1 ? 'time' : 'times'}</span
+		>{/if}
+</div>
 
 {#if shared && othersHaveLogs}
 	<div class="mb-3 flex flex-wrap gap-2" role="group" aria-label="Whose logs">
@@ -222,6 +236,9 @@
 									</form>
 								{/if}
 							</div>
+							{#if form?.setlistError && form.setlistLogId === log.id}
+								<p class="error-box mt-2" role="alert">{form.setlistError}</p>
+							{/if}
 						</details>
 					{:else if data.canSetlist}
 						<a href="/logs/{log.id}/edit" class="btn btn-sm mt-3">

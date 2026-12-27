@@ -282,14 +282,15 @@ export const actions: Actions = {
 		const item = getItem(userId, itemId(params));
 		const log = getOwnedLog(userId, Number((await request.formData()).get('logId')));
 		const current = (log.external as { setlist?: SetlistEvent } | null)?.setlist;
-		if (log.itemId !== item.id || !current) return fail(400, { warning: 'This log has no setlist.' });
+		// Shown under that log's button. `setlistLogId`, not `logId`: the page takes that for a log just saved
+		const failed = (status: number, setlistError: string) =>
+			fail(status, { setlistError, setlistLogId: log.id });
+		if (log.itemId !== item.id || !current) return failed(400, 'This log has no setlist.');
 		try {
 			const fresh = await fetchSetlist(current.id);
 			updateLog(userId, log.id, { ...log, external: { ...log.external, setlist: fresh } });
 		} catch (e) {
-			return fail(502, {
-				warning: e instanceof ProviderError ? e.message : 'setlist.fm could not be reached'
-			});
+			return failed(502, e instanceof ProviderError ? e.message : 'setlist.fm could not be reached');
 		}
 	},
 
@@ -309,9 +310,14 @@ export const actions: Actions = {
 		const userId = locals.user!.id;
 		const item = getItem(userId, itemId(params), 'edit');
 		const form = await request.formData();
+		const total = imageSourcesFromForm(form, 'img_').length;
 		const warnings = await saveImages(userId, { itemId: item.id }, form, 'img_');
-		if (warnings.length) return fail(400, { imageError: warnings[0] });
-		return { imagesAdded: true };
+		const imageError =
+			warnings.length > 1 ? `${warnings.length} photos couldn't be saved. ${warnings[0]}` : warnings[0];
+		// A failure only when nothing was saved: otherwise the page has to reload and the picker clear,
+		// or saving again would add the good ones twice
+		if (imageError && warnings.length === total) return fail(400, { imageError });
+		return { imagesAdded: true, imageError: imageError ?? null };
 	},
 
 	deleteImage: async ({ request, locals, params }) => {
@@ -334,8 +340,7 @@ export const actions: Actions = {
 			await refreshMetadata(locals.user!.id, item.id);
 			return { refreshed: true };
 		} catch (e) {
-			const message = (e as { body?: { message?: string } }).body?.message ?? 'Could not refresh metadata';
-			return fail(502, { message });
+			return fail(502, { message: lookupFailure(e) });
 		}
 	},
 

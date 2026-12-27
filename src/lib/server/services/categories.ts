@@ -353,8 +353,13 @@ export function saveFieldChanges(categoryId: number, changes: FieldChange[]) {
 	);
 }
 
-/** Adds choices to a pick-one / pick-several item field (keeps the ones it has; at most 100). */
-export function addSelectOptions(categoryId: number, key: string, values: string[]) {
+/** Adds choices to a pick-one / pick-several field (keeps the ones it has; at most 100). */
+export function addSelectOptions(
+	categoryId: number,
+	key: string,
+	values: string[],
+	scope: FieldScope = 'item'
+) {
 	const field = db()
 		.select()
 		.from(schema.fieldDefinitions)
@@ -362,7 +367,7 @@ export function addSelectOptions(categoryId: number, key: string, values: string
 			and(
 				eq(schema.fieldDefinitions.categoryId, categoryId),
 				eq(schema.fieldDefinitions.key, key),
-				eq(schema.fieldDefinitions.scope, 'item')
+				eq(schema.fieldDefinitions.scope, scope)
 			)
 		)
 		.get();
@@ -590,9 +595,4 @@ export function categoryItemCount(categoryId: number) {
 		db().select({ n: count() }).from(schema.items).where(eq(schema.items.categoryId, categoryId)).get()?.n ??
 		0
 	);
-}
-
-export function statusLabel(statuses: StatusDef[], key: string | null) {
-	if (!key) return null;
-	return statuses.find((s) => s.key === key)?.label ?? key;
 }

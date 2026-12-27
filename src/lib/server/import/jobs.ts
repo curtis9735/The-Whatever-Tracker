@@ -18,6 +18,8 @@ interface Job {
 	total: number;
 	result?: ImportResult;
 	message?: string;
+	/** Lists this upload's import has already made, so running it again goes on in them */
+	lists?: Record<string, number>;
 	at: number;
 }
 
@@ -129,13 +131,16 @@ export async function startApply(
 	if (running && (running.phase === 'importing' || running.phase === 'matching')) return;
 	const plan = await readPlan(userId, token);
 	if (!plan) throw new ImportError('The upload expired. Choose the file again.');
-	const options = resolveOptions(userId, kindsOf(plan), asked, includeUnmatched);
-	const job: Job = { phase: 'importing', done: 0, total: 0, at: Date.now() };
+	const options = resolveOptions(userId, kindsOf(plan), { ...asked, ...running?.lists }, includeUnmatched);
+	const job: Job = { phase: 'importing', done: 0, total: 0, at: Date.now(), lists: running?.lists };
 	jobs.set(key(userId, token), job);
 	void applyPlan(userId, plan, options, {
 		onProgress: (done, total) => {
 			job.done = done;
 			job.total = total;
+		},
+		onLists: (made) => {
+			job.lists = { ...job.lists, ...made };
 		}
 	}).then(
 		async (result) => {

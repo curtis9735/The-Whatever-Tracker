@@ -7,6 +7,24 @@ import { EPISODE_ORDER, ownersProgressFields, PROGRESS_KEYS } from '$lib/episode
 
 // --- Lists ----------------------------------------------------------------------------
 
+/**
+ * SQL for a card's TV progress: the furthest episode `userId` (an SQL expression) has watched of the
+ * show `i`, when it is linked to TMDB (Specials don't count). Read it back with applyFurthest.
+ */
+export const furthestEpisodeSql = (userId: string) =>
+	`CASE WHEN i.provider = 'tmdb' AND i.provider_kind = 'tv' THEN
+		(SELECT w.season * ${EPISODE_ORDER} + w.episode FROM episode_watches w
+		 WHERE w.item_id = i.id AND w.user_id = ${userId} AND w.season > 0
+		 ORDER BY w.season DESC, w.episode DESC LIMIT 1)
+	END`;
+
+/** Watched episodes are a show's progress: they replace whatever was typed into its fields */
+export function applyFurthest(custom: Record<string, unknown>, furthest: number | null) {
+	if (furthest === null) return;
+	custom.current_season = Math.floor(furthest / EPISODE_ORDER);
+	custom.current_episode = furthest % EPISODE_ORDER;
+}
+
 export interface ListFilters {
 	status?: string | null;
 	group?: string | null;
@@ -88,11 +106,7 @@ export function listItems(userId: number, categoryId: number, statuses: StatusDe
 				im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source,
 				(SELECT COUNT(*) FROM item_logs l WHERE l.item_id = i.id AND l.user_id = me.id) AS log_count,
 				-- Shows linked to TMDB: the furthest episode the viewer has watched is their progress
-				CASE WHEN i.provider = 'tmdb' AND i.provider_kind = 'tv' THEN
-					(SELECT w.season * ${EPISODE_ORDER} + w.episode FROM episode_watches w
-					 WHERE w.item_id = i.id AND w.user_id = me.id AND w.season > 0
-					 ORDER BY w.season DESC, w.episode DESC LIMIT 1)
-				END AS furthest
+				${furthestEpisodeSql('me.id')} AS furthest
 			 ${from} LEFT JOIN images im ON im.id = i.cover_image_id
 			 WHERE ${where.join(' AND ')}
 			 ORDER BY ${order}
@@ -141,10 +155,7 @@ function mapListRow(r: ListRow, listKinds: string[]) {
 	const custom = parseObject(r.custom);
 	// A show's saved current season/episode is the owner's progress, not the viewer's
 	if (!r.mine && ownersProgressFields(r, listKinds)) for (const k of PROGRESS_KEYS) delete custom[k];
-	if (r.furthest !== null) {
-		custom.current_season = Math.floor(r.furthest / EPISODE_ORDER);
-		custom.current_episode = r.furthest % EPISODE_ORDER;
-	}
+	applyFurthest(custom, r.furthest);
 	return {
 		id: r.id,
 		title: r.title,

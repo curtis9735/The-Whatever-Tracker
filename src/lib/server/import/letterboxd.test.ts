@@ -418,6 +418,47 @@ describe('importing a Letterboxd plan', () => {
 		expect(itemsOf(userId).filter((i) => !i.provider)).toHaveLength(1);
 	});
 
+	it('judges an item on another list by that list’s own statuses', async () => {
+		const userId = newUser();
+		const movies = createCategoryFromTemplate(userId, 'movies');
+		const second = createCategoryFromTemplate(userId, 'movies');
+		db()
+			.update(schema.categories)
+			.set({
+				statuses: [
+					{ key: 'to-watch', label: 'To watch', group: 'planned' },
+					{ key: 'seen', label: 'Seen', group: 'done' }
+				]
+			})
+			.where(eq(schema.categories.id, second.id))
+			.run();
+		const put = (categoryId: number, providerId: string, status: string | null) =>
+			db()
+				.insert(schema.items)
+				.values({
+					userId,
+					categoryId,
+					title: providerId,
+					status,
+					custom: {},
+					provider: 'tmdb',
+					providerKind: 'movie',
+					providerId
+				})
+				.run();
+		// The first list holds more, so it is the one the import goes into
+		for (const id of ['1', '2', '3']) put(movies.id, id, 'completed');
+		put(second.id, '438631', 'to-watch');
+		put(second.id, '9001', null);
+		const plan = await resolveLetterboxd(parsedExport());
+		const options = resolveOptions(userId, kindsOf(plan), {}, false);
+		expect(options.lists.movie).toBe(movies.id);
+		await applyPlan(userId, plan, options);
+		const by = Object.fromEntries(itemsOf(userId).map((i) => [i.providerId, i.status]));
+		expect(by['438631']).toBe('seen');
+		expect(by['9001']).toBe('seen');
+	});
+
 	it('only ever uses the importer own lists', async () => {
 		const owner = newUser();
 		const other = newUser();

@@ -56,6 +56,13 @@
 		onchange();
 	}
 
+	/** Enter in an 'Add a field' box adds the field, rather than saving the whole page without it */
+	function addOnEnter(e: KeyboardEvent) {
+		if (e.key !== 'Enter') return;
+		e.preventDefault();
+		addField();
+	}
+
 	const fieldsJson = $derived(
 		JSON.stringify(
 			fields.map(({ id, scope, type, label, unit, options, showOnCard, removed }) => ({
@@ -198,12 +205,7 @@
 				placeholder="Field name"
 				maxlength="60"
 				aria-label="New field name"
-				onkeydown={(e) => {
-					if (e.key === 'Enter') {
-						e.preventDefault();
-						addField();
-					}
-				}}
+				onkeydown={addOnEnter}
 			/>
 			<select class="input" bind:value={adding.type} aria-label="New field type">
 				{#each FIELD_TYPES as t (t.value)}<option value={t.value}>{t.label}</option>{/each}
@@ -219,10 +221,17 @@
 				bind:value={adding.options}
 				placeholder="Choices, separated by commas"
 				aria-label="New field choices"
+				onkeydown={addOnEnter}
 			/>
 		{/if}
 		{#if adding.type === 'number'}
-			<input class="input sm:w-40" bind:value={adding.unit} placeholder="Unit (optional)" aria-label="Unit" />
+			<input
+				class="input sm:w-40"
+				bind:value={adding.unit}
+				placeholder="Unit (optional)"
+				aria-label="Unit"
+				onkeydown={addOnEnter}
+			/>
 		{/if}
 		<label class="flex items-center gap-2 text-sm">
 			<input type="checkbox" bind:checked={adding.showOnCard} class="h-4 w-4 accent-[var(--accent)]" /> Show on

@@ -325,7 +325,7 @@ Other commands:
 
 - `npm test`: unit tests (Vitest).
 - `npm run check`: type check.
-- `npm run build && node build`: run a production build locally.
+- `npm run build && ORIGIN=http://localhost:3000 node build`: run a production build locally.
 
 Tech stack: SvelteKit 2, Svelte 5, Tailwind CSS 4 and SQLite (better-sqlite3 + Drizzle, FTS5 for search). Images are processed with sharp. The server is a single Node process in one container.
 

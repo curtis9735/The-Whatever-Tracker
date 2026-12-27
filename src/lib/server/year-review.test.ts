@@ -267,6 +267,7 @@ describe('year in review', () => {
 			title: 'Lagavulin 16',
 			rating: 90,
 			listName: 'Whiskey',
+			listColor: d.lists.whiskey.color,
 			date: '2026-01-05'
 		});
 		expect(h.first).toMatchObject({ title: 'Lagavulin 16', date: '2026-01-05' });

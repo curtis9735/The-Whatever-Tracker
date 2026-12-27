@@ -92,10 +92,11 @@
 		if (open && !dialog.open) {
 			dialog.showModal();
 			tick().then(() => {
-				if (mode === 'search') {
-					input?.focus();
-					input?.select();
-				}
+				if (mode !== 'search') return;
+				input?.focus();
+				input?.select();
+				// The box keeps its text: ask the library again, as items may have been added or deleted since
+				if (term.length >= 2 && !scanned.length && controller) searchLibrary(term, controller.signal);
 			});
 		} else if (!open && dialog.open) dialog.close();
 	});
@@ -106,6 +107,16 @@
 		return () => clearTimeout(timer);
 	});
 
+	function searchLibrary(t: string, signal: AbortSignal) {
+		local = { status: 'loading', hits: local.hits };
+		fetch(`/api/search/local?q=${encodeURIComponent(t)}`, { signal })
+			.then((r) => (r.ok ? r.json() : Promise.reject(r)))
+			.then((d) => (local = { status: 'done', hits: d.hits }))
+			.catch((e) => {
+				if (e?.name !== 'AbortError') local = { status: 'error', hits: [] };
+			});
+	}
+
 	function run(t: string) {
 		controller?.abort();
 		if (t.length < 2) {
@@ -115,13 +126,7 @@
 			return;
 		}
 		const c = (controller = new AbortController());
-		local = { status: 'loading', hits: local.hits };
-		fetch(`/api/search/local?q=${encodeURIComponent(t)}`, { signal: c.signal })
-			.then((r) => (r.ok ? r.json() : Promise.reject(r)))
-			.then((d) => (local = { status: 'done', hits: d.hits }))
-			.catch((e) => {
-				if (e?.name !== 'AbortError') local = { status: 'error', hits: [] };
-			});
+		searchLibrary(t, c.signal);
 
 		results = [];
 		inLibrary = {};
@@ -162,6 +167,7 @@
 		open = false;
 		mode = 'search';
 		scanned = [];
+		barcodeMessage = '';
 	}
 
 	async function go(href: string) {
@@ -342,6 +348,7 @@
 					oninput={() => {
 						mode = 'search';
 						scanned = [];
+						barcodeMessage = '';
 					}}
 					class="min-h-12 w-full min-w-0 bg-transparent px-1 text-lg outline-none placeholder:text-muted"
 					placeholder="Search everything…"

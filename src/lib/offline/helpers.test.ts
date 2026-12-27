@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	entryFromForm,
 	searchCatalog,
@@ -10,6 +10,19 @@ import {
 	type CatalogItem,
 	type QueuedLog
 } from './helpers';
+
+// The phone's storage, for the tests of the sender in runtime.svelte.ts
+const stored = new Map<string, QueuedLog>();
+vi.mock('./store', () => ({
+	storageAvailable: () => true,
+	listQueue: async () => [...stored.values()],
+	removeFromQueue: async (id: string) => void stored.delete(id),
+	addToQueue: async (e: QueuedLog) => void stored.set(e.id, e),
+	dropOthersQueue: async () => {},
+	getCatalogMeta: async () => null,
+	saveCatalog: async () => {},
+	clearCatalog: async () => {}
+}));
 
 const catalog: CatalogItem[] = [
 	{ id: 1, title: 'Lagavulin 16', listId: 1, listName: 'Whiskey' },
@@ -65,6 +78,14 @@ describe('entryFromForm', () => {
 		const e = entryFromForm(form({ log_rating: '99', log_price: 'free' }));
 		expect(e.rating).toBe(10);
 		expect(e.price).toBeNull();
+	});
+	it("keeps the list's own log fields, with every value of a pick-several one", () => {
+		const f = form({ lf_nose: ' Smoke ', lf_palate: '  ', cf_region: 'Islay' });
+		f.append('lf_serve', 'Neat');
+		f.append('lf_serve', 'Water');
+		f.append('lf_photo', new File(['x'], 'a.jpg'));
+		expect(entryFromForm(f).custom).toEqual({ lf_nose: ['Smoke'], lf_serve: ['Neat', 'Water'] });
+		expect(entryFromForm(new FormData())).not.toHaveProperty('custom');
 	});
 });
 
@@ -147,7 +168,7 @@ describe('syncQueue', () => {
 		expect(res.dropped.map((d) => d.entry.id)).toEqual(['a', 'b']);
 		expect(r.left.size).toBe(0);
 		expect(syncNotice(res)?.text).toBe(
-			"Sent 1 log saved offline. 2 logs saved offline couldn't be sent: the item is gone or isn't shared with you any more."
+			"Sent 1 log saved offline. 2 logs saved offline couldn't be sent: the item is gone or isn't shared with you any more. Not sent: x (2026-10-01), x (2026-10-01)."
 		);
 	});
 	it('keeps entries on a server error and stops', async () => {
@@ -158,5 +179,93 @@ describe('syncQueue', () => {
 	});
 	it('says nothing when there was nothing to send', async () => {
 		expect(syncNotice(await run([], {}).result)).toBeNull();
+	});
+	it('names what was not sent', async () => {
+		const r = run(
+			[
+				{ ...q('a', 1), label: 'Lagavulin 16' },
+				{ ...q('b', 2), label: 'Heat', date: '2026-10-02' }
+			],
+			{ a: 404, b: 400 }
+		);
+		expect(syncNotice(await r.result)?.text).toContain(
+			'Not sent: Lagavulin 16 (2026-10-01), Heat (2026-10-02).'
+		);
+	});
+	it('keeps a long list of names short', async () => {
+		const entries = Array.from({ length: 9 }, (_, i) => ({ ...q(`e${i}`, i), label: 'y'.repeat(300) }));
+		const r = run(entries, Object.fromEntries(entries.map((e) => [e.id, 404])));
+		const text = syncNotice(await r.result)!.text;
+		expect(text).toContain('and 4 more.');
+		expect(text.length).toBeLessThan(600);
+	});
+	it('still names what was not sent when the person has to sign in', async () => {
+		const r = run([{ ...q('a', 1), label: 'Heat' }, q('b', 2)], { a: 404, b: 401 });
+		const notice = syncNotice(await r.result);
+		expect(notice).toMatchObject({ tone: 'warn', signIn: true });
+		expect(notice?.text).toContain('Not sent: Heat (2026-10-01).');
+		expect(notice?.text).toMatch(/Sign in to send 1 waiting log$/);
+	});
+});
+
+describe('sendWaiting', () => {
+	async function sender(respond: (body: Record<string, unknown>) => Promise<number> | number) {
+		const runtime = await import('./runtime.svelte');
+		stored.clear();
+		runtime.offlineUi.notice = null;
+		runtime.setOfflineUser(1);
+		vi.stubGlobal('navigator', { onLine: true });
+		vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => ({
+			status: await respond(JSON.parse(init.body))
+		}));
+		return runtime;
+	}
+
+	it("sends the list's own fields, and an entry saved without any still sends", async () => {
+		const bodies: Record<string, unknown>[] = [];
+		const runtime = await sender((b) => (bodies.push(b), 200));
+		stored.set('a', { ...q('a', 1), custom: { lf_serve: ['Neat', 'Water'] } });
+		stored.set('b', q('b', 2));
+		await runtime.sendWaiting();
+		expect(bodies[0].custom).toEqual({ lf_serve: ['Neat', 'Water'] });
+		expect(bodies[1]).not.toHaveProperty('custom');
+		expect(stored.size).toBe(0);
+		vi.unstubAllGlobals();
+	});
+
+	it('makes a second caller wait for the send that is already going', async () => {
+		let answer: (status: number) => void = () => {};
+		let posts = 0;
+		const runtime = await sender(() => new Promise<number>((r) => (posts++, (answer = r))));
+		stored.set('a', q('a', 1));
+		const first = runtime.sendWaiting();
+		let done = false;
+		const second = runtime.sendWaiting().then(() => (done = true));
+		await vi.waitFor(() => expect(posts).toBe(1));
+		await new Promise((r) => setTimeout(r, 10));
+		expect(done).toBe(false);
+		answer(200);
+		await Promise.all([first, second]);
+		expect(posts).toBe(1);
+		expect(stored.size).toBe(0);
+		vi.unstubAllGlobals();
+	});
+
+	it('keeps the names of refused logs when a later send goes well, until the notice is dismissed', async () => {
+		let status = 404;
+		const runtime = await sender(() => status);
+		stored.set('a', { ...q('a', 1), label: 'Heat' });
+		await runtime.sendWaiting();
+		status = 200;
+		stored.set('b', q('b', 2));
+		await runtime.sendWaiting();
+		expect(runtime.offlineUi.notice).toMatchObject({ tone: 'warn' });
+		expect(runtime.offlineUi.notice?.text).toContain('Sent 1 log');
+		expect(runtime.offlineUi.notice?.text).toContain('Heat (2026-10-01)');
+		runtime.offlineUi.notice = null;
+		stored.set('c', q('c', 3));
+		await runtime.sendWaiting();
+		expect(runtime.offlineUi.notice).toEqual({ tone: 'ok', text: 'Sent 1 log saved offline.' });
+		vi.unstubAllGlobals();
 	});
 });

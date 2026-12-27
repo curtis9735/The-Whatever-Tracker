@@ -3,6 +3,7 @@ import { rawDb } from '../db';
 import { reindexItem } from '../search/local';
 import { listAccess, requireAccess } from './access';
 import { refreshAverageRating, refreshLastLogged } from './items';
+import { parseObject } from '../json';
 import { normTitle } from '$lib/import/sheet';
 import { imageSrc, type ImageRef } from '$lib/images';
 
@@ -192,15 +193,6 @@ function joinNotes(keep: string | null, drop: string | null) {
 	return `${keep}\n\n${drop}`;
 }
 
-function parseObject(json: string | null): Record<string, unknown> {
-	try {
-		const v = json ? JSON.parse(json) : null;
-		return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-	} catch {
-		return {};
-	}
-}
-
 /**
  * Folds `dropId` into `keepId` (two items of the same list) and deletes it. The kept item's own details
  * win; blank ones are filled from the dropped one. Everything attached to the dropped item moves over:
@@ -249,13 +241,16 @@ function mergeRows(userId: number, keepId: number, dropId: number): MergeSummary
 			)
 			.run(keepId, dropId).changes;
 
-		// Plays without a log that the kept item already has aren't counted twice; dated plays belong to
-		// their log and move with it
+		// Plays without a log that the kept item already has aren't counted twice: undated ones, and imported
+		// ones of the same date (another date is another viewing). Plays with a log move with it.
 		sqlite
 			.prepare(
 				`DELETE FROM episode_watches WHERE item_id = @drop AND log_id IS NULL AND EXISTS (
-					SELECT 1 FROM episode_watches k WHERE k.item_id = @keep AND k.user_id = episode_watches.user_id
-						AND k.season = episode_watches.season AND k.episode = episode_watches.episode)`
+					SELECT 1 FROM episode_watches k LEFT JOIN item_logs l ON l.id = k.log_id
+					WHERE k.item_id = @keep AND k.user_id = episode_watches.user_id
+						AND k.season = episode_watches.season AND k.episode = episode_watches.episode
+						AND (episode_watches.watched_at IS NULL
+							OR COALESCE(l.date, k.watched_at) = episode_watches.watched_at))`
 			)
 			.run({ keep: keepId, drop: dropId });
 		summary.episodes = sqlite

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { progressLabel } from './episodes';
 import type { FieldDef, FieldType } from './types';
 
 export const FIELD_TYPES: { value: FieldType; label: string }[] = [
@@ -102,6 +103,22 @@ export function formatFieldValue(def: Pick<FieldDef, 'type' | 'unit'>, value: un
 	if (!def.unit) return s;
 	// Currency symbols go in front, with no space: $7, €12, C$40
 	return CURRENCY.test(def.unit.trim()) ? `${def.unit.trim()}${s}` : `${s} ${def.unit}`;
+}
+
+/** The line of card fields under an item's title, on your own cards and on shared ones */
+export function cardSummary(
+	cardFields: Pick<FieldDef, 'key' | 'type' | 'unit'>[],
+	custom: Record<string, unknown>
+): string {
+	const hasSeason = cardFields.some((f) => f.key === 'current_season');
+	const parts: string[] = [];
+	for (const f of cardFields) {
+		// TV progress reads "S3 E5" rather than "3 · 5"
+		if (f.key === 'current_episode' && hasSeason) continue;
+		const v = f.key === 'current_season' ? progressLabel(custom) : formatFieldValue(f, custom[f.key]);
+		if (v) parts.push(v);
+	}
+	return parts.join(' · ');
 }
 
 /** A unit that is a currency symbol ("$", "€", "£", "US$", "C$"…) rather than a word like "yrs" */

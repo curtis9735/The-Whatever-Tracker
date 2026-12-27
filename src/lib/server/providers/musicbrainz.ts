@@ -197,17 +197,23 @@ export const musicbrainz: Provider = {
 		}
 		return (await Promise.all(tasks)).flat();
 	},
-	async details(kind, id, signal) {
+	async details(kind, id, signal, opts) {
 		if (!MBID.test(id)) throw new Error('Bad MusicBrainz id');
 		if (kind === 'artist') {
-			const a = await cached(`mb:artist:${id}`, 7 * DAY, () =>
-				mbGet<MbArtist>(`/artist/${id}`, { inc: 'genres+tags+url-rels' }, signal)
+			const a = await cached(
+				`mb:artist:${id}`,
+				7 * DAY,
+				() => mbGet<MbArtist>(`/artist/${id}`, { inc: 'genres+tags+url-rels' }, signal),
+				opts
 			);
 			return normalizeMbArtistDetails(a, await artistImage(a, signal));
 		}
 		if (kind === 'album') {
-			const rg = await cached(`mb:rg:${id}`, 7 * DAY, () =>
-				mbGet<MbReleaseGroup>(`/release-group/${id}`, { inc: 'artist-credits+genres+tags' }, signal)
+			const rg = await cached(
+				`mb:rg:${id}`,
+				7 * DAY,
+				() => mbGet<MbReleaseGroup>(`/release-group/${id}`, { inc: 'artist-credits+genres+tags' }, signal),
+				opts
 			);
 			return normalizeMbReleaseGroupDetails(rg);
 		}

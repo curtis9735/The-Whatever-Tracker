@@ -15,6 +15,7 @@ import {
 	withNewFields,
 	type ListContext
 } from './sheet';
+import type { FieldDef } from '../types';
 import { detectDelimiter, MAX_COLS, MAX_ROWS, parseGrid, parseTable, validateTable } from './table';
 
 // The Whiskey template's list shape
@@ -156,6 +157,14 @@ describe('cell converters', () => {
 		expect(parseDateCell('10 October 2026')).toBe('2026-10-10');
 		expect(parseDateCell('2/30/2026')).toBeNull();
 		expect(parseDateCell('soon')).toBeNull();
+	});
+
+	it('two-digit years more than 20 years ahead are in the 1900s', () => {
+		expect(parseDateCell('6/15/98', 2026)).toBe('1998-06-15');
+		expect(parseDateCell('1/1/35', 2026)).toBe('2035-01-01');
+		expect(parseDateCell('1/1/46', 2026)).toBe('2046-01-01'); // exactly 20 ahead
+		expect(parseDateCell('1/1/47', 2026)).toBe('1947-01-01');
+		expect(parseDateCell('1/1/2098', 2026)).toBe('2098-01-01'); // four digits are taken as written
 	});
 
 	it('titles compare without punctuation, case or accents', () => {
@@ -354,6 +363,55 @@ describe('building rows', () => {
 		expect(resolved.mapping.targets).toEqual(['basic:name', 'field:location']);
 		const [row] = buildRows(t, resolved.mapping, resolved.ctx);
 		expect(row.custom).toEqual({ location: 'Shelf 2' });
+	});
+});
+
+describe('choices and yes/no cells', () => {
+	const field = (key: string, type: FieldDef['type'], scope: FieldDef['scope'] = 'item'): FieldDef => ({
+		key,
+		label: key,
+		type,
+		scope,
+		options: [],
+		unit: null,
+		showOnCard: false
+	});
+	const ctx: ListContext = {
+		...whiskey,
+		itemFields: [...whiskey.itemFields, field('cask', 'multiselect'), field('opened', 'boolean')],
+		logFields: [field('glass', 'select', 'log')]
+	};
+	const build = (text: string, targets: string[]) =>
+		buildRows(parseTable(text), { targets, statusMap: {}, ratingMax: null, ratingNotes: false }, ctx);
+
+	it('a new choice in different capitals is one choice, in the first spelling', () => {
+		const rows = build('Name\tType\tCask\nA\tScotch\tSherry, sherry\nB\tscotch\tSHERRY, Port', [
+			'basic:name',
+			'field:type',
+			'field:cask'
+		]);
+		expect(rows.map((r) => r.custom)).toEqual([
+			{ type: 'Scotch', cask: ['Sherry'] },
+			{ type: 'Scotch', cask: ['Sherry', 'Port'] }
+		]);
+		expect(rows[1].shown).toEqual(['B', 'Scotch', 'Sherry, Port']);
+		expect(rows[1].newChoices).toEqual({ type: ['Scotch'], cask: ['Sherry', 'Port'] });
+	});
+
+	it('new choices for log fields are reported too', () => {
+		const rows = build('Name\tDate\tGlass\nA\t2026-01-01\tCopita\nB\t2026-01-02\tcopita\nC\t\tNosing', [
+			'basic:name',
+			'log:date',
+			'logfield:glass'
+		]);
+		expect(rows[1].log?.custom).toEqual({ glass: 'Copita' });
+		expect(rows.map((r) => r.newLogChoices)).toEqual([{ glass: ['Copita'] }, { glass: ['Copita'] }, {}]);
+	});
+
+	it('a No is listed as cleared, and an empty cell is not', () => {
+		const rows = build('Name\tOpened\nA\tno\nB\t\nC\tyes', ['basic:name', 'field:opened']);
+		expect(rows.map((r) => r.cleared)).toEqual([['opened'], [], []]);
+		expect(rows.map((r) => r.custom)).toEqual([{}, {}, { opened: true }]);
 	});
 });
 

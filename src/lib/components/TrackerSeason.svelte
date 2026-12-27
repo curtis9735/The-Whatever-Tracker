@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { episodeCode, seasonLabel } from '$lib/episodes';
-	import { parseSeasonView, selectableEpisodes, type Play, type SeasonView } from '$lib/episode-data';
+	import { parseSeasonView, type Play, type SeasonView } from '$lib/episode-data';
 	import { jsonLoader } from '$lib/episode-loader.svelte';
 	import Icon from './Icon.svelte';
 	import Stamp from './Stamp.svelte';
@@ -48,7 +48,6 @@
 	}
 
 	const close = () => (open = null);
-	const watchedCount = $derived(view?.episodes.filter((e) => e.plays.length).length ?? 0);
 	/** Plays marked watched without saying when (not check-ins, not imported dates) */
 	const undated = (p: Play) => !p.logId && !p.date;
 	const anyUndated = $derived(
@@ -241,7 +240,7 @@
 
 		{#if view.ok && view.episodes.some((e) => e.aired)}
 			<div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-				{#if watchedCount < selectableEpisodes(view.episodes, true).length}
+				{#if view.episodes.some((e) => e.aired && !e.plays.length)}
 					<button
 						type="button"
 						class="btn btn-sm"

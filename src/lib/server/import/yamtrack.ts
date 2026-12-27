@@ -319,6 +319,9 @@ export function previewYamtrackImport(userId: number, plan: ImportPlan) {
 	});
 }
 
+/** "Season 2 (started)" -> "2": the season a season row's log is for */
+const seasonOf = (notes: string | null) => notes?.match(/^Season (\d+)/)?.[1];
+
 export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 	const targets = resolveTargets(userId, Object.keys(plan.counts));
 	const categoryIds: Record<string, number> = {};
@@ -351,14 +354,14 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 		const statusesFor = new Map(ownLists(userId).map((c) => [c.id, c.statuses]));
 		for (const p of plan.items) {
 			const categoryId = categoryIds[p.mediaType];
-			const statuses = statusesFor.get(categoryId) ?? [];
-			const status = mapStatus(statuses, p.status);
 			const existingId = findExisting(userId, p.provider, p.providerKind, p.providerId, { ownOnly: true });
 			const tracked = isTrackedShow(p);
 			let itemId: number;
 
 			if (existingId) {
 				const cur = db().select().from(schema.items).where(eq(schema.items.id, existingId)).get()!;
+				// It may be on another of their lists, with statuses of its own
+				const status = mapStatus(statusesFor.get(cur.categoryId) ?? [], p.status);
 				const custom = { ...cur.custom };
 				if (tracked) {
 					// Shows linked to TMDB get their episodes below; old saved progress is replaced by them
@@ -380,6 +383,7 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 				itemId = existingId;
 				updated++;
 			} else {
+				const status = mapStatus(statusesFor.get(categoryId) ?? [], p.status);
 				const custom: Record<string, unknown> = {};
 				if (p.progress && !tracked) {
 					custom.current_season = p.progress.season;
@@ -413,8 +417,8 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 			}
 
 			// The importer's own logs (on a list they share, others have theirs on the same items). The
-			// item's rating and notes live on a log too: see wantedLogs. A log that is already there (same
-			// day and notes) is kept, and only its empty rating is filled in.
+			// item's rating and notes live on a log too: see wantedLogs. A day that already has a log keeps it,
+			// and only its empty rating or notes are filled in; each season finished that day has its own.
 			const hadUndated = !!rawDb()
 				.prepare(
 					"SELECT 1 FROM item_logs WHERE item_id = ? AND user_id = ? AND json_extract(external, '$.undated') IS NOT NULL"
@@ -433,8 +437,13 @@ export function applyYamtrackImport(userId: number, plan: ImportPlan) {
 						)
 					)
 					.all();
+				// The note may have been edited since, so it only tells seasons apart
+				const season = seasonOf(l.notes);
 				const dup =
-					sameDay.find((x) => (x.notes ?? null) === (l.notes ?? null)) ?? (l.notes ? undefined : sameDay[0]);
+					sameDay.find((x) => (x.notes ?? null) === (l.notes ?? null)) ??
+					(season
+						? sameDay.find((x) => seasonOf(x.notes) === season)
+						: (sameDay.find((x) => !seasonOf(x.notes)) ?? (l.notes ? undefined : sameDay[0])));
 				if (dup) {
 					const notes = l.notes && !dup.notes ? l.notes : dup.notes;
 					const rating = dup.rating ?? l.rating;

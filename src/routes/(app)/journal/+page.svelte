@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import Cover from '$lib/components/Cover.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ListIcon from '$lib/components/ListIcon.svelte';
 	import RangePicker from '$lib/components/RangePicker.svelte';
@@ -191,16 +192,15 @@
 							>
 								<div class="flex shrink-0 -space-x-3">
 									{#each e.covers as src, i (i)}
-										<img
+										<Cover
 											{src}
-											alt=""
 											loading="lazy"
 											class="h-12 w-12 rounded-[10px] border-2 border-surface object-cover"
-										/>
+										>
+											{@render noCover()}
+										</Cover>
 									{:else}
-										<span class="flex h-12 w-12 items-center justify-center rounded-[10px] bg-surface-2">
-											<Icon name="music" size={22} />
-										</span>
+										{@render noCover()}
 									{/each}
 								</div>
 								<div class="min-w-0 flex-1">
@@ -225,18 +225,11 @@
 								class="flex items-start gap-3 rounded-[18px] bg-surface p-3 hover:bg-surface-2"
 								style={categoryVars(e.categoryColor)}
 							>
-								{#if e.imageUrl}
-									<img
-										src={e.imageUrl}
-										alt=""
-										loading="lazy"
-										class="h-24 w-16 shrink-0 rounded-[10px] object-cover"
-									/>
-								{:else}
+								<Cover src={e.imageUrl} loading="lazy" class="h-24 w-16 shrink-0 rounded-[10px] object-cover">
 									<span class="cat-fill flex h-24 w-16 shrink-0 items-center justify-center rounded-[10px]">
 										<ListIcon icon={e.categoryIcon} size={28} />
 									</span>
-								{/if}
+								</Cover>
 								<div class="min-w-0 flex-1 space-y-0.5">
 									<p class="line-clamp-2 font-semibold break-words">{e.title}</p>
 									<p class="cat-text flex items-center gap-1.5 text-xs font-semibold">
@@ -290,4 +283,11 @@
 		</p>
 		{#if sub}<p class="col-start-2 row-start-2 text-xs text-muted">{sub}</p>{/if}
 	</div>
+{/snippet}
+
+<!-- A listening day without a cover to show -->
+{#snippet noCover()}
+	<span class="flex h-12 w-12 items-center justify-center rounded-[10px] bg-surface-2">
+		<Icon name="music" size={22} />
+	</span>
 {/snippet}

@@ -14,8 +14,12 @@ const { createItem, updateItem } = await import('./services/items');
 const { setMyListSettings } = await import('./services/access');
 const releases = await import('./services/releases');
 const { normalizeTmdbSeason } = await import('./providers/tmdb');
+const { GET: downloadIcs } = await import('../../routes/(app)/calendar/releases.ics/+server');
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -47,6 +51,20 @@ function fakeTmdb() {
 						{ air_date: '2026-10-14', episode_number: 1, name: 'Premiere' },
 						{ air_date: '2026-10-21', episode_number: 2, name: 'Second' },
 						{ air_date: null, episode_number: 3, name: 'TBA' }
+					]
+				});
+			}
+			// Specials without a number, and one number listed with two dates
+			if (path === '/tv/102') return json({ next_episode_to_air: { season_number: 0 } });
+			if (path === '/tv/102/season/0') {
+				return json({
+					season_number: 0,
+					episodes: [
+						{ air_date: '2026-10-05', name: 'Making of' },
+						{ air_date: '2026-10-06', name: 'Reunion' },
+						{ air_date: '2026-10-07', episode_number: 1, name: 'Part one' },
+						{ air_date: '2026-10-08', episode_number: 1, name: 'Part one again' },
+						{ air_date: '2026-10-09', episode_number: 2, name: 'Part two' }
 					]
 				});
 			}
@@ -158,6 +176,50 @@ describe('release look-ups', () => {
 		// Not b's list: refused, and nothing changes
 		expect(() => setMyListSettings(b.user.id, a.movies.id, { showInCalendar: false })).toThrow();
 		expect(getCategoryById(a.user.id, a.movies.id).category.showInCalendar).toBe(true);
+	});
+
+	/** The event UIDs of the calendar download, by event date */
+	async function uids(user: ReturnType<typeof account>['user']) {
+		const res = await downloadIcs({
+			locals: { user },
+			url: new URL('https://tracker.example/calendar/releases.ics')
+		} as unknown as Parameters<typeof downloadIcs>[0]);
+		const ics = (await res.text()).replace(/\r\n /g, '');
+		return [...ics.matchAll(/UID:(.*)\r\nDTSTAMP:.*\r\nDTSTART;VALUE=DATE:(\d+)/g)].map(
+			(m) => [m[2], m[1]] as const
+		);
+	}
+
+	it('gives each release the same calendar UID every time it is looked up', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-01T12:00:00Z') });
+		fakeTmdb();
+		const a = account();
+		await releases.refreshReleases(a.user.id);
+		const first = await uids(a.user);
+		expect(first).toHaveLength(4);
+		await releases.refreshReleases(a.user.id); // every row is deleted and added again
+		expect(await uids(a.user)).toEqual(first);
+		expect(Object.fromEntries(first)['20261014']).toBe(`release-${a.show.id}-episode-3-1@tracker.example`);
+		expect(Object.fromEntries(first)['20261020']).toBe(`release-${a.movie.id}-movie--@tracker.example`);
+	});
+
+	it('never gives two releases the same calendar UID', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-01T12:00:00Z') });
+		fakeTmdb();
+		const a = account('102');
+		await releases.refreshReleases(a.user.id);
+		// A second kind of release for the movie, which the table allows
+		db()
+			.insert(schema.releases)
+			.values({ userId: a.user.id, itemId: a.movie.id, kind: 'movie', date: '2026-11-20' })
+			.run();
+		const all = await uids(a.user);
+		expect(all).toHaveLength(7);
+		expect(new Set(all.map(([, uid]) => uid)).size).toBe(7);
+		// Which of a repeated number's events is which doesn't depend on what has already passed
+		vi.setSystemTime(new Date('2026-10-08T12:00:00Z'));
+		const later = await uids(a.user);
+		expect(later).toEqual(all.filter(([date]) => date >= '20261008'));
 	});
 
 	it('a source that fails is counted, and the rest still saved', async () => {

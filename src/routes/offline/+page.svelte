@@ -78,8 +78,9 @@
 		return watchConnection(async () => {
 			await sendWaiting();
 			await reload();
-			// Back online with nothing half-typed: carry on where the person was going
-			if (!touched && !offlineUi.waiting) goBack();
+			// Back online with nothing half-typed: carry on where the person was going. Not past a warning,
+			// which leaving the page would throw away
+			if (!touched && !offlineUi.waiting && offlineUi.notice?.tone !== 'warn') goBack();
 		});
 	});
 
@@ -148,9 +149,7 @@
 				? 'The server is not answering. You can still log things here.'
 				: 'You can still log things here. They are sent when you are back online.'}
 		</p>
-		<button type="button" class="btn btn-sm shrink-0" onclick={() => window.location.reload()}
-			>Try again</button
-		>
+		<button type="button" class="btn btn-sm shrink-0" onclick={goBack}>Try again</button>
 	</div>
 
 	<h1 class="mb-1 text-[1.75rem] leading-tight font-extrabold tracking-tight">Log something</h1>
@@ -262,7 +261,10 @@
 	{/if}
 
 	{#if offlineUi.notice}
-		<p class="mt-4 text-sm {offlineUi.notice.tone === 'ok' ? 'ok-box' : 'error-box'}" role="status">
+		<p
+			class="mt-4 text-sm break-words {offlineUi.notice.tone === 'ok' ? 'ok-box' : 'error-box'}"
+			role="status"
+		>
 			{offlineUi.notice.text}
 			{#if offlineUi.notice.signIn}{' '}<button type="button" class="font-medium underline" onclick={goBack}>
 					Sign in

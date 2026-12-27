@@ -30,12 +30,18 @@ export function metadataToStore(d: NormalizedMetadata) {
 	};
 }
 
-export async function fetchDetails(providerId: string, kind: string, id: string, signal?: AbortSignal) {
+export async function fetchDetails(
+	providerId: string,
+	kind: string,
+	id: string,
+	signal?: AbortSignal,
+	opts?: { force?: boolean }
+) {
 	const provider = getProvider(providerId);
 	if (!provider || !provider.kinds.includes(`${providerId}:${kind}`)) error(404, 'Unknown source');
 	if (!provider.enabled()) error(503, `${provider.label} is not configured`);
 	try {
-		return await provider.details(kind, id, signal);
+		return await provider.details(kind, id, signal, opts);
 	} catch (e) {
 		if (e instanceof ProviderError) error(e.status === 404 ? 404 : 502, e.message);
 		throw e;
@@ -267,12 +273,15 @@ export async function refreshMetadata(userId: number, itemId: number) {
 	const item = getItem(userId, itemId, 'edit');
 	if (!item.provider || !item.providerKind || !item.providerId)
 		error(400, 'This item has no metadata source');
-	const d = await fetchDetails(item.provider, item.providerKind, item.providerId);
+	// The person asked for what the source says now, not the saved answer
+	const d = await fetchDetails(item.provider, item.providerKind, item.providerId, undefined, { force: true });
+	// last.fm sometimes leaves the MusicBrainz ID out; a saved one stays (a relink replaces it)
+	const mbid = item.metadata?.mbid;
 	updateItem(userId, itemId, {
 		subtitle: d.subtitle ?? item.subtitle,
 		description: descriptionIsFromSource(item) ? (d.description ?? item.description) : item.description,
 		externalUrl: d.url ?? item.externalUrl,
-		metadata: metadataToStore(d)
+		metadata: { ...(mbid ? { mbid } : {}), ...metadataToStore(d) }
 	});
 	const art = d.largeImageUrl ?? d.imageUrl;
 	if (art && !item.coverImageId) {

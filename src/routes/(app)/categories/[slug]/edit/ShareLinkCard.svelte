@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatTimestamp } from '$lib/dates';
@@ -9,10 +8,9 @@
 	/** Share with a link: people without an account, read-only. Its own forms, apart from the main one. */
 	let { shareLink, message }: { shareLink: PageData['shareLink']; message?: string } = $props();
 
-	// Kept here (not reloaded with the page) so turning it on or off never discards unsaved edits above.
-	// It starts from the saved link and is replaced by each action's answer; the page remounts this card
-	// when the saved data changes.
-	let link = $state(untrack(() => shareLink));
+	// The saved link, replaced by each action's answer without reloading the page, so turning it on or off
+	// never discards unsaved edits above. A reload brings the saved one again.
+	let link = $derived(shareLink);
 	let linkBusy = $state(false);
 	let copied = $state(false);
 	let linkInput = $state<HTMLInputElement>();

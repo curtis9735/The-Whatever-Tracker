@@ -6,6 +6,8 @@
 	const name = $derived(prefix + def.key);
 	const id = $derived(`f-${prefix}${def.key}`);
 	const selected = $derived(new Set(Array.isArray(value) ? value.map(String) : []));
+	// A stored value that is no longer a choice stays ticked, or saving would drop it
+	const choices = $derived([...def.options, ...[...selected].filter((v) => !def.options.includes(v))]);
 </script>
 
 {#if def.type === 'boolean'}
@@ -17,7 +19,7 @@
 	<fieldset>
 		<legend class="label">{def.label}</legend>
 		<div class="flex flex-wrap gap-2">
-			{#each def.options as opt (opt)}
+			{#each choices as opt (opt)}
 				<label
 					class="chip cursor-pointer has-[:checked]:chip-active has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent"
 				>

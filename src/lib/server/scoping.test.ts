@@ -150,4 +150,84 @@ describe('Yamtrack import (database)', () => {
 		reimport();
 		expect(status()).toBe('completed');
 	});
+
+	const header =
+		'media_id,source,media_type,title,image,season_number,episode_number,score,progress,status,start_date,end_date,notes';
+	const importRows = (userId: number, ...rows: string[]) =>
+		yam.applyYamtrackImport(userId, yam.planYamtrackImport([header, ...rows].join('\n')));
+	const logsOf = (userId: number) =>
+		db()
+			.select()
+			.from(schema.itemLogs)
+			.where(eq(schema.itemLogs.userId, userId))
+			.orderBy(schema.itemLogs.id)
+			.all();
+	const itemOf = (userId: number) =>
+		db().select().from(schema.items).where(eq(schema.items.userId, userId)).get()!;
+	const setNote = (id: number, notes: string) =>
+		db().update(schema.itemLogs).set({ notes }).where(eq(schema.itemLogs.id, id)).run();
+	const film = '438631,tmdb,movie,Dune,,,,8.5,1,Completed,,2024-03-01,IMAX!';
+
+	it('does not log the same day twice after the note was edited', () => {
+		const user = makeUser('yamedit');
+		importRows(user.id, film);
+		setNote(logsOf(user.id)[0].id, 'IMAX! With Sam');
+		expect(importRows(user.id, film).logsAdded).toBe(0);
+		expect(logsOf(user.id).map((l) => l.notes)).toEqual(['IMAX! With Sam']);
+	});
+
+	it('leaves a day that already has a log with its own note at one log', () => {
+		const user = makeUser('yamhand');
+		importRows(user.id, '438631,tmdb,movie,Dune,,,,,1,Completed,,,');
+		db()
+			.insert(schema.itemLogs)
+			.values({ itemId: itemOf(user.id).id, userId: user.id, date: '2024-03-01', notes: 'Mine' })
+			.run();
+		expect(importRows(user.id, film).logsAdded).toBe(0);
+		expect(logsOf(user.id)).toMatchObject([{ notes: 'Mine', rating: 90 }]);
+	});
+
+	it('keeps separate seasons finished on the same day apart, also after an edit', () => {
+		const user = makeUser('yamseason');
+		const rows = [
+			'1399,tmdb,tv,Game of Thrones,,,,,20,Completed,,2019-01-20,Loved it',
+			'1399,tmdb,season,Game of Thrones,,1,,9,10,Completed,,2019-01-20,',
+			'1399,tmdb,season,Game of Thrones,,2,,8,10,Completed,,2019-01-20,'
+		];
+		expect(importRows(user.id, ...rows).logsAdded).toBe(3);
+		for (const l of logsOf(user.id)) setNote(l.id, `${l.notes}, edited`);
+		expect(importRows(user.id, ...rows).logsAdded).toBe(0);
+		expect(logsOf(user.id)).toHaveLength(3);
+	});
+
+	it('gives an item on another list a status that list has', () => {
+		const user = makeUser('yamother');
+		createCategoryFromTemplate(user.id, 'movies');
+		const second = createCategoryFromTemplate(user.id, 'movies');
+		db()
+			.update(schema.categories)
+			.set({
+				statuses: [
+					{ key: 'to-watch', label: 'To watch', group: 'planned' },
+					{ key: 'seen', label: 'Seen', group: 'done' }
+				]
+			})
+			.where(eq(schema.categories.id, second.id))
+			.run();
+		db()
+			.insert(schema.items)
+			.values({
+				userId: user.id,
+				categoryId: second.id,
+				title: 'Dune',
+				status: null,
+				custom: {},
+				provider: 'tmdb',
+				providerKind: 'movie',
+				providerId: '438631'
+			})
+			.run();
+		importRows(user.id, film);
+		expect(itemOf(user.id).status).toBe('seen');
+	});
 });

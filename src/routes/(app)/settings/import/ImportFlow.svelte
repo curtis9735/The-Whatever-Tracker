@@ -244,7 +244,7 @@
 					{plural(unmatchedTotal, 'title', 'titles')} not found
 				</summary>
 				<ul class="mt-2 max-h-64 space-y-0.5 overflow-y-auto">
-					{#each p.notFound as t (t.kind + t.title + t.year)}
+					{#each p.notFound as t}
 						<li>{t.title}{t.year ? ` (${t.year})` : ''}</li>
 					{/each}
 				</ul>

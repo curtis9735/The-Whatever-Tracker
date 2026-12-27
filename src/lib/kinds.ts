@@ -195,8 +195,3 @@ export function categoryInk(name: string) {
 export function categoryVars(name: string) {
 	return `--cat: ${categoryColor(name)}; --cat-ink: ${categoryInk(name)}`;
 }
-
-/** A see-through wash of a category colour, for badge and header backgrounds */
-export function categoryTint(name: string, percent = 16) {
-	return `color-mix(in srgb, ${categoryColor(name)} ${percent}%, transparent)`;
-}

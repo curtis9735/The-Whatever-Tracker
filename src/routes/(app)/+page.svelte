@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { imageSrc } from '$lib/images';
+	import { coverSrc } from '$lib/images';
 	import { categoryVars } from '$lib/kinds';
+	import Cover from '$lib/components/Cover.svelte';
 	import CheckInButton from '$lib/components/CheckInButton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ListIcon from '$lib/components/ListIcon.svelte';
@@ -11,17 +12,6 @@
 
 	let { data } = $props();
 	const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-	function img(r: {
-		img_kind: 'upload' | 'url_copy' | 'url_link' | null;
-		img_path: string | null;
-		img_thumb: string | null;
-		img_source: string | null;
-	}) {
-		return r.img_kind
-			? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
-			: null;
-	}
 
 	// The most recently used started item gets the big block at the top, and isn't repeated below it
 	const hero = $derived(data.upNext.find((r) => r.ago));
@@ -123,13 +113,11 @@
 						</div>
 					</div>
 					<div class="hero-cover absolute inset-y-0 right-0 w-[37%] {narrowHero ? '' : 'xl:w-[43%]'}">
-						{#if img(hero)}
-							<img src={img(hero)} alt="" class="h-full w-full object-cover" />
-						{:else}
+						<Cover src={coverSrc(hero)} class="h-full w-full object-cover">
 							<div class="flex h-full items-center justify-center bg-black/10">
 								<ListIcon icon={hero.category_icon} size={72} />
 							</div>
-						{/if}
+						</Cover>
 					</div>
 				</div>
 			{/if}
@@ -255,11 +243,9 @@
 		class="cat-fill relative mb-2 flex aspect-[2/3] items-center justify-center overflow-hidden rounded-2xl"
 		style={categoryVars(color)}
 	>
-		{#if src}
-			<img {src} alt="" loading="lazy" class="h-full w-full object-cover" />
-		{:else}
+		<Cover {src} loading="lazy" class="h-full w-full object-cover">
 			<ListIcon {icon} size={48} />
-		{/if}
+		</Cover>
 		{#if tag}
 			<span
 				class="absolute top-2 left-2 rounded-lg bg-[#15171c] px-2 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap text-white"
@@ -276,7 +262,7 @@
 		<div class="scroll-strip flex gap-3 pb-1">
 			{#each rows as r (r.id)}
 				<a href="/items/{r.id}" class="w-[7.75rem] shrink-0 md:w-[9.125rem]">
-					{@render cover(img(r), r.category_icon, r.category_color, r.ago)}
+					{@render cover(coverSrc(r), r.category_icon, r.category_color, r.ago)}
 					<p class="truncate text-sm font-semibold">{r.title}</p>
 					<p class="truncate text-[0.8125rem] text-muted">{r.line ?? r.category_name}</p>
 				</a>

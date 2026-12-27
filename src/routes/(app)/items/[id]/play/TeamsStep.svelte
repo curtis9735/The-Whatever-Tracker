@@ -54,7 +54,7 @@
 	{/if}
 
 	{#each pad.teamScores as _, t (t)}
-		<div class="card p-3 {t === active ? '!border-accent ring-2 ring-accent/30' : ''}">
+		<div class="card p-3 {t === active ? '!border-accent ring-2 ring-accent' : ''}">
 			<div class="flex items-center gap-2">
 				<button
 					type="button"

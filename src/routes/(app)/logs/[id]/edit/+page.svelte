@@ -99,6 +99,7 @@
 			<SetlistPicker
 				itemId={data.item.id}
 				initialDate={existing ? null : data.log.date}
+				autoPick={data.pick || (!logLocation.trim() && logDate === data.log.date)}
 				bind:selected={chosen}
 				onpick={onSetlist}
 			/>

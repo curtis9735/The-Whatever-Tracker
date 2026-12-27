@@ -3,7 +3,7 @@ import { parseStatuses, safeJson } from '../json';
 import { ME, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN } from '../services/access';
 import { CLOSED_TO_ME, logHasWriting } from '../services/sealed';
 import type { LocalSearchHit } from '$lib/types';
-import { imageSrc, type ImageRef } from '$lib/images';
+import { coverSrc, type ImageColumns } from '$lib/images';
 
 /** Turns free text into a safe FTS5 query: every word must match, last-typed words as prefixes. */
 export function buildFtsQuery(input: string): string | null {
@@ -110,7 +110,7 @@ function matchesOpenText(userId: number, itemId: number, query: string) {
 	return !!sqlite.prepare('SELECT 1 FROM temp.open_fts WHERE open_fts MATCH ?').get(query);
 }
 
-interface HitRow {
+interface HitRow extends ImageColumns {
 	id: number;
 	title: string;
 	subtitle: string | null;
@@ -120,10 +120,6 @@ interface HitRow {
 	category_icon: string;
 	category_slug: string;
 	statuses: string;
-	img_kind: ImageRef['kind'] | null;
-	img_path: string | null;
-	img_thumb: string | null;
-	img_source: string | null;
 }
 
 // Hits come from every list the viewer can see, with their own status and rating. A shared list's
@@ -159,9 +155,7 @@ function toHit(r: HitRow): LocalSearchHit {
 		categorySlug: r.category_slug,
 		status: statusLabel,
 		rating: r.rating,
-		imageUrl: r.img_kind
-			? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
-			: null
+		imageUrl: coverSrc(r)
 	};
 }
 

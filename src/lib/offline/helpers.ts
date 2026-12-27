@@ -20,6 +20,8 @@ export interface QueuedLog {
 	notes: string | null;
 	location: string | null;
 	price: number | null;
+	/** The list's own log fields, by form name (lf_…); absent on entries saved before these were kept */
+	custom?: Record<string, string[]>;
 }
 
 /** The phone's copy of a list item: just enough to find it by name */
@@ -72,7 +74,7 @@ export function newEntryId() {
 export function entryFromForm(
 	form: FormData,
 	today = todayLocal()
-): Pick<QueuedLog, 'date' | 'rating' | 'notes' | 'location' | 'price'> {
+): Pick<QueuedLog, 'date' | 'rating' | 'notes' | 'location' | 'price' | 'custom'> {
 	const text = (name: string, max: number) => {
 		const v = String(form.get(name) ?? '').trim();
 		return v ? v.slice(0, max) : null;
@@ -81,7 +83,14 @@ export function entryFromForm(
 	const rating = Number(String(form.get('log_rating') ?? '').trim() || NaN);
 	const priceText = text('log_price', 20);
 	const price = priceText === null ? null : Number(priceText.replace(',', '.'));
+	// A pick-several field has one entry per value
+	const custom: Record<string, string[]> = {};
+	for (const [name, value] of form) {
+		if (!name.startsWith('lf_') || typeof value !== 'string' || !value.trim()) continue;
+		(custom[name] ??= []).push(value.trim());
+	}
 	return {
+		...(Object.keys(custom).length ? { custom } : {}),
 		date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today,
 		rating: Number.isFinite(rating) ? Math.min(Math.max(Math.round(rating), 1), 10) : null,
 		notes: text('log_notes', 20000),
@@ -164,19 +173,27 @@ export interface Notice {
 	tone: 'ok' | 'warn';
 	text: string;
 	signIn?: boolean;
+	/** The refused logs this notice names, so a later send doesn't write over them */
+	dropped?: SyncResult['dropped'];
 }
 
 const logs = (n: number) => `${n} ${n === 1 ? 'log' : 'logs'}`;
 
+const NAMED = 5;
+const LABEL_MAX = 60;
+
+/** Which logs were refused, so they can be entered again */
+function notSent(dropped: SyncResult['dropped']) {
+	const names = dropped.slice(0, NAMED).map(({ entry: { label, date } }) => {
+		const short = label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX)}…` : label;
+		return `${short} (${date})`;
+	});
+	const more = dropped.length - names.length;
+	return `Not sent: ${names.join(', ')}${more ? ` and ${more} more` : ''}.`;
+}
+
 /** What to tell the person after a send, or null when nothing happened */
 export function syncNotice(r: SyncResult): Notice | null {
-	if (r.signIn) {
-		return {
-			tone: 'warn',
-			text: `Sign in to send ${r.signIn} waiting ${r.signIn === 1 ? 'log' : 'logs'}`,
-			signIn: true
-		};
-	}
 	const parts: string[] = [];
 	if (r.sent) parts.push(`Sent ${logs(r.sent)} saved offline.`);
 	if (r.dropped.length) {
@@ -185,9 +202,21 @@ export function syncNotice(r: SyncResult): Notice | null {
 		parts.push(
 			gone === n
 				? `${logs(n)} saved offline couldn't be sent: the item is gone or isn't shared with you any more.`
-				: `${logs(n)} saved offline couldn't be sent, because the item is gone or something in the log wasn't valid.`
+				: `${logs(n)} saved offline couldn't be sent, because the item is gone or something in the log wasn't valid.`,
+			notSent(r.dropped)
 		);
 	}
+	const named = r.dropped.length ? { dropped: r.dropped } : {};
+	if (r.signIn) {
+		// Last, because the "Sign in" link follows it. What was refused is still said first.
+		const ask = `Sign in to send ${r.signIn} waiting ${r.signIn === 1 ? 'log' : 'logs'}`;
+		return {
+			tone: 'warn',
+			text: r.dropped.length ? `${parts.join(' ')} ${ask}` : ask,
+			signIn: true,
+			...named
+		};
+	}
 	if (!parts.length) return null;
-	return { tone: r.dropped.length ? 'warn' : 'ok', text: parts.join(' ') };
+	return { tone: r.dropped.length ? 'warn' : 'ok', text: parts.join(' '), ...named };
 }

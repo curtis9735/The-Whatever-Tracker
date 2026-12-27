@@ -41,12 +41,6 @@ export function formText(form: FormData, key: string, max?: number): string {
 	return max === undefined ? v : v.slice(0, max);
 }
 
-/** A whole number made only of digits, or null. */
-export function formInt(form: FormData, key: string): number | null {
-	const raw = String(form.get(key) ?? '');
-	return /^\d+$/.test(raw) ? Number(raw) : null;
-}
-
 /** A checkbox: true when it was ticked. */
 export function formBool(form: FormData, key: string): boolean {
 	return form.get(key) === 'on';

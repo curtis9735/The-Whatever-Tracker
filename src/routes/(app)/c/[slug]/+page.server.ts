@@ -44,23 +44,30 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			: null;
 	// With nobody left to compare with, the grid it is
 	const view = requested === 'compare' && !compare ? 'grid' : requested;
-	const shows =
-		view === 'shows'
-			? listShows(userId, category.id, {
-					q: filters.q,
-					status: filters.status,
-					tag: filters.tag,
-					minRating: filters.minRating,
-					favorite: filters.favorite,
-					page: filters.page,
-					pageSize: filters.pageSize
-				})
-			: null;
-	const { rows, total } = compare
-		? { rows: [], total: compare.items.length }
-		: shows
-			? { rows: [], total: shows.total }
-			: listItems(userId, category.id, category.statuses, filters);
+	const query = () => {
+		if (view === 'shows') {
+			const shows = listShows(userId, category.id, {
+				q: filters.q,
+				status: filters.status,
+				tag: filters.tag,
+				minRating: filters.minRating,
+				favorite: filters.favorite,
+				page: filters.page,
+				pageSize: filters.pageSize
+			});
+			return { shows, rows: [], total: shows.total };
+		}
+		return { shows: null, ...listItems(userId, category.id, category.statuses, filters) };
+	};
+	let found = compare ? { shows: null, rows: [], total: compare.items.length } : query();
+	// Past the last page (a bulk delete emptied it, or another view has fewer pages): show the last one.
+	// Not a redirect, which would clear the bulk edit's result message.
+	const empty = !(found.shows ? found.shows.rows : found.rows).length;
+	if (!compare && empty && found.total > 0 && filters.page! > 1) {
+		filters.page = Math.ceil(found.total / filters.pageSize!);
+		found = query();
+	}
+	const { shows, rows, total } = found;
 
 	// Tags on the list's items (for a shared list, the ones its owner and editors gave them)
 	const categoryTags = listCategoryTags(category.id);

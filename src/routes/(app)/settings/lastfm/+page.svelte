@@ -6,6 +6,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { ago } from '$lib/time-ago';
+	import { sharingWarning } from './sharing-warning';
 
 	let { data, form } = $props();
 
@@ -81,41 +82,71 @@
 	// The list picked for saving follows the connected account's, until the user changes it
 	let savePick = $derived(String(data.account?.categoryId ?? ''));
 
-	function warning(id: string) {
-		const l = data.lists.find((x) => String(x.id) === id);
-		if (!l || !l.otherPeople.length) return null;
-		const names = l.otherPeople.join(' and ');
-		return l.own
-			? `${names} can see this list, so your albums will appear for them too.`
-			: `This adds your albums to ${l.ownerName}'s list. ${names} and anyone else it's shared with will see them, without your plays.`;
-	}
-	const connectWarning = $derived(warning(pick));
-	const saveWarning = $derived(a && savePick !== String(a.categoryId ?? '') ? warning(savePick) : null);
+	const connectWarning = $derived(sharingWarning(data.lists, pick));
+	const saveWarning = $derived(
+		a && savePick !== String(a.categoryId ?? '') ? sharingWarning(data.lists, savePick) : null
+	);
 
 	let busy = $state('');
+
+	// "Delete all imported listening" takes two steps: the first button asks for these counts, which show
+	// the confirm step. Forgotten when the page's data or a form's result changes, as they may be old then
+	let deletePreview = $derived.by<{ logs: number; items: number } | null>(() => {
+		void data;
+		void form;
+		return null;
+	});
 </script>
 
 {#snippet deleteImported()}
 	<form
 		method="POST"
-		action="?/deleteImported"
-		use:enhance={({ cancel }) => {
-			const p = data.deletePreview;
-			const text = p
-				? `Delete all imported listening (last.fm, ListenBrainz and Plex)? This removes ${plural(p.logs, 'listening log', 'listening logs')} and ${plural(p.items, 'album', 'albums')} the import added that nobody has changed since. Days you added something to (a rating, note or photo, say) are kept as ordinary logs. Other albums stay, and any status the import changed is put back. last.fm and ListenBrainz are disconnected. Plex songs you play later still count while Music plays is on.`
-				: 'Delete all imported listening (last.fm, ListenBrainz and Plex)? last.fm and ListenBrainz are disconnected.';
-			if (!confirm(text)) cancel();
-			return async ({ update }) => update();
+		action="?/previewDelete"
+		use:enhance={() => {
+			busy = 'preview';
+			return async ({ result, update }) => {
+				// Not through update(): that reloads the page's data, which would drop the counts again
+				if (result.type === 'success') {
+					deletePreview = result.data?.deletePreview as typeof deletePreview;
+				} else await update();
+				busy = '';
+			};
 		}}
 		class="flex flex-wrap items-center gap-3"
 	>
-		<button class="btn btn-danger"><Icon name="trash" size={16} /> Delete all imported listening</button>
+		<button class="btn btn-danger" disabled={busy === 'preview' || !!deletePreview}>
+			<Icon name="trash" size={16} /> Delete all imported listening
+		</button>
 		<span class="text-sm text-muted">
-			{data.deletePreview
-				? `${plural(data.deletePreview.logs, 'log', 'logs')} and ${plural(data.deletePreview.items, 'album', 'albums')} would go, from last.fm, ListenBrainz and Plex.`
-				: ''}
+			{busy === 'preview' ? 'Counting…' : 'Shows what would go before anything is deleted.'}
 		</span>
 	</form>
+	<!-- The status region is always there, so that its text is announced when it arrives -->
+	<div role="status">
+		{#if deletePreview}
+			<p class="warn-box mt-3">
+				{`Delete all imported listening (last.fm, ListenBrainz and Plex)? This removes ${plural(deletePreview.logs, 'listening log', 'listening logs')} and ${plural(deletePreview.items, 'album', 'albums')} the import added that nobody has changed since. Days you added something to (a rating, note or photo, say) are kept as ordinary logs. Other albums stay, and any status the import changed is put back. last.fm and ListenBrainz are disconnected. Plex songs you play later still count while Music plays is on.`}
+			</p>
+		{/if}
+	</div>
+	<!-- Below the first button, so a double tap on that one can't land on the one that deletes -->
+	{#if deletePreview}
+		<form
+			method="POST"
+			action="?/deleteImported"
+			use:enhance={() => {
+				busy = 'delete';
+				return async ({ update }) => {
+					await update();
+					busy = '';
+				};
+			}}
+			class="mt-3 flex flex-wrap gap-3"
+		>
+			<button type="button" class="btn" onclick={() => (deletePreview = null)}>Cancel</button>
+			<button class="btn btn-danger" disabled={busy === 'delete'}>Yes, delete it all</button>
+		</form>
+	{/if}
 {/snippet}
 
 <svelte:head><title>Listening · The Whatever Tracker</title></svelte:head>

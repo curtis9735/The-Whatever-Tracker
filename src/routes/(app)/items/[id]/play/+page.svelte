@@ -64,10 +64,7 @@
 
 <svelte:head><title>Score pad · {data.title}</title></svelte:head>
 
-<!-- The pad's own parts are styled from here: big scores, and buttons that show on the grey rows -->
-<div
-	class="mx-auto max-w-md space-y-4 [&_[aria-label$='a_score']]:font-display [&_[aria-label$='a_score']]:text-4xl [&_[aria-label$='a_score']]:font-extrabold [&_.card.ring-2]:ring-accent [&_button]:touch-manipulation"
->
+<div class="mx-auto max-w-md space-y-4 [&_button]:touch-manipulation">
 	<div>
 		<BackLink href="/items/{data.itemId}" class="min-h-11">Back to the game</BackLink>
 		<h1 class="font-display text-2xl font-extrabold break-words">{data.title}</h1>

@@ -7,7 +7,6 @@ import {
 	canLookUp,
 	categoryColor,
 	categoryInk,
-	categoryTint,
 	categoryVars,
 	keepHiddenKinds,
 	lookupKinds
@@ -100,6 +99,5 @@ describe('category colors', () => {
 	it('falls back to slate', () => {
 		expect(categoryColor('nope')).toBe(CATEGORY_COLORS.slate);
 		expect(categoryInk('nope')).toBe('#ffffff');
-		expect(categoryTint('nope')).toContain(CATEGORY_COLORS.slate);
 	});
 });

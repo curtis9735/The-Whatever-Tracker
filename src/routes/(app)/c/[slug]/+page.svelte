@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import type { SubmitFunction } from '@sveltejs/kit';
+	import Cover from '$lib/components/Cover.svelte';
 	import ItemCard from '$lib/components/ItemCard.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -159,7 +160,11 @@
 	const totalPages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
 	// The search box has its own place in the toolbar, so it isn't counted here
 	const activeFilters = $derived(
-		(data.view === 'compare' ? [f.tag] : [f.tag, f.min, f.fav ? '1' : '', f.value]).filter(Boolean).length
+		(data.view === 'compare'
+			? [f.tag]
+			: // Shows aren't filtered by field
+				[f.tag, f.min, f.fav ? '1' : '', data.view === 'shows' ? '' : f.value]
+		).filter(Boolean).length
 	);
 	/** Anything narrowing the list: the filters panel or the search box */
 	const filtering = $derived(activeFilters > 0 || !!f.q);
@@ -191,8 +196,16 @@
 	});
 
 	// The Field filter: one field at a time, its value picked from the field's own choices
-	let fieldKey = $state(untrack(() => f.field || data.filterable[0]?.key || ''));
-	const fieldOptions = $derived(data.filterable.find((fd) => fd.key === fieldKey)?.options ?? []);
+	// The URL's field comes first. One picked without a value yet is kept until the list changes.
+	const listId = $derived(c.id);
+	let pickedField = $derived.by(() => {
+		void listId;
+		return '';
+	});
+	const activeField = $derived(
+		data.filterable.find((fd) => fd.key === (f.field || pickedField)) ?? data.filterable[0]
+	);
+	const fieldOptions = $derived(activeField?.options ?? []);
 
 	// The "More" menu
 	let menuOpen = $state(false);
@@ -474,15 +487,18 @@
 						onchange={(e) => applyFilter({ min: e.currentTarget.value || null })}
 					/>
 				</div>
-				{#if data.filterable.length}
+				{#if data.filterable.length && data.view !== 'shows'}
 					<div>
 						<label class="label" for="flt-field">Field</label>
 						<div class="flex gap-2">
 							<select
 								class="input"
 								id="flt-field"
-								bind:value={fieldKey}
-								onchange={() => f.value && applyFilter({ field: null, value: null })}
+								value={activeField?.key}
+								onchange={(e) => {
+									pickedField = e.currentTarget.value;
+									if (f.field || f.value) applyFilter({ field: null, value: null });
+								}}
 							>
 								{#each data.filterable as fd (fd.key)}
 									<option value={fd.key}>{fd.label}</option>
@@ -491,15 +507,18 @@
 							<select
 								class="input"
 								aria-label="Field value"
-								onchange={(e) =>
+								onchange={(e) => {
+									// Back to "Any" leaves this field showing
+									pickedField = activeField.key;
 									applyFilter({
-										field: e.currentTarget.value ? fieldKey : null,
+										field: e.currentTarget.value ? activeField.key : null,
 										value: e.currentTarget.value || null
-									})}
+									});
+								}}
 							>
 								<option value="">Any</option>
 								{#each fieldOptions as o (o)}
-									<option value={o} selected={f.field === fieldKey && f.value === o}>{o}</option>
+									<option value={o} selected={f.field === activeField?.key && f.value === o}>{o}</option>
 								{/each}
 							</select>
 						</div>
@@ -545,15 +564,11 @@
 								class="flex items-center gap-3.5 py-2.5 hover:bg-surface"
 							>
 								<div
-									class="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] {s.coverUrl
-										? 'bg-surface-2'
-										: 'cat-fill'}"
+									class="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 								>
-									{#if s.coverUrl}
-										<img src={s.coverUrl} alt="" loading="lazy" class="h-full w-full object-cover" />
-									{:else}
+									<Cover src={s.coverUrl} loading="lazy" class="h-full w-full object-cover">
 										<ListIcon icon={c.icon} size={24} />
-									{/if}
+									</Cover>
 								</div>
 								<div class="min-w-0 flex-1">
 									<p class="truncate font-bold">{s.artist}</p>

@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 // Multi-step writes are all-or-nothing: each test makes a later statement fail with a SQLite trigger
@@ -15,7 +18,9 @@ const { db, rawDb, schema } = await import('./db');
 const categories = await import('./services/categories');
 const items = await import('./services/items');
 const merge = await import('./services/merge');
-const { applyPlan, kindsOf, resolveOptions } = await import('./import/plan');
+const { applyPlan, kindsOf, previewPlan, resolveOptions } = await import('./import/plan');
+const { jobStatus, startApply } = await import('./import/jobs');
+const { cfg } = await import('./config');
 const { applySheetTable, listContext } = await import('./import/sheet');
 const { applyYamtrackImport, planYamtrackImport } = await import('./import/yamtrack');
 const { guessMapping } = await import('$lib/import/sheet');
@@ -227,6 +232,52 @@ describe('importing', () => {
 				user.id
 			)
 		).toBe(41);
+	});
+
+	/** A matched upload, as the upload step leaves it for startApply */
+	function upload(userId: number, p: ReturnType<typeof plan>) {
+		const token = randomUUID();
+		mkdirSync(cfg().tmpDir, { recursive: true });
+		writeFileSync(path.join(cfg().tmpDir, `import-u${userId}-${token}.plan.json`), JSON.stringify(p));
+		return token;
+	}
+	async function applyJob(userId: number, token: string) {
+		await startApply(userId, token, { movie: 'new' }, false);
+		for (;;) {
+			const s = await jobStatus(userId, token);
+			if (s.state !== 'importing') return s.state;
+			await new Promise((r) => setTimeout(r, 5));
+		}
+	}
+
+	it('running a half-finished import again goes on in the list it made, for that upload only', async () => {
+		const user = person();
+		const p = plan(Array.from({ length: 41 }, (_, i) => movie(i, i === 40 ? { tags: ['late'] } : {})));
+		const token = upload(user.id, p);
+		// The first chunk fails: nothing was made, so 'new' still stands. Then the second one fails, twice.
+		await failing(`BEFORE INSERT ON item_logs`, async () => {
+			expect(await applyJob(user.id, token)).toBe('error');
+		});
+		expect(lists(user.id)).toBe(0);
+		await failing(`BEFORE INSERT ON tags WHEN new.name = 'late'`, async () => {
+			expect(await applyJob(user.id, token)).toBe('error');
+			expect(await applyJob(user.id, token)).toBe('error');
+		});
+		expect(await applyJob(user.id, token)).toBe('done');
+		expect(lists(user.id)).toBe(1);
+		expect(films(user.id)).toBe(41);
+
+		// Another upload that asks for a new list gets one
+		expect(await applyJob(user.id, upload(user.id, plan([movie(99)])))).toBe('done');
+		expect(lists(user.id)).toBe(2);
+	});
+
+	it('a preview writes no tags', async () => {
+		const user = person();
+		await applyPlan(user.id, plan([movie(1)]), resolveOptions(user.id, ['movie'], {}, false));
+		previewPlan(user.id, plan([movie(1, { tags: ['dry'] }), movie(2, { tags: ['dry'] })]));
+		expect(count('SELECT COUNT(*) AS n FROM tags WHERE user_id = ?', user.id)).toBe(0);
+		expect(films(user.id)).toBe(1);
 	});
 
 	it('a sheet import whose tags fail saves no rows', async () => {

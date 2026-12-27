@@ -247,6 +247,95 @@ describe('POST /api/offline/logs', () => {
 	});
 });
 
+describe("a phone log with the list's own fields", () => {
+	function withServe() {
+		const h = household();
+		db()
+			.insert(schema.fieldDefinitions)
+			.values({
+				categoryId: h.whiskey.id,
+				scope: 'log',
+				key: 'serve',
+				label: 'Served',
+				type: 'multiselect',
+				options: ['Neat', 'Water', 'Ice'],
+				sortOrder: 90
+			})
+			.run();
+		return h;
+	}
+	const customOf = (userId: number, itemId: number) =>
+		(
+			rawDb()
+				.prepare('SELECT custom FROM item_logs WHERE user_id = ? AND item_id = ?')
+				.all(userId, itemId) as { custom: string }[]
+		).map((r) => JSON.parse(r.custom));
+
+	it('saves them, every value of a pick-several one, and only once', async () => {
+		const h = withServe();
+		const body = {
+			id: uid(),
+			itemId: h.item.id,
+			date: '2026-10-01',
+			custom: { lf_nose: ['Smoke'], lf_serve: ['Neat', 'Water'] }
+		};
+		expect((await call(h.owner.id, body)).body.status).toBe('saved');
+		expect((await call(h.owner.id, body)).body.status).toBe('duplicate');
+		expect(customOf(h.owner.id, h.item.id)).toEqual([{ nose: 'Smoke', serve: ['Neat', 'Water'] }]);
+	});
+
+	it('an entry without them still saves', async () => {
+		const h = withServe();
+		expect((await call(h.owner.id, { id: uid(), itemId: h.item.id, date: '2026-10-01' })).status).toBe(200);
+		expect(customOf(h.owner.id, h.item.id)).toEqual([{}]);
+	});
+
+	it('leaves out only a field whose value no longer fits, and keeps the log', async () => {
+		const h = withServe();
+		rawDb()
+			.prepare("UPDATE field_definitions SET type = 'number' WHERE category_id = ? AND key = 'nose'")
+			.run(h.whiskey.id);
+		const r = await call(h.owner.id, {
+			id: uid(),
+			itemId: h.item.id,
+			date: '2026-10-01',
+			notes: 'Keep me',
+			custom: { lf_nose: ['Smoke'], lf_palate: ['Salt'] }
+		});
+		expect(r.status).toBe(200);
+		expect(userLogs(h.owner.id, h.item.id)[0].notes).toBe('Keep me');
+		expect(customOf(h.owner.id, h.item.id)).toEqual([{ palate: 'Salt' }]);
+	});
+
+	it('takes nothing but lf_ fields, within limits, and keeps the log when they are not', async () => {
+		const h = withServe();
+		const many = Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`lf_f${i}`, ['x']]));
+		for (const custom of [
+			{ log_date: ['1999-01-01'] },
+			{ lf_nose: ['x'.repeat(20001)] },
+			{ lf_nose: 'Smoke' },
+			many
+		]) {
+			const item = createItem(h.owner.id, { categoryId: h.whiskey.id, title: uid() });
+			const r = await call(h.owner.id, { id: uid(), itemId: item.id, date: '2026-10-01', custom });
+			expect(r.status).toBe(200);
+			expect(userLogs(h.owner.id, item.id)[0].date).toBe('2026-10-01');
+			expect(customOf(h.owner.id, item.id)).toEqual([{}]);
+		}
+	});
+
+	it('still answers 400 when something other than those fields is wrong', async () => {
+		const h = withServe();
+		const r = await call(h.owner.id, {
+			id: uid(),
+			itemId: h.item.id,
+			date: 'yesterday',
+			custom: { lf_nose: ['Smoke'] }
+		});
+		expect(r.status).toBe(400);
+	});
+});
+
 describe('GET /api/offline/catalog', () => {
 	const get = async (userId: number) =>
 		(await catalogRoute.GET({ locals: { user: { id: userId } } } as never)).json();

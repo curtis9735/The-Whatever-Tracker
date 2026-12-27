@@ -152,6 +152,7 @@ describe('journal with imported listening', () => {
 	it('shows every album, with how many tracks each was played', () => {
 		const r = run('all');
 		expect(r.stats.total).toBe(10); // 9 albums and the whiskey
+		expect(r.stats.currentStreak).toBe(2); // the 13th is listening only
 		const alpha = r.entries.find((e) => e.kind === 'log' && e.title === 'Alpha');
 		expect(alpha).toMatchObject({ plays: 7, date: '2026-10-12' });
 		expect(r.entries.find((e) => e.kind === 'log' && e.title === 'Ardbeg 10')).toMatchObject({ plays: null });
@@ -162,6 +163,8 @@ describe('journal with imported listening', () => {
 		const r = run('group');
 		expect(r.stats.total).toBe(4); // the whiskey and three listening days
 		expect(r.stats.activeDays).toBe(3);
+		// Today has nothing yet: the 12th and 13th are the running streak
+		expect(r.stats.currentStreak).toBe(2);
 		expect(r.heat.weeks.flat().find((c) => c.date === '2026-10-12')!.count).toBe(2);
 		expect(r.heat.weeks.flat().find((c) => c.date === '2026-10-13')!.count).toBe(1);
 		expect(r.entries.map((e) => `${e.date} ${e.kind === 'log' ? e.title : 'listening'}`)).toEqual([
@@ -188,6 +191,7 @@ describe('journal with imported listening', () => {
 		const r = run('hide');
 		expect(r.entries.map((e) => (e.kind === 'log' ? e.title : 'listening'))).toEqual(['Ardbeg 10']);
 		expect(r.stats.total).toBe(1);
+		expect(r.stats.currentStreak).toBe(0); // only the whiskey on the 12th counts
 		expect(r.hasListening).toBe(true);
 	});
 

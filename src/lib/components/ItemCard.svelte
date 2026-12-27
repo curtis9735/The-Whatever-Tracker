@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { progressLabel } from '$lib/episodes';
-	import { formatFieldValue } from '$lib/fields';
+	import { cardSummary } from '$lib/fields';
 	import { imageSrc, type ImageRef } from '$lib/images';
 	import type { FieldDef, StatusDef } from '$lib/types';
+	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
 	import ListIcon from './ListIcon.svelte';
 	import ScoreBlock from './ScoreBlock.svelte';
@@ -42,18 +42,7 @@
 
 	const src = $derived(imageSrc(item.image));
 	const statusLabel = $derived(statuses.find((s) => s.key === item.status)?.label ?? null);
-	const extras = $derived.by(() => {
-		const parts: string[] = [];
-		const hasSeason = cardFields.some((f) => f.key === 'current_season');
-		for (const f of cardFields) {
-			// TV progress reads "S3 E5" rather than "3 · 5"
-			if (f.key === 'current_episode' && hasSeason) continue;
-			const v =
-				f.key === 'current_season' ? progressLabel(item.custom) : formatFieldValue(f, item.custom[f.key]);
-			if (v) parts.push(v);
-		}
-		return parts.join(' · ');
-	});
+	const extras = $derived(cardSummary(cardFields, item.custom));
 	// The list row's muted line. Before the first log the status gets its own line, where the stamp would be.
 	const details = $derived(
 		[
@@ -65,7 +54,6 @@
 			.filter(Boolean)
 			.join(' · ')
 	);
-	let broken = $state(false);
 </script>
 
 {#if view === 'grid'}
@@ -84,10 +72,9 @@
 			/>
 		{/if}
 		<div
-			class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl {src &&
-			!broken
-				? 'bg-surface-2'
-				: 'cat-fill'} {selected ? 'ring-4 ring-accent ring-offset-2 ring-offset-bg' : ''} {selecting
+			class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl not-has-[img]:cat-fill has-[img]:bg-surface-2 {selected
+				? 'ring-4 ring-accent ring-offset-2 ring-offset-bg'
+				: ''} {selecting
 				? 'group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-8 group-has-[:focus-visible]:outline-accent'
 				: ''}"
 		>
@@ -99,17 +86,9 @@
 					aria-hidden="true"><Icon name="check" size={14} /></span
 				>
 			{/if}
-			{#if src && !broken}
-				<img
-					{src}
-					alt=""
-					loading="lazy"
-					class="h-full w-full object-cover transition group-hover:scale-[1.02]"
-					onerror={() => (broken = true)}
-				/>
-			{:else}
+			<Cover {src} loading="lazy" class="h-full w-full object-cover transition group-hover:scale-[1.02]">
 				<ListIcon {icon} size={56} />
-			{/if}
+			</Cover>
 			{#if item.favorite}
 				<span class="absolute top-2 right-2 rounded-full bg-black/55 p-1.5 text-white">
 					<Icon name="heart" size={14} filled />
@@ -145,16 +124,11 @@
 			/>
 		{/if}
 		<div
-			class="flex h-[74px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] {src &&
-			!broken
-				? 'bg-surface-2'
-				: 'cat-fill'}"
+			class="flex h-[74px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 		>
-			{#if src && !broken}
-				<img {src} alt="" loading="lazy" class="h-full w-full object-cover" onerror={() => (broken = true)} />
-			{:else}
+			<Cover {src} loading="lazy" class="h-full w-full object-cover">
 				<ListIcon {icon} size={24} />
-			{/if}
+			</Cover>
 		</div>
 		<div class="min-w-0 flex-1">
 			<p class="flex items-center gap-1.5 text-[17px] leading-snug font-bold">

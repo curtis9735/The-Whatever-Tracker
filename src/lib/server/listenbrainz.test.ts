@@ -17,6 +17,8 @@ const lfm = await import('./services/lastfm-sync');
 const { getListens, listenToScrobble, setListenbrainzMinInterval, ListenbrainzError } =
 	await import('./providers/listenbrainz');
 
+const { actions } = await import('../../routes/(app)/settings/lastfm/+page.server');
+
 setListenbrainzMinInterval(0);
 
 // --- A fake ListenBrainz ------------------------------------------------------------------------
@@ -235,7 +237,6 @@ describe('connecting', () => {
 			categoryId: who.list.id,
 			status: 'importing',
 			startFrom: at,
-			lastPlayUts: at,
 			found: 0,
 			added: 0
 		});
@@ -343,8 +344,8 @@ describe('importing', () => {
 		expect(await drain(who.user.id)).toBe('done');
 		expect(plays(who.user.id).map((p) => p.track)).toEqual(['First', 'Later']);
 		expect(account(who.user.id)).toMatchObject({ syncedUntil: t + 4000, added: 2 });
-		// The sync re-read the overlap and skipped what was there
-		expect(account(who.user.id)!.skipped).toBeGreaterThan(0);
+		// The sync re-read the overlap: only what was new is counted
+		expect(account(who.user.id)).toMatchObject({ found: 2, skipped: 0 });
 
 		db().update(schema.listenbrainzAccounts).set({ nextSyncAt: 0 }).run();
 		await drain(who.user.id);
@@ -353,6 +354,14 @@ describe('importing', () => {
 		db().update(schema.listenbrainzAccounts).set({ nextSyncAt: 0, syncedUntil: 0 }).run();
 		await drain(who.user.id);
 		expect(count('SELECT COUNT(*) AS n FROM lastfm_scrobbles WHERE user_id = ?', who.user.id)).toBe(2);
+		expect(account(who.user.id)).toMatchObject({ found: 2, added: 2, skipped: 0 });
+
+		// A listen that reached ListenBrainz late, older than the newest one, is still stored and counted
+		server.listens.get(who.lbName)!.push({ uts: t - 900, artist: 'Band', album: 'Record', track: 'Late' });
+		db().update(schema.listenbrainzAccounts).set({ nextSyncAt: 0 }).run();
+		await drain(who.user.id);
+		expect(plays(who.user.id).map((p) => p.track)).toEqual(['Late', 'First', 'Later']);
+		expect(account(who.user.id)).toMatchObject({ found: 3, added: 3, skipped: 0 });
 	});
 });
 
@@ -546,5 +555,96 @@ describe('errors and settings', () => {
 		expect(
 			count("SELECT COUNT(*) AS n FROM item_logs WHERE user_id = ? AND source = 'lastfm'", who.user.id)
 		).toBe(0);
+	});
+});
+
+// --- The account changes while a page is on its way -------------------------------------------------
+
+describe('replacing the account during a request', () => {
+	/** Starts a page read whose request waits until `answer` is called */
+	async function heldRead(who: Who) {
+		let answer!: (r?: Response) => void;
+		let held = false;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((input: string | URL) => {
+				if (held) return Promise.resolve(fakeListenbrainz(input));
+				held = true;
+				return new Promise<Response>((resolve) => {
+					answer = (r) => resolve(r ?? fakeListenbrainz(input));
+				});
+			})
+		);
+		const result = lb.runListenbrainzPage(who.user.id);
+		await vi.waitFor(() => expect(held).toBe(true));
+		return { result, answer };
+	}
+
+	async function reconnected() {
+		const who = listener();
+		const t = nowS() - 3600;
+		server.listens.set(who.lbName, [{ uts: t, artist: 'Wrong', album: 'Person', track: 'Not mine' }]);
+		await connect(who);
+		const read = await heldRead(who);
+		const other = `${who.lbName}b`;
+		server.listens.set(other, []);
+		lb.disconnectListenbrainz(who.user.id);
+		await lb.connectListenbrainz(who.user.id, { username: other, categoryId: who.list.id, mode: 'all' });
+		return { who, read, other, fresh: account(who.user.id) };
+	}
+
+	it('throws the old page away', async () => {
+		const { who, read, fresh } = await reconnected();
+		read.answer();
+		expect(await read.result).toBe('more');
+		expect(plays(who.user.id)).toEqual([]);
+		expect(account(who.user.id)).toEqual(fresh);
+	});
+
+	it("does not record the old request's error on the new account", async () => {
+		const { who, read, fresh } = await reconnected();
+		read.answer(new Response('', { status: 503 }));
+		expect(await read.result).toBe('more');
+		expect(account(who.user.id)).toEqual(fresh);
+	});
+
+	it('throws the page away when the account was disconnected', async () => {
+		const who = listener();
+		server.listens.set(who.lbName, [{ uts: nowS() - 60, artist: 'A', album: 'B', track: 'C' }]);
+		await connect(who);
+		const read = await heldRead(who);
+		lb.disconnectListenbrainz(who.user.id);
+		read.answer();
+		expect(await read.result).toBe('more');
+		expect(plays(who.user.id)).toEqual([]);
+		expect(await lb.runListenbrainzPage(who.user.id)).toBe('idle');
+	});
+});
+
+// --- The settings page's actions ----------------------------------------------------------------
+
+describe('settings actions', () => {
+	const post = (who: Who, name: 'lbConnect' | 'lbSave', fields: Record<string, string>) => {
+		const body = new FormData();
+		for (const [k, v] of Object.entries(fields)) body.set(k, v);
+		const request = new Request('http://localhost/settings/lastfm', { method: 'POST', body });
+		return actions[name]({ request, locals: { user: who.user } } as never);
+	};
+
+	it('shows the message for a list that can no longer be added to', async () => {
+		const who = listener();
+		const other = listener();
+		const list = String(other.list.id);
+		expect(await post(who, 'lbConnect', { username: who.lbName, category: list, mode: 'all' })).toMatchObject(
+			{
+				status: 400,
+				data: { lbConnectError: "You can't add albums to that list.", lbUsername: who.lbName }
+			}
+		);
+		await connect(who);
+		expect(await post(who, 'lbSave', { category: list })).toMatchObject({
+			status: 400,
+			data: { lbSaveError: "You can't add albums to that list." }
+		});
 	});
 });

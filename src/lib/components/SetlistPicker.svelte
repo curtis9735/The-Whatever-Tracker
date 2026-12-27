@@ -6,12 +6,15 @@
 	let {
 		itemId,
 		initialDate = null,
+		autoPick = true,
 		selected = $bindable(null),
 		onpick
 	}: {
 		itemId: number;
 		/** Search this date as soon as the picker appears */
 		initialDate?: string | null;
+		/** Whether the search made on appearing may choose its only show, or just list it */
+		autoPick?: boolean;
 		selected?: SetlistEvent | null;
 		onpick: (e: SetlistEvent | null) => void;
 	} = $props();
@@ -28,11 +31,11 @@
 	onMount(() => {
 		if (initialDate) {
 			date = initialDate;
-			search();
+			search(true);
 		}
 	});
 
-	async function search() {
+	async function search(onAppear = false) {
 		busy = true;
 		error = '';
 		const sp = new URLSearchParams({ item: String(itemId) });
@@ -47,7 +50,8 @@
 			events = d.events;
 			searched = date ? 'date' : 'other';
 			// One show on that exact day: that's the one
-			if (date && events.length === 1) pick(events[0]);
+			// (read now, not when the search began: a venue may have been typed meanwhile)
+			if (date && events.length === 1 && (!onAppear || autoPick)) pick(events[0]);
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -114,7 +118,7 @@
 				aria-label="Venue"
 			/>
 		</div>
-		<button type="button" class="btn btn-sm mt-2" onclick={search} disabled={busy}>
+		<button type="button" class="btn btn-sm mt-2" onclick={() => search()} disabled={busy}>
 			{busy ? 'Searching…' : 'Search setlists'}
 		</button>
 		{#if error}<p class="error-box mt-2">{error}</p>{/if}

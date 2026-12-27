@@ -399,7 +399,7 @@ export const lastfm: Provider = {
 		}
 		return (await Promise.all(tasks)).flat();
 	},
-	async details(kind, id, signal) {
+	async details(kind, id, signal, opts) {
 		if (kind === 'album') {
 			const ref = parseLastfmAlbumId(id);
 			if (!ref) throw new ProviderError('Bad last.fm album id', 400);
@@ -412,7 +412,7 @@ export const lastfm: Provider = {
 						{ artist: ref.artist, album: ref.title, autocorrect: 1 },
 						signal
 					),
-				{ staleIfError: true }
+				{ staleIfError: true, force: opts?.force }
 			);
 			if (!json.album) throw new ProviderError('last.fm: not found', 404, 'notfound');
 			return normalizeLfmAlbum(json.album);
@@ -424,7 +424,7 @@ export const lastfm: Provider = {
 				`lfm:artist:${id}`,
 				7 * DAY,
 				() => lfmGet<{ artist?: LfmArtistInfo }>('artist.getInfo', { artist: name, autocorrect: 1 }, signal),
-				{ staleIfError: true }
+				{ staleIfError: true, force: opts?.force }
 			);
 			if (!json.artist) throw new ProviderError('last.fm: not found', 404, 'notfound');
 			// last.fm only has a placeholder star for artists, so the photo is looked up elsewhere

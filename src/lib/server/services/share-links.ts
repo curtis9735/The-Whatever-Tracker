@@ -4,9 +4,11 @@ import { rawDb } from '../db';
 import { parseKinds, parseObject, parseStatuses } from '../json';
 import { isSafeRelativePath } from '../images/store';
 import { listAccess, requireAccess } from './access';
+import { getFields, toFieldDef } from './categories';
 import { getItemTags, localDay, logEpisodesSql } from './items';
-import { logEpisodeLabel, parseLogEpisodes, progressLabel, PROGRESS_KEYS } from '$lib/episodes';
-import { formatFieldValue } from '$lib/fields';
+import { applyFurthest, furthestEpisodeSql } from './items/list';
+import { logEpisodeLabel, parseLogEpisodes, PROGRESS_KEYS } from '$lib/episodes';
+import { cardSummary, formatFieldValue } from '$lib/fields';
 import type { FieldDef, MetadataFact, SetlistEvent, StatusDef } from '$lib/types';
 
 /*
@@ -148,17 +150,7 @@ function resolve(token: string, now: number): Shared | null {
 		  })
 		| undefined;
 	if (!r) return null;
-	const defs = (
-		sqlite
-			.prepare(
-				`SELECT key, label, type, scope, options, unit, show_on_card AS showOnCard FROM field_definitions
-				 WHERE category_id = ? ORDER BY sort_order, id`
-			)
-			.all(r.categoryId) as (Omit<FieldDef, 'options' | 'showOnCard'> & {
-			options: string;
-			showOnCard: number;
-		})[]
-	).map((f): FieldDef => ({ ...f, options: JSON.parse(f.options) as string[], showOnCard: !!f.showOnCard }));
+	const defs = getFields(r.categoryId).map(toFieldDef);
 	return {
 		...r,
 		token,
@@ -236,11 +228,12 @@ export function viewSharedList(token: string, now = Date.now()): SharedList {
 	recordView(s.linkId, now);
 
 	const cardFields = s.itemFields.filter((f) => f.showOnCard);
-	const hasSeason = cardFields.some((f) => f.key === 'current_season');
 	const rows = rawDb()
 		.prepare(
 			`SELECT i.id, i.title, i.subtitle, i.status, i.rating, i.favorite, i.custom,
 				i.last_logged_at AS lastLoggedAt,
+				-- The owner's watched episodes, as on their own list
+				${furthestEpisodeSql('i.user_id')} AS furthest,
 				im.id AS imId, im.kind AS imKind, im.path AS imPath, im.thumb_path AS imThumb, im.source_url AS imSource
 			 FROM items i
 			 LEFT JOIN images im ON im.id = COALESCE(
@@ -257,6 +250,7 @@ export function viewSharedList(token: string, now = Date.now()): SharedList {
 		favorite: number;
 		custom: string;
 		lastLoggedAt: string | null;
+		furthest: number | null;
 		imId: number | null;
 		imKind: ImageRow['kind'] | null;
 		imPath: string | null;
@@ -270,13 +264,7 @@ export function viewSharedList(token: string, now = Date.now()): SharedList {
 		const status = r.status ? (groups.get(r.status) ?? null) : null;
 		if (status?.group === 'planned') used.add(status.key);
 		const custom = parseObject(r.custom);
-		const parts: string[] = [];
-		for (const f of cardFields) {
-			// TV progress reads "S3 E5" rather than "3 · 5"
-			if (f.key === 'current_episode' && hasSeason) continue;
-			const v = f.key === 'current_season' ? progressLabel(custom) : formatFieldValue(f, custom[f.key]);
-			if (v) parts.push(v);
-		}
+		applyFurthest(custom, r.furthest);
 		const cover = r.imId
 			? imageUrls(token, {
 					id: r.imId,
@@ -295,7 +283,7 @@ export function viewSharedList(token: string, now = Date.now()): SharedList {
 			planned: status?.group === 'planned',
 			rating: r.rating,
 			favorite: !!r.favorite,
-			extra: parts.join(' · '),
+			extra: cardSummary(cardFields, custom),
 			lastLoggedAt: r.lastLoggedAt,
 			cover: cover?.thumb ?? null
 		};

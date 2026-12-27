@@ -10,8 +10,7 @@ export {
 	connectListenbrainz,
 	updateListenbrainzSettings,
 	requestListenbrainzSync,
-	disconnectListenbrainz,
-	listenbrainzTargetLists
+	disconnectListenbrainz
 } from './listenbrainz/account';
 export { applyListens, runListenbrainzPage } from './listenbrainz/sync';
 export {

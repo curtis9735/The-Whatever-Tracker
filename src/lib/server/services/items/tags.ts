@@ -1,6 +1,5 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { db, rawDb, schema } from '../../db';
-import { reindexItem } from '../../search/local';
 import { ME, seesList } from '../access';
 
 /** Tags on the items of a list (for a shared list, the ones its owner and editors gave them), by name */
@@ -28,8 +27,9 @@ export function parseTagInput(raw: string | null | undefined): string[] {
 }
 
 /**
- * The database half of setTags (synchronous, no search reindex), so a caller can run it inside its own
- * transaction and reindex once that has committed. It nests safely inside an outer transaction.
+ * Replaces an item's tags, which belong to the list's owner (`ownerId`), like its items. Synchronous and
+ * without a search reindex, so a caller can run it inside its own transaction and reindex once that has
+ * committed. It nests safely inside an outer transaction.
  */
 export function writeTags(ownerId: number, itemId: number, names: string[]) {
 	db().transaction(() => {
@@ -54,12 +54,6 @@ export function writeTags(ownerId: number, itemId: number, names: string[]) {
 			)
 			.run();
 	});
-}
-
-/** Tags belong to the list's owner (`ownerId`), like its items */
-export function setTags(ownerId: number, itemId: number, names: string[]) {
-	writeTags(ownerId, itemId, names);
-	reindexItem(itemId);
 }
 
 export function getItemTags(itemId: number) {

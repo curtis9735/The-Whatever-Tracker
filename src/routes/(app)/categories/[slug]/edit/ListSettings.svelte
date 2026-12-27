@@ -22,14 +22,14 @@
 	import WhereItShowsCard from './WhereItShowsCard.svelte';
 	import type { ActionData, PageData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+	let { data, form, onsaved }: { data: PageData; form: ActionData; onsaved: () => void } = $props();
 	const c = $derived(data.category);
 	/** Someone the list is shared with: they only get their own choices for it */
 	const member = $derived(c.access !== 'owner');
 
 	// Everything on this page is one form with one Save button. Statuses, sources and fields are
 	// kept here until then. They start from the saved data and are not re-synced: +page.svelte
-	// remounts this component whenever the saved data changes.
+	// remounts this component after a save and whenever the saved data changes.
 	const saved0 = untrack(() => data);
 	let statuses = $state(saved0.category.statuses.map((s) => ({ ...s })));
 	// The name as typed, so the icon picker can suggest matching icons
@@ -116,10 +116,12 @@
 			use:enhance={() => {
 				saving = true;
 				unsaved.markSaving();
-				return async ({ update }) => {
+				return async ({ result, update }) => {
 					await update({ reset: false });
 					saving = false;
 					unsaved.doneSaving();
+					// A save that went through answers with a redirect; a refusal keeps the edits on screen
+					if (result.type === 'redirect') onsaved();
 				};
 			}}
 		>
@@ -129,7 +131,8 @@
 					<div class="w-20" onclick={changed} role="presentation">
 						<label class="label" for="icon">Icon</label>
 						{#key c.id}
-							<IconPicker name="icon" value={c.icon} hint={nameDraft} />
+							<!-- The starting icon: following `c` would undo an unsaved pick on every reload -->
+							<IconPicker name="icon" value={saved0.category.icon} hint={nameDraft} />
 						{/key}
 					</div>
 					<div class="flex-1">

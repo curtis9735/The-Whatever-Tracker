@@ -5,7 +5,7 @@ import { ME, PROGRESS_JOIN, mine } from './access';
 import { sharedSlug } from './categories';
 import { CONCERT_LIST } from './concerts';
 import { IN_LISTS, logBounds, visibleLists } from './journal';
-import { imageSrc, type ImageRef } from '$lib/images';
+import { coverSrc, type ImageColumns } from '$lib/images';
 import { addDays } from '$lib/journal';
 import type { MetadataFact } from '$lib/types';
 import { DEFAULT_EPISODE_MINUTES, DEFAULT_MOVIE_MINUTES, runtimeFromFacts } from '$lib/watching';
@@ -37,6 +37,7 @@ export interface YearLogRef {
 	date: string;
 	listName: string;
 	listIcon: string;
+	listColor: string;
 	coverUrl: string | null;
 }
 
@@ -126,18 +127,6 @@ export interface YearReview {
 const isYear = (y: number) => Number.isInteger(y) && y >= 1000 && y <= 9999;
 const bounds = (year: number) => ({ from: `${year}-01-01`, to: `${year}-12-31` });
 
-/** The browser URL of a joined cover image (img_* columns), or null */
-function cover(r: {
-	img_kind: ImageRef['kind'] | null;
-	img_path: string | null;
-	img_thumb: string | null;
-	img_source: string | null;
-}) {
-	return r.img_kind
-		? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
-		: null;
-}
-
 const IMG_COLUMNS = `im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source`;
 
 /**
@@ -200,7 +189,7 @@ export function reviewYears(userId: number, today: string = todayIso()): number[
 	return [...found].sort((a, b) => b - a);
 }
 
-interface HandLog {
+interface HandLog extends ImageColumns {
 	id: number;
 	date: string;
 	rating: number | null;
@@ -218,10 +207,6 @@ interface HandLog {
 	concert: number;
 	movie: number;
 	facts: string | null;
-	img_kind: ImageRef['kind'] | null;
-	img_path: string | null;
-	img_thumb: string | null;
-	img_source: string | null;
 }
 
 /** The best of a group of ratings (null when none has one) */
@@ -246,7 +231,7 @@ function tally(logs: HandLog[]) {
 			out.set(l.itemId, {
 				itemId: l.itemId,
 				title: l.title,
-				coverUrl: cover(l),
+				coverUrl: coverSrc(l),
 				count: 1,
 				logRating: l.rating,
 				itemRating: l.itemRating,
@@ -433,7 +418,8 @@ export function yearInReview(userId: number, year: number, today: string = today
 		date: l.date,
 		listName: l.catName,
 		listIcon: l.catIcon,
-		coverUrl: cover(l)
+		listColor: l.catColor,
+		coverUrl: coverSrc(l)
 	});
 	let rated: HandLog | null = null;
 	for (const l of logs) {
@@ -600,8 +586,8 @@ function watchingOf(userId: number, year: number, lists: string, logs: HandLog[]
 				 FROM ${ME} CROSS JOIN items i ${PROGRESS_JOIN}
 				 LEFT JOIN images im ON im.id = i.cover_image_id WHERE i.id = ?`
 			)
-			.get(userId, topShow.itemId) as (Parameters<typeof cover>[0] & { rating: number | null }) | undefined;
-		if (row) topShow = { ...topShow, coverUrl: cover(row), rating: row.rating };
+			.get(userId, topShow.itemId) as (ImageColumns & { rating: number | null }) | undefined;
+		if (row) topShow = { ...topShow, coverUrl: coverSrc(row), rating: row.rating };
 	}
 
 	return {
@@ -653,7 +639,7 @@ function musicOf(userId: number, year: number, lists: string): YearMusic | null 
 			 LEFT JOIN items i ON i.id = a.item_id AND ${IN_LISTS}
 			 LEFT JOIN images im ON im.id = i.cover_image_id`
 		)
-		.all(userId, from, to, lists) as (Parameters<typeof cover>[0] & {
+		.all(userId, from, to, lists) as (ImageColumns & {
 		id: number;
 		artist: string;
 		title: string;
@@ -676,7 +662,7 @@ function musicOf(userId: number, year: number, lists: string): YearMusic | null 
 		entry.plays += a.plays;
 		entry.albums++;
 		// The albums are in order of plays, so the first picture is the artist's most played album's
-		entry.coverUrl ??= cover(a);
+		entry.coverUrl ??= coverSrc(a);
 		artists.set(key, entry);
 	}
 
@@ -702,7 +688,7 @@ function musicOf(userId: number, year: number, lists: string): YearMusic | null 
 			name: t.name,
 			artist: album?.artist ?? '',
 			plays: t.plays,
-			coverUrl: album ? cover(album) : null
+			coverUrl: album ? coverSrc(album) : null
 		};
 	});
 
@@ -716,7 +702,7 @@ function musicOf(userId: number, year: number, lists: string): YearMusic | null 
 			title: a.title,
 			artist: a.artist,
 			plays: a.plays,
-			coverUrl: cover(a)
+			coverUrl: coverSrc(a)
 		})),
 		topArtists: [...artists.values()]
 			.sort((a, b) => b.plays - a.plays || a.artist.localeCompare(b.artist))

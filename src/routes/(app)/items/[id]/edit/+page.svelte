@@ -33,11 +33,12 @@
 					class="input"
 					id="move"
 					value={cat.id}
-					onchange={(e) =>
-						goto(`?move=${(e.currentTarget as HTMLSelectElement).value}`, {
-							replaceState: true,
-							noScroll: true
-						})}
+					onchange={async (e) => {
+						const el = e.currentTarget as HTMLSelectElement;
+						await goto(`?move=${el.value}`, { replaceState: true, noScroll: true });
+						// Staying (unsaved changes) leaves the menu on the other list: show the one really in use
+						el.value = String(cat.id);
+					}}
 				>
 					{#each data.lists as c (c.id)}<option value={c.id}>{c.icon} {c.name}</option>{/each}
 				</select>

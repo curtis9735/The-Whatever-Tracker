@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Cover from '$lib/components/Cover.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
@@ -17,11 +18,9 @@
 	<div
 		class="cat-fill flex h-[74px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[10px]"
 	>
-		{#if src}
-			<img {src} alt="" class="h-full w-full object-cover" />
-		{:else}
+		<Cover {src} class="h-full w-full object-cover">
 			<ListIcon icon={cat.icon} size={26} />
-		{/if}
+		</Cover>
 	</div>
 {/snippet}
 

@@ -325,6 +325,14 @@ export class FailureCounter {
 		}
 	}
 
+	/** Takes back one counted attempt that turned out to be right. An expired window stays expired. */
+	refund(key: string, now = Date.now()) {
+		const entry = this.entries.get(key);
+		if (!entry || entry.resetAt < now) return;
+		// Nothing left to count: the next window starts at the next failure
+		if (--entry.count <= 0) this.entries.delete(key);
+	}
+
 	clear(key: string) {
 		this.entries.delete(key);
 	}
@@ -332,8 +340,8 @@ export class FailureCounter {
 
 /**
  * Progressive lockout per account, on top of the 15-minute window above. Once the account limit is
- * hit, each further failure (including attempts made while locked out) doubles the lockout, up to a
- * day. A successful sign-in or an admin password reset clears it. In memory, like the other throttles.
+ * hit, each further wrong password (once a lockout ends, or from a trusted device) doubles the
+ * lockout, up to a day. A successful sign-in or an admin password reset clears it. In memory, like the other throttles.
  */
 export class LockoutTracker {
 	private entries = new Map<string, { strikes: number; until: number; touched: number }>();

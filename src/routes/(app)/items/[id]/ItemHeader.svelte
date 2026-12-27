@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Cover from '$lib/components/Cover.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import ColorHeader from '$lib/components/ColorHeader.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -89,11 +90,9 @@
 				onclick={oncover}
 				aria-label="View cover"
 			>
-				{#if coverSrc}
-					<img src={coverSrc} alt="" class="h-full w-full object-cover" />
-				{:else}
+				<Cover src={coverSrc} class="h-full w-full object-cover">
 					<ListIcon icon={cat.icon} size={72} />
-				{/if}
+				</Cover>
 			</button>
 
 			<div class="flex min-w-0 flex-1 flex-col">

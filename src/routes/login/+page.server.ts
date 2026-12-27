@@ -38,17 +38,21 @@ export const actions: Actions = {
 		) {
 			return fail(429, { username, message: 'Too many attempts. Wait a while and try again.' });
 		}
+		// Counted before the slow password check, so guesses sent all at once can't slip past the limits
+		addressFailures.fail(address);
+		accountFailures.fail(username);
+		// At the limit (or already locked out once), counting this attempt
+		const atLimit = () => !accountFailures.allowed(username) || accountLockouts.struck(username);
+		const wasAtLimit = atLimit();
 		const user = findUserByUsername(username);
 		// Always runs a full password check, so a wrong username answers as slowly as a wrong password
 		const ok = await verifyPasswordOrDummy(user?.passwordHash ?? null, password);
 		if (!user || !ok) {
-			addressFailures.fail(address);
-			accountFailures.fail(username);
-			// At the limit (or already locked out once): lock the account, doubling each time
-			if (!accountFailures.allowed(username) || accountLockouts.struck(username))
-				accountLockouts.strike(username);
+			// Lock the account, doubling each time (unless a right password cleared it meanwhile)
+			if (wasAtLimit && atLimit()) accountLockouts.strike(username);
 			return fail(400, { username, message: 'Wrong username or password.' });
 		}
+		addressFailures.refund(address);
 		accountFailures.clear(username);
 		accountLockouts.clear(username);
 		const secure = url.protocol === 'https:';

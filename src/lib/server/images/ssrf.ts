@@ -34,7 +34,7 @@ export function isPrivateAddress(address: string): boolean {
 	if (v4mapped) ip = v4mapped[1];
 
 	if (net.isIPv4(ip)) {
-		const [a, b] = ip.split('.').map(Number);
+		const [a, b, c] = ip.split('.').map(Number);
 		return (
 			a === 0 ||
 			a === 10 ||
@@ -43,7 +43,7 @@ export function isPrivateAddress(address: string): boolean {
 			(a === 169 && b === 254) || // link-local / cloud metadata
 			(a === 172 && b >= 16 && b <= 31) ||
 			(a === 192 && b === 168) ||
-			(a === 192 && b === 0) ||
+			(a === 192 && b === 0 && (c === 0 || c === 2)) || // protocol assignments, TEST-NET-1
 			(a === 198 && (b === 18 || b === 19)) ||
 			a >= 224 // multicast + reserved
 		);

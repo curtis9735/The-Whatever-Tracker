@@ -120,8 +120,9 @@ export const actions: Actions = {
 		if (!passwordCheckFailures.allowed(key)) {
 			return fail(429, { passwordMessage: 'Too many attempts. Wait 15 minutes and try again.' });
 		}
+		// Counted before the slow check, so guesses sent all at once can't slip past the limit
+		passwordCheckFailures.fail(key);
 		if (!(await verifyPassword(user.passwordHash, current))) {
-			passwordCheckFailures.fail(key);
 			return fail(400, { passwordMessage: 'Your current password is not right.' });
 		}
 		passwordCheckFailures.clear(key);

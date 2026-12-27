@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Cover from '$lib/components/Cover.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
@@ -100,14 +101,11 @@
 									class="shrink-0 accent-[var(--accent)]"
 								/>
 								<span
-									class="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] {src
-										? 'bg-surface-2'
-										: 'cat-fill'}"
+									class="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] not-has-[img]:cat-fill has-[img]:bg-surface-2"
 								>
-									{#if src}<img {src} alt="" class="h-full w-full object-cover" />{:else}<ListIcon
-											icon={cat.icon}
-											size={20}
-										/>{/if}
+									<Cover {src} class="h-full w-full object-cover">
+										<ListIcon icon={cat.icon} size={20} />
+									</Cover>
 								</span>
 								<span class="min-w-0 flex-1">
 									<span class="block truncate font-bold">{i.title}</span>

@@ -23,5 +23,11 @@ export interface Provider {
 	/** One uncached request with the current credentials; throws ProviderError on failure. */
 	test(signal?: AbortSignal): Promise<void>;
 	search(q: string, kinds: string[], signal: AbortSignal): Promise<SearchResult[]>;
-	details(kind: string, id: string, signal?: AbortSignal): Promise<NormalizedMetadata>;
+	/** `force` asks the source again even when the saved answer is still current */
+	details(
+		kind: string,
+		id: string,
+		signal?: AbortSignal,
+		opts?: { force?: boolean }
+	): Promise<NormalizedMetadata>;
 }

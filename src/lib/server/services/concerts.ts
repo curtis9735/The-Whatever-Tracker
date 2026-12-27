@@ -3,7 +3,7 @@ import { rawDb } from '../db';
 import { searchSetlists, setlistfmEnabled, type SetlistQuery } from '../providers/setlistfm';
 import { ME, PROGRESS_JOIN, mine, seesList } from './access';
 import { addLog, getItem, type LogInput, type LogOptions } from './items';
-import { imageSrc, type ImageRef } from '$lib/images';
+import { coverSrc, type ImageColumns } from '$lib/images';
 import { SETLIST_SOURCE } from '$lib/kinds';
 import { parseListView, type ListView } from '$lib/list-view';
 import { showPlace } from '$lib/setlists';
@@ -211,7 +211,7 @@ export function listShows(userId: number, categoryId: number, f: ShowFilters = {
 				 ORDER BY l.date DESC, l.id DESC
 				 LIMIT ? OFFSET ?`
 			)
-			.all(userId, ...params, pageSize, (page - 1) * pageSize) as {
+			.all(userId, ...params, pageSize, (page - 1) * pageSize) as (ImageColumns & {
 			id: number;
 			date: string;
 			rating: number | null;
@@ -219,11 +219,7 @@ export function listShows(userId: number, categoryId: number, f: ShowFilters = {
 			external: string | null;
 			item_id: number;
 			title: string;
-			img_kind: ImageRef['kind'] | null;
-			img_path: string | null;
-			img_thumb: string | null;
-			img_source: string | null;
-		}[]
+		})[]
 	).map((r): ShowRow => {
 		const sl = parseSetlist(r.external);
 		return {
@@ -231,9 +227,7 @@ export function listShows(userId: number, categoryId: number, f: ShowFilters = {
 			itemId: r.item_id,
 			date: r.date,
 			artist: r.title,
-			coverUrl: r.img_kind
-				? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
-				: null,
+			coverUrl: coverSrc(r),
 			rating: r.rating,
 			tour: sl?.tour || null,
 			place: r.location || (sl ? showPlace(sl) : ''),
@@ -246,11 +240,21 @@ export function listShows(userId: number, categoryId: number, f: ShowFilters = {
 /**
  * A "default view" choice from a form, or undefined to leave the saved one as it is: anything that isn't
  * a view is ignored, 'shows' only counts on a concert list, and 'compare' on a shared list that still has it on.
+ * `compareEnabled` is what's being saved along with it, which counts instead of the stored setting.
  */
-export function cleanDefaultView(userId: number, categoryId: number, raw: unknown): ListView | undefined {
+export function cleanDefaultView(
+	userId: number,
+	categoryId: number,
+	raw: unknown,
+	compareEnabled?: boolean
+): ListView | undefined {
 	const view = parseListView(raw);
 	if (!view) return undefined;
 	if (view === 'shows' && !isConcertList(userId, categoryId)) return undefined;
-	if (view === 'compare' && !comparable(categoryId)) return undefined;
+	if (view === 'compare') {
+		const on =
+			compareEnabled === undefined ? comparable(categoryId) : compareEnabled && isSharedList(categoryId);
+		if (!on) return undefined;
+	}
 	return view;
 }

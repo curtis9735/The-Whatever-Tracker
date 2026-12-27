@@ -10,7 +10,8 @@ vi.mock('$env/dynamic/private', async () => {
 });
 
 const { db, rawDb, schema } = await import('./db');
-const { createCategoryFromTemplate, getCategoryById } = await import('./services/categories');
+const { addFieldDefinition, createCategoryFromTemplate, getCategoryById } =
+	await import('./services/categories');
 const { getItemDetail, localDay } = await import('./services/items');
 const { applySheetTable, listContext } = await import('./import/sheet');
 const { guessMapping } = await import('$lib/import/sheet');
@@ -312,5 +313,54 @@ describe('spreadsheet import', () => {
 		).toThrow(ImportError);
 		expect(items(s)).toHaveLength(0);
 		expect(getCategoryById(s.userId, s.categoryId).itemFields.some((f) => f.key === 'shelf')).toBe(false);
+	});
+
+	it('a status cell mapped to No status gives a new item no status', () => {
+		const s = setup();
+		const mapping = {
+			targets: ['basic:name', 'basic:status'],
+			statusMap: { '': 'wishlist', nope: '' },
+			ratingMax: null,
+			ratingNotes: false
+		};
+		applyText(s.userId, s.categoryId, 'Whiskey Name\tStatus\nA\tnope', mapping, []);
+		expect(items(s)[0].status).toBeNull();
+	});
+
+	it('a No unticks an item, an empty cell does not, and false is never stored', () => {
+		const s = setup();
+		addFieldDefinition(s.categoryId, { label: 'Opened', type: 'boolean', scope: 'item' });
+		run(s, 'Whiskey Name\tOpened\tCost\nA\tyes\t$9\nB\tyes\t$9');
+		run(s, 'Whiskey Name\tOpened\nA\tno\nB\t\nC\tno');
+		const by = Object.fromEntries(items(s).map((i) => [i.title, i.custom]));
+		expect(by.A).toEqual({ price: 9 });
+		expect(by.B).toEqual({ price: 9, opened: true });
+		expect(by.C).toEqual({});
+	});
+
+	it('saves one choice for two capitalisations, and adds choices to log fields', () => {
+		const s = setup();
+		addFieldDefinition(s.categoryId, { label: 'Glass', type: 'multiselect', scope: 'log' });
+		const r = run(
+			s,
+			'Whiskey Name\tType\tDate\tGlass\nA\tScotch\t2026-01-01\tCopita\nB\tscotch\t2026-01-02\tcopita, Tumbler'
+		);
+		expect(r.addedChoices).toBe(3);
+		const { itemFields, logFields } = getCategoryById(s.userId, s.categoryId);
+		const type = itemFields.find((f) => f.key === 'type')!;
+		expect(type.options.filter((o) => o.toLowerCase() === 'scotch')).toEqual(['Scotch']);
+		expect(logFields.find((f) => f.key === 'glass')!.options).toEqual(['Copita', 'Tumbler']);
+		expect(items(s).map((i) => i.custom.type)).toEqual(['Scotch', 'Scotch']);
+	});
+
+	it('does not add a log choice for a value that was not saved', () => {
+		const s = setup();
+		addFieldDefinition(s.categoryId, { label: 'Glass', type: 'select', scope: 'log' });
+		run(s, 'Whiskey Name\tDate\nA\t2026-01-01');
+		// The day already has a log, which keeps what it has
+		const r = run(s, 'Whiskey Name\tDate\tGlass\nA\t2026-01-01\tCopita');
+		expect(r).toMatchObject({ logs: 0, addedChoices: 0 });
+		const { logFields } = getCategoryById(s.userId, s.categoryId);
+		expect(logFields.find((f) => f.key === 'glass')!.options).toEqual([]);
 	});
 });

@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
-const { formBool, formInt, formString, formText, idOrNull, parseId, parseJsonField } =
-	await import('./forms');
+const { formBool, formString, formText, idOrNull, parseId, parseJsonField } = await import('./forms');
 
 const form = (entries: Record<string, string>) => {
 	const fd = new FormData();
@@ -52,14 +51,6 @@ describe('form readers', () => {
 		expect(formText(form({ a: '  hello  ' }), 'a')).toBe('hello');
 		expect(formText(form({ a: '  hello  ' }), 'a', 3)).toBe('hel');
 		expect(formText(form({}), 'a', 3)).toBe('');
-	});
-
-	it('formInt takes only digits', () => {
-		expect(formInt(form({ a: '12' }), 'a')).toBe(12);
-		expect(formInt(form({ a: '-1' }), 'a')).toBeNull();
-		expect(formInt(form({ a: '1.5' }), 'a')).toBeNull();
-		expect(formInt(form({ a: '' }), 'a')).toBeNull();
-		expect(formInt(form({}), 'a')).toBeNull();
 	});
 
 	it('formBool is true only for a ticked checkbox', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
 	import ListIcon from './ListIcon.svelte';
 	import ScoreBlock from './ScoreBlock.svelte';
@@ -20,29 +21,20 @@
 			cover: string | null;
 		};
 	} = $props();
-
-	let broken = $state(false);
 </script>
 
 <!-- The list's color (--cat) comes from the page around the card -->
 <a {href} class="group block min-w-0">
 	<div
-		class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl {item.cover &&
-		!broken
-			? 'bg-surface-2'
-			: 'cat-fill'}"
+		class="relative mb-2 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl not-has-[img]:cat-fill has-[img]:bg-surface-2"
 	>
-		{#if item.cover && !broken}
-			<img
-				src={item.cover}
-				alt=""
-				loading="lazy"
-				class="h-full w-full object-cover transition group-hover:scale-[1.02]"
-				onerror={() => (broken = true)}
-			/>
-		{:else}
+		<Cover
+			src={item.cover}
+			loading="lazy"
+			class="h-full w-full object-cover transition group-hover:scale-[1.02]"
+		>
 			<ListIcon {icon} size={56} />
-		{/if}
+		</Cover>
 		{#if item.favorite}
 			<span class="absolute top-2 right-2 rounded-full bg-black/55 p-1.5 text-white">
 				<Icon name="heart" size={14} filled />

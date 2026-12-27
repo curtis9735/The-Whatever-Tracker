@@ -8,7 +8,7 @@ import { db, rawDb, schema } from '../db';
 import { reindexItem } from '../search/local';
 import { createCategoryFromTemplate, listCategories } from '../services/categories';
 import { insertWatches, watchedEpisodes } from '../services/episodes';
-import { localDay, refreshAverageRating, refreshLastLogged, writeTags } from '../services/items';
+import { getItemTags, localDay, refreshAverageRating, refreshLastLogged, writeTags } from '../services/items';
 import { findExisting } from '../services/provider-items';
 import { TEMPLATE_BY_KEY } from '../templates';
 import { normTitle } from '$lib/import/sheet';
@@ -177,6 +177,8 @@ const emptyDelta = (): Delta => ({
 interface KindCtx {
 	categoryId: number | null;
 	statuses: StatusDef[];
+	/** The statuses of each of the person's own lists: an item they already have may be on another one */
+	statusesByList: Map<number, StatusDef[]>;
 	/** Keys of the list's item-level fields */
 	fieldKeys: Set<string>;
 	/** The list's items with no metadata source, by normalized title (for titles that weren't found) */
@@ -247,7 +249,6 @@ function processItem(
 	provenance: string
 ): { delta: Delta; itemId: number | null } {
 	const d = emptyDelta();
-	const statuses = ctx.statuses;
 	const existingId = p.ref
 		? findExisting(userId, p.ref.provider, p.ref.providerKind, p.ref.providerId, { ownOnly: true })
 		: (ctx.manual?.get(normTitle(p.title)) ?? null);
@@ -263,13 +264,17 @@ function processItem(
 			: p.planned
 				? 'planned'
 				: null;
-	const wantedKey = wanted ? (groupKey(statuses, wanted) ?? statuses[0]?.key ?? null) : null;
 
 	let itemId: number | null = existingId;
-	let cur: typeof schema.items.$inferSelect | undefined;
+	const cur = existingId
+		? db().select().from(schema.items).where(eq(schema.items.id, existingId)).get()!
+		: undefined;
+	// Judged by the list the item is on, which may not be the one the import goes into
+	const statuses = (cur && ctx.statusesByList.get(cur.categoryId)) || ctx.statuses;
+	const wantedKey = wanted ? (groupKey(statuses, wanted) ?? statuses[0]?.key ?? null) : null;
+
 	let newStatus: string | null | undefined; // undefined: leave as it is
-	if (existingId) {
-		cur = db().select().from(schema.items).where(eq(schema.items.id, existingId)).get()!;
+	if (cur) {
 		const curGroup = statuses.find((s) => s.key === cur!.status)?.group ?? null;
 		// Watching moves a planned (or status-less) item on; the watchlist never changes an item with a status
 		if (wanted === 'planned') {
@@ -354,16 +359,7 @@ function processItem(
 	}
 
 	// Tags
-	let currentTags: string[] = [];
-	if (itemId && p.tags.length) {
-		currentTags = db()
-			.select({ name: schema.tags.name })
-			.from(schema.itemTags)
-			.innerJoin(schema.tags, eq(schema.itemTags.tagId, schema.tags.id))
-			.where(eq(schema.itemTags.itemId, itemId))
-			.all()
-			.map((t) => t.name);
-	}
+	const currentTags = itemId && p.tags.length ? getItemTags(itemId) : [];
 	const lower = new Set(currentTags.map((t) => t.toLowerCase()));
 	const addTags = [...new Map(p.tags.map((t) => [t.toLowerCase(), t])).values()].filter(
 		(t) => !lower.has(t.toLowerCase())
@@ -452,6 +448,8 @@ function processItem(
 	if (newLogs.length) refreshLastLogged(itemId, userId);
 	if (newLogs.length || fills.length) refreshAverageRating(itemId, userId);
 	if (plays.length) insertWatches(userId, itemId, plays, { onlyNew: false });
+	// The importer owns the list, so the tags are theirs
+	if (addTags.length) writeTags(userId, itemId, [...currentTags, ...addTags]);
 	return { delta: d, itemId };
 }
 
@@ -511,14 +509,16 @@ function addTo(t: KindTotals, seen: Map<string, Outcome>, ctx: KindCtx, p: PlanI
 export const kindsOf = (plan: Plan) => [...new Set(plan.items.map((i) => i.kind))];
 
 function kindContext(userId: number, kind: string, choice: number | 'new'): KindCtx {
+	const lists = ownLists(userId);
+	const statusesByList = new Map(lists.map((c) => [c.id, c.statuses]));
 	if (choice === 'new') {
 		const t = TEMPLATE_BY_KEY.get(KIND_TARGETS[kind].template);
 		const fieldKeys = new Set(
 			(t?.fields ?? []).filter((f) => (f.scope ?? 'item') === 'item').map((f) => f.key)
 		);
-		return { categoryId: null, statuses: t?.statuses ?? [], fieldKeys, manual: null };
+		return { categoryId: null, statuses: t?.statuses ?? [], statusesByList, fieldKeys, manual: null };
 	}
-	const cat = ownLists(userId).find((c) => c.id === choice)!;
+	const cat = lists.find((c) => c.id === choice)!;
 	const fieldKeys = new Set(
 		db()
 			.select({ key: schema.fieldDefinitions.key })
@@ -527,7 +527,8 @@ function kindContext(userId: number, kind: string, choice: number | 'new'): Kind
 			.all()
 			.map((f) => f.key)
 	);
-	return { categoryId: cat.id, statuses: cat.statuses, fieldKeys, manual: manualIndex(cat.id) };
+	const manual = manualIndex(cat.id);
+	return { categoryId: cat.id, statuses: cat.statuses, statusesByList, fieldKeys, manual };
 }
 
 /** The numbers for the preview page, for the lists it would pick: nothing is written */
@@ -558,6 +559,8 @@ export function previewPlan(userId: number, plan: Plan): PlanPreview {
 
 interface ApplyHooks {
 	onProgress?: (done: number, total: number) => void;
+	/** The lists made for kinds that asked for 'new', once they are saved for good */
+	onLists?: (lists: Record<string, number>) => void;
 }
 
 const CHUNK = 40;
@@ -575,6 +578,7 @@ export async function applyPlan(
 ): Promise<ImportResult> {
 	const kinds = kindsOf(plan);
 	const createdLists: string[] = [];
+	const createdIds: Record<string, number> = {};
 	const ctxs = new Map<string, KindCtx>();
 	// New lists are made in the same transaction as the first chunk of items (or alone if there are none),
 	// so a failure there leaves no empty lists behind
@@ -584,7 +588,7 @@ export async function applyPlan(
 			if (choice === 'new') {
 				const cat = createCategoryFromTemplate(userId, KIND_TARGETS[kind].template);
 				createdLists.push(cat.name);
-				choice = cat.id;
+				choice = createdIds[kind] = cat.id;
 			}
 			ctxs.set(kind, kindContext(userId, kind, choice));
 		}
@@ -612,36 +616,11 @@ export async function applyPlan(
 				addTo(totals.get(p.kind)!, seen, ctxs.get(p.kind)!, p, delta);
 				if (itemId) written.add(itemId);
 			}
-			for (const p of todo.slice(i, i + CHUNK)) {
-				const id = applyTags(userId, ctxs.get(p.kind)!, p);
-				if (id) written.add(id);
-			}
 		});
+		if (i === 0) hooks.onLists?.(createdIds);
 		for (const id of written) reindexItem(id);
 		hooks.onProgress?.(Math.min(i + CHUNK, todo.length), todo.length);
 		await tick();
 	}
 	return { kinds: [...totals.values()], createdLists, skippedUnmatched };
-}
-
-/** Tags are added to the item's own (the importer owns the list) */
-function applyTags(userId: number, ctx: KindCtx, p: PlanItem): number | null {
-	if (!p.tags.length) return null;
-	const id = p.ref
-		? findExisting(userId, p.ref.provider, p.ref.providerKind, p.ref.providerId, { ownOnly: true })
-		: (ctx.manual?.get(normTitle(p.title)) ?? null);
-	if (!id) return null;
-	const current = db()
-		.select({ name: schema.tags.name })
-		.from(schema.itemTags)
-		.innerJoin(schema.tags, eq(schema.itemTags.tagId, schema.tags.id))
-		.where(eq(schema.itemTags.itemId, id))
-		.all()
-		.map((t) => t.name);
-	const have = new Set(current.map((t) => t.toLowerCase()));
-	const add = [...new Map(p.tags.map((t) => [t.toLowerCase(), t])).values()].filter(
-		(t) => !have.has(t.toLowerCase())
-	);
-	if (add.length) writeTags(userId, id, [...current, ...add]);
-	return id;
 }

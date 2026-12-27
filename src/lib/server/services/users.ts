@@ -4,6 +4,7 @@ import { asc, count, eq } from 'drizzle-orm';
 import { db, rawDb, schema } from '../db';
 import { cfg } from '../config';
 import { deleteStoredFiles } from '../images/store';
+import { reindexItem } from '../search/local';
 import { userCount } from '../auth';
 import type { User } from '../db/schema';
 
@@ -141,7 +142,15 @@ export async function deleteUser(
 			 WHERE i.user_id = ? AND im.user_id != ?`
 		)
 		.all(id, id) as { path: string | null; thumbPath: string | null }[];
+	// Their logs on other people's items go too, so those items' search entries must be rebuilt
+	const loggedOn = rawDb()
+		.prepare(
+			`SELECT DISTINCT l.item_id AS id FROM item_logs l JOIN items i ON i.id = l.item_id
+			 WHERE l.user_id = ? AND i.user_id != ?`
+		)
+		.all(id, id) as { id: number }[];
 	db().delete(schema.users).where(eq(schema.users.id, id)).run();
+	for (const item of loggedOn) reindexItem(item.id);
 	await fs.rm(path.join(cfg().uploadsDir, `u${id}`), { recursive: true, force: true });
 	for (const img of othersPhotos) await deleteStoredFiles(img);
 	return { ok: true, username: user.username };

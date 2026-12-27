@@ -57,7 +57,7 @@
 		>
 		<button
 			type="button"
-			class="h-11 min-w-14 rounded-xl px-1 text-center text-2xl font-semibold tabular-nums"
+			class="h-11 min-w-14 rounded-xl px-1 text-center font-display text-4xl font-extrabold tabular-nums"
 			aria-label="{label}: {value}. Type a score"
 			onclick={startTyping}>{value}</button
 		>

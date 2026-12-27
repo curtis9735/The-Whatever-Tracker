@@ -8,8 +8,6 @@ import { accountRow, lbLastRequest, ListenbrainzUserError } from './shared';
 import { getListenbrainzAccount, newestPlayUts, type ListenbrainzAccountView } from './view';
 import { kickListenbrainz } from './scheduler';
 
-export { lastfmTargetLists as listenbrainzTargetLists } from '../lastfm/view';
-
 /** ListenBrainz (MusicBrainz) names: a single word of letters, digits and a few marks, no slashes or spaces */
 const USERNAME = /^[^\s/\\?#%]{1,64}$/;
 

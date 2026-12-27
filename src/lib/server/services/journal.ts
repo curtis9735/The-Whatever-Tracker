@@ -1,7 +1,7 @@
 import { rawDb } from '../db';
 import { logEpisodesSql } from './items';
 import { logEpisodeLabel, parseLogEpisodes } from '$lib/episodes';
-import { imageSrc, type ImageRef } from '$lib/images';
+import { coverSrc, type ImageColumns } from '$lib/images';
 import { addDays, heatmap, journalStats, type DateRange } from '$lib/journal';
 import type { SetlistEvent } from '$lib/types';
 
@@ -172,11 +172,13 @@ export function journal(
 	}
 
 	// The current streak counts every day ever logged, whatever the range: newest days first, a chunk at
-	// a time, only as far back as the run of consecutive days goes
+	// a time, only as far back as the run of consecutive days goes. A grouped listening day is a day like
+	// any other, so only hidden listening is left out.
+	const hidden = listening === 'hide';
 	const newestDays = sqlite.prepare(
-		`SELECT l.date FROM item_logs l INDEXED BY ${scanIndex}
+		`SELECT l.date FROM item_logs l INDEXED BY ${hidden ? 'logs_user_source_date_idx' : 'logs_user_date_source_idx'}
 		 JOIN items i ON i.id = l.item_id
-		 WHERE l.user_id = ? AND l.date < ? AND ${IN_LISTS}${notListening}
+		 WHERE l.user_id = ? AND l.date < ? AND ${IN_LISTS}${hidden ? ' AND l.source IS NULL' : ''}
 		 GROUP BY l.date ORDER BY l.date DESC LIMIT ?`
 	);
 	const activeDays: string[] = [];
@@ -209,7 +211,7 @@ export function journal(
 			 ORDER BY l.date DESC, l.id DESC
 			 LIMIT ?`
 		)
-		.all(userId, range.from, range.to, lists, limit) as {
+		.all(userId, range.from, range.to, lists, limit) as (ImageColumns & {
 		id: number;
 		date: string;
 		rating: number | null;
@@ -223,11 +225,7 @@ export function journal(
 		category_name: string;
 		category_icon: string;
 		category_color: string;
-		img_kind: ImageRef['kind'] | null;
-		img_path: string | null;
-		img_thumb: string | null;
-		img_source: string | null;
-	}[];
+	})[];
 
 	const logs: JournalLog[] = rows.map((r) => {
 		// `external` is whatever a provider saved: anything that isn't the expected shape is just ignored
@@ -263,9 +261,7 @@ export function journal(
 			categoryName: r.category_name,
 			categoryIcon: r.category_icon,
 			categoryColor: r.category_color,
-			imageUrl: r.img_kind
-				? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
-				: null
+			imageUrl: coverSrc(r)
 		};
 	});
 
@@ -324,22 +320,11 @@ function listeningDays(userId: number, range: DateRange, lists: string, limit: n
 			 WHERE l.user_id = ? AND l.source = 'lastfm' AND l.date BETWEEN ? AND ? AND ${IN_LISTS}
 			 ORDER BY l.date DESC, plays DESC, i.id`
 		)
-		.all(userId, days[days.length - 1].date, days[0].date, lists) as {
-		date: string;
-		img_kind: ImageRef['kind'];
-		img_path: string | null;
-		img_thumb: string | null;
-		img_source: string | null;
-	}[];
+		.all(userId, days[days.length - 1].date, days[0].date, lists) as (ImageColumns & { date: string })[];
 	for (const r of rows) {
 		const list = covers.get(r.date) ?? [];
 		if (list.length >= 4) continue;
-		const src = imageSrc({
-			kind: r.img_kind,
-			path: r.img_path,
-			thumbPath: r.img_thumb,
-			sourceUrl: r.img_source
-		});
+		const src = coverSrc(r);
 		// Albums can share artwork (or last.fm's stand-in picture): show each picture once
 		if (src && !list.includes(src)) list.push(src);
 		covers.set(r.date, list);

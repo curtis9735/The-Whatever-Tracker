@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { rawDb } from '../db';
+import { parseCustomFields } from '$lib/fields';
 import { isIsoDate } from '$lib/journal';
 import { parseLogForm } from '../forms';
 import { ME, SEES_LIST, SHARE_JOIN } from './access';
@@ -60,6 +61,13 @@ export function offlineCatalog(userId: number) {
 
 const whole = z.number().int().positive();
 
+/** The list's own log fields, by form name. Anything outside the limits is left out, not refused. */
+const customFields = z
+	.record(z.string().regex(/^lf_[\w-]{1,80}$/), z.array(z.string().max(20000)).max(200))
+	.refine((c) => Object.keys(c).length <= 200)
+	.optional()
+	.catch(undefined);
+
 /** A log from the phone: for an existing item, or for something new to be created in a list */
 export const offlineLogSchema = z
 	.object({
@@ -76,7 +84,8 @@ export const offlineLogSchema = z
 		rating: z.number().int().min(1).max(10).nullish(),
 		notes: z.string().max(20000).nullish(),
 		location: z.string().max(300).nullish(),
-		price: z.number().finite().nullish()
+		price: z.number().finite().nullish(),
+		custom: customFields
 	})
 	.refine((e) => (e.itemId === undefined) !== (e.newItem === undefined));
 
@@ -120,7 +129,12 @@ export function saveOfflineLog(userId: number, body: unknown) {
 	if (entry.notes) form.set('log_notes', entry.notes);
 	if (entry.location) form.set('log_location', entry.location);
 	if (entry.price !== null && entry.price !== undefined) form.set('log_price', String(entry.price));
-	const log = parseLogForm(form, category, logFields);
+	for (const [name, values] of Object.entries(entry.custom ?? {})) {
+		for (const value of values) form.append(name, value);
+	}
+	// A field may have changed since the phone saved this: losing that one beats losing the whole log
+	const fits = logFields.filter((def) => !parseCustomFields([def], form, 'lf_').error);
+	const log = parseLogForm(form, category, fits);
 	if (!log.ok) error(400, log.error);
 
 	if (!item) {

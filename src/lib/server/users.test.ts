@@ -11,6 +11,9 @@ vi.mock('$env/dynamic/private', async () => {
 
 const users = await import('./services/users');
 const categories = await import('./services/categories');
+const items = await import('./services/items');
+const { saveShares } = await import('./services/access');
+const { searchLocal } = await import('./search/local');
 const { db, schema } = await import('./db');
 
 let n = 0;
@@ -86,5 +89,42 @@ describe('users service', () => {
 		expect(users.getUserById(u.id)).toBeNull();
 		expect(categories.listCategories(u.id)).toHaveLength(0);
 		expect(await users.deleteUser(u.id)).toEqual({ ok: false, reason: 'not-found' });
+	});
+
+	it("takes a deleted person's notes out of the search of other people's items", async () => {
+		const owner = make();
+		const writer = make();
+		const note = (listId: number, title: string, text: string) => {
+			const list = categories.getCategoryById(owner.id, listId).category;
+			const item = items.createItem(owner.id, { categoryId: list.id, title, status: 'wishlist' });
+			items.addLog(
+				writer.id,
+				item.id,
+				{ date: '2026-10-01', rating: null, notes: text, location: null, price: null, custom: {} },
+				list.statuses
+			);
+		};
+		const open = categories.createCategoryFromTemplate(owner.id, 'whiskey');
+		const sealed = categories.createCategoryFromTemplate(owner.id, 'movies');
+		for (const list of [open, sealed]) saveShares(owner.id, list.id, [{ userId: writer.id, role: 'edit' }]);
+		categories.updateCategory(owner.id, sealed.id, {
+			name: sealed.name,
+			icon: sealed.icon,
+			color: sealed.color,
+			statuses: sealed.statuses,
+			providerKinds: sealed.providerKinds,
+			sealedScores: true
+		});
+		note(open.id, 'Lagavulin', 'zanzibar');
+		note(sealed.id, 'Clue', 'xylophone');
+		expect(searchLocal(owner.id, 'zanzibar')).toHaveLength(1);
+		expect(searchLocal(owner.id, 'xylophone')).toEqual([]);
+
+		await users.deleteUser(writer.id);
+		expect(searchLocal(owner.id, 'zanzibar')).toEqual([]);
+		expect(searchLocal(owner.id, 'xylophone')).toEqual([]);
+		// The items themselves are still found
+		expect(searchLocal(owner.id, 'Lagavulin')).toHaveLength(1);
+		expect(searchLocal(owner.id, 'Clue')).toHaveLength(1);
 	});
 });

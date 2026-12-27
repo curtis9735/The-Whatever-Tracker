@@ -8,7 +8,7 @@ const BASE = 'https://openlibrary.org';
 const COVERS = 'https://covers.openlibrary.org/b/id';
 const DAY = 86_400_000;
 const limiter = createLimiter(250);
-const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,subject';
+const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median,subject';
 
 const WORK_ID = /^OL\d+W$/;
 
@@ -35,7 +35,6 @@ interface OlDoc {
 	author_name?: string[];
 	first_publish_year?: number;
 	cover_i?: number;
-	isbn?: string[];
 	number_of_pages_median?: number;
 	subject?: string[];
 }
@@ -158,15 +157,24 @@ export function normalizeBookDetails(id: string, work: OlWork, doc?: OlDoc | nul
 }
 
 /** The search index row for one work (author names, year and pages live there, not in the work record) */
-async function docForWork(id: string, signal?: AbortSignal): Promise<OlDoc | null> {
-	return cached(`ol:doc:${id}`, 7 * DAY, async () => {
-		const json = await olGet<{ docs?: OlDoc[] }>(
-			'/search.json',
-			{ q: `key:/works/${id}`, fields: SEARCH_FIELDS, limit: '1' },
-			signal
-		);
-		return json.docs?.[0] ?? null;
-	});
+async function docForWork(
+	id: string,
+	signal?: AbortSignal,
+	opts: { force?: boolean } = {}
+): Promise<OlDoc | null> {
+	return cached(
+		`ol:doc:${id}`,
+		7 * DAY,
+		async () => {
+			const json = await olGet<{ docs?: OlDoc[] }>(
+				'/search.json',
+				{ q: `key:/works/${id}`, fields: SEARCH_FIELDS, limit: '1' },
+				signal
+			);
+			return json.docs?.[0] ?? null;
+		},
+		opts
+	);
 }
 
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
@@ -193,7 +201,11 @@ export async function bookDetails(
 		staleIfError: true,
 		force: opts.force
 	});
-	const doc = await docForWork(id, signal).catch(() => null);
+	// A refresh must not carry on without the search row: it would wipe the saved author and year
+	const doc = await docForWork(id, signal, opts).catch((e) => {
+		if (opts.force) throw e;
+		return null;
+	});
 	return normalizeBookDetails(id, work, doc);
 }
 
@@ -309,8 +321,8 @@ export const openlibrary: Provider = {
 	async search(q, _kinds, signal): Promise<SearchResult[]> {
 		return searchBooks(q, signal);
 	},
-	async details(kind, id, signal) {
+	async details(kind, id, signal, opts) {
 		if (kind !== 'book') throw new Error('Bad Open Library kind');
-		return bookDetails(id, signal);
+		return bookDetails(id, signal, opts);
 	}
 };

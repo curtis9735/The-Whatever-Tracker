@@ -133,8 +133,6 @@ export interface LastfmTargetList {
 	otherPeople: string[];
 	/** It already holds an album source (last.fm or MusicBrainz) */
 	hasAlbumKind: boolean;
-	/** It has a "done" status for plays to move albums to */
-	hasDoneStatus: boolean;
 	/** The one connecting picks first: their own first list with an album source */
 	isDefault: boolean;
 }
@@ -155,7 +153,6 @@ export function lastfmTargetLists(userId: number): LastfmTargetList[] {
 			ownerName: own ? null : c.ownerName,
 			otherPeople: people,
 			hasAlbumKind: c.providerKinds.some((k) => (ALBUM_KINDS as readonly string[]).includes(k)),
-			hasDoneStatus: c.statuses.some((s) => s.group === 'done'),
 			isDefault: false
 		};
 	});

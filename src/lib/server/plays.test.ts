@@ -141,7 +141,10 @@ describe('saving a game', () => {
 		expect(save(outsider.id, { players: [member(outsider)] })).toThrow();
 		expect(save(owner.id, { players: [member(owner, 1), member(outsider, 2)] })).toThrow();
 		expect(save(owner.id, { players: [] })).toThrow();
-		expect(save(owner.id, { players: [member(owner), member(owner)] })).toThrow();
+		// The scores differ, so nothing but the duplicate can be what's wrong
+		expect(save(owner.id, { players: [member(owner, 1), member(owner, 2)] })).toThrow(
+			expect.objectContaining({ body: { message: 'Someone is picked twice.' } })
+		);
 		expect(save(owner.id, { players: [guest('Jo', 1), guest('jo', 2)] })).toThrow();
 		expect(save(owner.id, { players: [guest('erin', 1), member(erin, 2)] })).toThrow();
 		expect(save(owner.id, { players: [guest('x'.repeat(41), 1)] })).toThrow();

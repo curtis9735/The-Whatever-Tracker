@@ -6,7 +6,7 @@ import { getProvider } from '../providers/registry';
 import { tmdbMovieRelease, tmdbTvReleases } from '../providers/tmdb';
 import type { ReleaseInput } from '../providers/types';
 import { RELEASE_KINDS, releaseLabel } from '$lib/calendar';
-import { imageSrc, type ImageRef } from '$lib/images';
+import { coverSrc, type ImageColumns } from '$lib/images';
 import { ME, MINE_IN_CALENDAR, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN, seesList } from './access';
 
 // Upcoming releases for the Calendar: air dates of TV episodes and release dates of movies and
@@ -209,6 +209,8 @@ export function releasesCheckedAt(userId: number) {
 
 export interface CalendarEvent {
 	id: number;
+	/** What the release is, unlike `id` the same after the next look-up (see releaseKey) */
+	key: string;
 	date: string;
 	kind: 'episode' | 'movie' | 'game';
 	/** "S11 E1", "Movie release"… */
@@ -223,6 +225,25 @@ export interface CalendarEvent {
 }
 
 /**
+ * Names a release by what it is: every look-up deletes an item's rows and adds them again, so row ids
+ * change daily. A look-up stores an item's (kind, date, season, episode) once, so where item, kind,
+ * season and episode don't single a release out (an episode without a number, or `twins`) the date
+ * completes it.
+ */
+function releaseKey(r: {
+	item_id: number;
+	kind: string;
+	date: string;
+	season: number | null;
+	episode: number | null;
+	twins: number;
+}) {
+	const key = `${r.item_id}-${r.kind}-${r.season ?? ''}-${r.episode ?? ''}`;
+	const unnumbered = r.kind === 'episode' && r.episode === null;
+	return unnumbered || r.twins > 1 ? `${key}-${r.date}` : key;
+}
+
+/**
  * Releases between two days (inclusive) from the viewer's lists and ones shared with them that they
  * show in the Calendar (their own choice), skipping items they've dropped.
  */
@@ -231,6 +252,8 @@ export function releasesBetween(userId: number, from: string, to: string, limit 
 		.prepare(
 			`SELECT r.id, r.date, r.kind, r.season, r.episode, r.title AS episode_title,
 				i.id AS item_id, i.title,
+				(SELECT COUNT(*) FROM releases t WHERE t.item_id = r.item_id AND t.kind = r.kind
+					AND t.season IS r.season AND t.episode IS r.episode) AS twins,
 				c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
 				im.kind AS img_kind, im.path AS img_path, im.thumb_path AS img_thumb, im.source_url AS img_source
 			 FROM ${ME} CROSS JOIN releases r
@@ -244,7 +267,7 @@ export function releasesBetween(userId: number, from: string, to: string, limit 
 			 ORDER BY r.date, i.title COLLATE NOCASE, r.season, r.episode
 			 LIMIT ?`
 		)
-		.all(userId, from, to, limit) as {
+		.all(userId, from, to, limit) as (ImageColumns & {
 		id: number;
 		date: string;
 		kind: CalendarEvent['kind'];
@@ -253,16 +276,14 @@ export function releasesBetween(userId: number, from: string, to: string, limit 
 		episode_title: string | null;
 		item_id: number;
 		title: string;
+		twins: number;
 		category_name: string;
 		category_icon: string;
 		category_color: string;
-		img_kind: ImageRef['kind'] | null;
-		img_path: string | null;
-		img_thumb: string | null;
-		img_source: string | null;
-	}[];
+	})[];
 	return rows.map((r) => ({
 		id: r.id,
+		key: releaseKey(r),
 		date: r.date,
 		kind: r.kind,
 		label: releaseLabel(r),
@@ -272,9 +293,7 @@ export function releasesBetween(userId: number, from: string, to: string, limit 
 		categoryName: r.category_name,
 		categoryIcon: r.category_icon,
 		categoryColor: r.category_color,
-		imageUrl: r.img_kind
-			? imageSrc({ kind: r.img_kind, path: r.img_path, thumbPath: r.img_thumb, sourceUrl: r.img_source })
-			: null
+		imageUrl: coverSrc(r)
 	}));
 }
 

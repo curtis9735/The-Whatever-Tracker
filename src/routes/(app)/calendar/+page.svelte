@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import Cover from '$lib/components/Cover.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import ListIcon from '$lib/components/ListIcon.svelte';
 	import { monthLabel, shiftMonth } from '$lib/calendar';
@@ -250,20 +251,17 @@
 										class="flex gap-3 rounded-[18px] bg-surface p-2.5 hover:bg-surface-2"
 										style={categoryVars(e.categoryColor)}
 									>
-										{#if e.imageUrl}
-											<img
-												src={e.imageUrl}
-												alt=""
-												loading="lazy"
-												class="h-16 w-11 shrink-0 rounded-[10px] object-cover"
-											/>
-										{:else}
+										<Cover
+											src={e.imageUrl}
+											loading="lazy"
+											class="h-16 w-11 shrink-0 rounded-[10px] object-cover"
+										>
 											<span
 												class="cat-fill flex h-16 w-11 shrink-0 items-center justify-center rounded-[10px]"
 											>
 												<ListIcon icon={e.categoryIcon} size={22} />
 											</span>
-										{/if}
+										</Cover>
 										<div class="min-w-0 flex-1">
 											<p class="truncate font-semibold">{e.title}</p>
 											<p class="truncate text-sm">

@@ -33,7 +33,7 @@ const StatusList = z
 	.array(
 		z.object({
 			key: z.string().max(60).optional(),
-			label: z.string().trim().min(1).max(60),
+			label: z.string().trim().min(1, 'Every status needs a name.').max(60),
 			group: z.enum(['planned', 'active', 'done', 'dropped']),
 			started: z.boolean().optional()
 		})
@@ -150,6 +150,9 @@ export const actions: Actions = {
 			shares.push({ userId: p.id, role: SHARE_CHOICES.get(String(choice))! });
 		}
 
+		// Only on the page for shared lists; otherwise left as it is
+		const compareEnabled = form.has('compare_setting') ? formBool(form, 'compareEnabled') : undefined;
+
 		const slug = saveListSettings(
 			userId,
 			category.id,
@@ -160,11 +163,11 @@ export const actions: Actions = {
 				statuses,
 				providerKinds,
 				showUpNext: formBool(form, 'showUpNext'),
-				defaultView: cleanDefaultView(userId, category.id, form.get('defaultView')),
+				// Compare can be turned on and chosen as the default in one save
+				defaultView: cleanDefaultView(userId, category.id, form.get('defaultView'), compareEnabled),
 				// Only on the page for lists of shows, movies or games; otherwise left as it is
 				showInCalendar: form.has('calendar_setting') ? formBool(form, 'showInCalendar') : undefined,
-				// Only on the page for shared lists; otherwise left as it is
-				compareEnabled: form.has('compare_setting') ? formBool(form, 'compareEnabled') : undefined,
+				compareEnabled,
 				sealedScores: form.has('sealed_setting') ? formBool(form, 'sealedScores') : undefined
 			},
 			fields,

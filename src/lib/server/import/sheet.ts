@@ -6,6 +6,7 @@ import {
 	firstDoneStatus,
 	localDay,
 	refreshAverageRating,
+	getItemTags,
 	refreshLastLogged,
 	writeTags
 } from '../services/items';
@@ -100,6 +101,8 @@ function applyPlan(
 
 	const byName = new Map(Object.entries(ctx.existing));
 	const tagWork = new Map<number, string[]>();
+	// Log choices are only added for logs that are saved: a day that already has a log keeps what it has
+	const logChoices = new Map<string, Set<string>>();
 	const touched = new Set<number>();
 	let created = 0;
 	let updated = 0;
@@ -113,13 +116,7 @@ function applyPlan(
 			if (row.key !== f.key) throw new ImportError('A field name clashed while importing. Try again.');
 		}
 		const choices = new Map<string, Set<string>>();
-		for (const r of chosen) {
-			for (const [key, list] of Object.entries(r.newChoices)) {
-				const set = choices.get(key) ?? new Set<string>();
-				list.forEach((v) => set.add(v));
-				choices.set(key, set);
-			}
-		}
+		for (const r of chosen) collect(choices, r.newChoices);
 		for (const [key, set] of choices) {
 			addSelectOptions(categoryId, key, [...set]);
 			addedChoices += set.size;
@@ -135,22 +132,20 @@ function applyPlan(
 			if (r.image) addLink(itemId, r.image);
 			if (r.log && addLog(itemId, r.log)) {
 				logsAdded++;
+				if (r.log.date) collect(logChoices, r.newLogChoices);
 				// A dated log is "I did it"; a rating or note on its own isn't
 				if (r.log.date) promoteIfPlanned(itemId);
 			}
 			touched.add(itemId);
 		}
+		for (const [key, set] of logChoices) {
+			addSelectOptions(categoryId, key, [...set], 'log');
+			addedChoices += set.size;
+		}
 		// Tags go in the same transaction, so a list never ends up with items but not their tags
 		for (const [itemId, names] of tagWork) {
-			const current = db()
-				.select({ name: schema.tags.name })
-				.from(schema.itemTags)
-				.innerJoin(schema.tags, eq(schema.itemTags.tagId, schema.tags.id))
-				.where(eq(schema.itemTags.itemId, itemId))
-				.all()
-				.map((t) => t.name);
 			// The importer owns the list, so the tags are theirs
-			writeTags(userId, itemId, [...new Set([...current, ...names])]);
+			writeTags(userId, itemId, [...new Set([...getItemTags(itemId), ...names])]);
 		}
 	});
 
@@ -159,6 +154,14 @@ function applyPlan(
 
 	const counts = { ...countRows(rows, skip), created, updated, logs: logsAdded };
 	return { ...counts, newFields: newFields.map((f) => f.label), addedChoices };
+
+	function collect(into: Map<string, Set<string>>, from: Record<string, string[]>) {
+		for (const [key, list] of Object.entries(from)) {
+			const set = into.get(key) ?? new Set<string>();
+			list.forEach((v) => set.add(v));
+			into.set(key, set);
+		}
+	}
 
 	function createNew(r: BuiltRow, norm: string) {
 		const now = new Date();
@@ -169,7 +172,8 @@ function applyPlan(
 				categoryId,
 				title: r.name,
 				subtitle: r.subtitle ?? null,
-				status: r.status ?? firstStatus,
+				// null is "No status", as picked; only a sheet with no status column gets the default
+				status: r.status === undefined ? firstStatus : r.status,
 				description: r.description ?? null,
 				barcode: r.barcode ?? null,
 				custom: r.custom,
@@ -190,7 +194,11 @@ function applyPlan(
 		if (r.barcode) patch.barcode = r.barcode;
 		if (r.status && !r.statusFromBlank) patch.status = r.status;
 		if (r.description) patch.description = r.description;
-		if (Object.keys(r.custom).length) patch.custom = { ...cur.custom, ...r.custom };
+		if (Object.keys(r.custom).length || r.cleared.length) {
+			const custom: Record<string, unknown> = { ...cur.custom, ...r.custom };
+			for (const key of r.cleared) delete custom[key];
+			patch.custom = custom;
+		}
 		db().update(schema.items).set(patch).where(eq(schema.items.id, id)).run();
 		return id;
 	}

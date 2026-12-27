@@ -24,10 +24,10 @@
 		void refreshCatalog(userId, signature);
 	});
 
-	// A notice goes away by itself, unless it needs the person to do something
+	// Good news goes away by itself; a warning stays until it is dismissed
 	$effect(() => {
 		const n = offlineUi.notice;
-		if (!n || n.signIn) return;
+		if (n?.tone !== 'ok') return;
 		const t = setTimeout(() => (offlineUi.notice = null), 9000);
 		return () => clearTimeout(t);
 	});
@@ -38,7 +38,7 @@
 		class="mb-4 flex items-start gap-3 {offlineUi.notice.tone === 'ok' ? 'ok-box' : 'error-box'}"
 		role="status"
 	>
-		<p class="flex-1">
+		<p class="min-w-0 flex-1 break-words">
 			{offlineUi.notice.text}{#if offlineUi.notice.signIn}{' '}<a class="font-medium underline" href="/login"
 					>Sign in</a
 				>{/if}

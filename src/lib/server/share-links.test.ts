@@ -386,6 +386,44 @@ describe('what a visitor sees', () => {
 	});
 });
 
+describe('TV progress on shared cards', () => {
+	const tv = createCategoryFromTemplate(daniel.id, 'tv-shows');
+	const show = (title: string, extra = {}) => createItem(daniel.id, { categoryId: tv.id, title, ...extra });
+	let tmdbId = 0;
+	// (a new id each time: an item per show)
+	const linked = () => ({ provider: 'tmdb', providerKind: 'tv', providerId: String(++tmdbId) });
+	const watch = (userId: number, itemId: number, season: number, episode: number) =>
+		db().insert(schema.episodeWatches).values({ userId, itemId, season, episode }).run();
+
+	const checkedIn = show('Checked in', linked());
+	watch(daniel.id, checkedIn.id, 3, 5);
+	watch(daniel.id, checkedIn.id, 2, 9);
+	watch(daniel.id, checkedIn.id, 0, 7); // a Special isn't progress
+	// Someone else is further along
+	watch(partner.id, checkedIn.id, 8, 8);
+
+	// An old typed value left behind by a show that already had plays
+	const stale = show('Stale typed', { ...linked(), custom: { current_season: 1, current_episode: 2 } });
+	watch(daniel.id, stale.id, 4, 1);
+
+	const onlyPartner = show('Only the partner watched', linked());
+	watch(partner.id, onlyPartner.id, 6, 6);
+
+	show('Typed by hand', { custom: { current_season: 2, current_episode: 3 } });
+
+	it("shows the owner's furthest watched episode, as their own list does", () => {
+		saveShares(daniel.id, tv.id, [{ userId: partner.id, role: 'edit' }]);
+		const { token } = links.createShareLink(daniel.id, tv.id, NOW);
+		const extras = Object.fromEntries(links.viewSharedList(token, NOW).items.map((i) => [i.title, i.extra]));
+		expect(extras).toEqual({
+			'Checked in': 'S3 E5',
+			'Stale typed': 'S4 E1',
+			'Only the partner watched': '',
+			'Typed by hand': 'S2 E3'
+		});
+	});
+});
+
 describe('photos', () => {
 	let token = '';
 	beforeAll(() => {

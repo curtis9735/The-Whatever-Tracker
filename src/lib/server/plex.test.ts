@@ -449,6 +449,40 @@ describe('a movie already in a list', () => {
 		expect(lastResult(a.user.id)).toBe('Already marked watched');
 	});
 
+	it.each(['media.resume', 'media.play'])(
+		'does not check in again on %s in the credits after the scrobble',
+		async (again) => {
+			const a = account();
+			const m = a.movie(5405);
+			const at = (event: string, offset: number) =>
+				movieEvent(event, 5405, { offset: offset * MIN, duration: 100 * MIN });
+			await send(a.token, at('media.play', 0), EVENING);
+			await send(a.token, at('media.scrobble', 90), EVENING + 90 * MIN);
+			await send(a.token, at('media.pause', 95), EVENING + 95 * MIN);
+			await send(a.token, at(again, 95), EVENING + 96 * MIN);
+			expect(lastResult(a.user.id)).toBe('Already marked watched');
+			expect(live(a.user.id)).toBeNull();
+
+			await watching.settleDue(EVENING + 102 * MIN);
+			await send(a.token, at('media.stop', 100), EVENING + 103 * MIN);
+			expect(logsOf(a.user.id, m.id)).toHaveLength(1);
+			expect(getItem(a.user.id, m.id).status).toBe('completed');
+		}
+	);
+
+	it('checks in again when a movie just watched is started from the beginning', async () => {
+		const a = account();
+		const m = a.movie(5406);
+		await send(a.token, movieEvent('media.scrobble', 5406), EVENING);
+		await send(
+			a.token,
+			movieEvent('media.play', 5406, { offset: 0, duration: 100 * MIN }),
+			EVENING + 30 * MIN
+		);
+		expect(lastResult(a.user.id)).toBe('Checked in');
+		expect(live(a.user.id)).toMatchObject({ itemId: m.id });
+	});
+
 	it('marks it watched on a scrobble even when the play event was missed', async () => {
 		const a = account();
 		const m = a.movie(5410);
@@ -607,6 +641,35 @@ describe('episodes', () => {
 			EVENING + 30 * MIN
 		);
 		expect(live(a.user.id)).toMatchObject({ season: 2, episode: 3 });
+	});
+
+	it('does not count an episode twice when it is resumed in the credits after the scrobble', async () => {
+		const a = account();
+		const show = a.show(4010);
+		const at = (event: string, offset: number) =>
+			episodeEvent(event, 2, 1, {
+				title: 'Fallback Show',
+				key: 'show-B',
+				offset: offset * MIN,
+				duration: 40 * MIN
+			});
+		await send(a.token, at('media.play', 0), EVENING);
+		await send(a.token, at('media.scrobble', 36), EVENING + 36 * MIN);
+		await send(a.token, at('media.pause', 38), EVENING + 38 * MIN);
+		await send(a.token, at('media.resume', 38), EVENING + 39 * MIN);
+		expect(lastResult(a.user.id)).toBe('Already marked watched');
+		expect(live(a.user.id)).toBeNull();
+
+		await watching.settleDue(EVENING + 45 * MIN);
+		await send(a.token, at('media.stop', 40), EVENING + 46 * MIN);
+		const plays = rawDb()
+			.prepare('SELECT season, episode FROM episode_watches WHERE item_id = ? AND user_id = ?')
+			.all(show.id, a.user.id);
+		expect(plays).toEqual([{ season: 2, episode: 1 }]);
+
+		// Watching it again from the start is a new check-in
+		await send(a.token, at('media.play', 0), EVENING + 50 * MIN);
+		expect(live(a.user.id)).toMatchObject({ itemId: show.id, season: 2, episode: 1 });
 	});
 
 	it('falls back to searching TMDB by the show name', async () => {

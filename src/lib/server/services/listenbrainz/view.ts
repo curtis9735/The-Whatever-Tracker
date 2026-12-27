@@ -28,8 +28,6 @@ export interface ListenbrainzAccountView {
 	lastSyncAt: number | null;
 	nextSyncAt: number;
 	connectedAt: number;
-	/** The newest play of any source the person has (unix seconds), or null: "after your last play on …" */
-	lastPlayUts: number | null;
 }
 
 /** The newest play the person has stored, from either service (unix seconds), or null */
@@ -79,8 +77,7 @@ function viewOf(a: AccountRow, now = Date.now()): ListenbrainzAccountView {
 		added: a.added,
 		lastSyncAt: a.lastSyncAt ? a.lastSyncAt.getTime() : null,
 		nextSyncAt: a.nextSyncAt,
-		connectedAt: a.connectedAt.getTime(),
-		lastPlayUts: newestPlayUts(a.userId)
+		connectedAt: a.connectedAt.getTime()
 	};
 }
 

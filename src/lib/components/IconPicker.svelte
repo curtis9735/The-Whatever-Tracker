@@ -87,6 +87,7 @@
 					placeholder="Search: wine, cat, bottle, hiking…"
 					aria-label="Search icons"
 					autocomplete="off"
+					onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
 				/>
 			</div>
 		</div>

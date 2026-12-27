@@ -140,8 +140,11 @@ function isoDate(y: number, m: number, d: number) {
 	return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-/** "2026-10-10", "10/10/2026" (US order unless the first number is above 12), "Oct 10, 2026", "10 Oct 2026" */
-export function parseDateCell(raw: string): string | null {
+/**
+ * "2026-10-10", "10/10/2026" (US order unless the first number is above 12), "Oct 10, 2026", "10 Oct 2026".
+ * A two-digit year is this century's unless that is more than 20 years after `thisYear`: then it's the last one's.
+ */
+export function parseDateCell(raw: string, thisYear = new Date().getFullYear()): string | null {
 	const s = raw.trim();
 	if (!s) return null;
 	let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
@@ -149,7 +152,8 @@ export function parseDateCell(raw: string): string | null {
 	m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/);
 	if (m) {
 		let [a, b] = [+m[1], +m[2]];
-		const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+		let y = +m[3];
+		if (m[3].length === 2) y += 2000 + y - thisYear > 20 ? 1900 : 2000;
 		if (a > 12) [a, b] = [b, a]; // day first
 		return isoDate(y, a, b);
 	}
@@ -539,6 +543,8 @@ export interface BuiltRow {
 	/** Stored 0–100; goes on the row's log */
 	rating?: number | null;
 	custom: Record<string, unknown>;
+	/** Yes/no item fields this row answers No. False is never stored, so an existing Yes is removed */
+	cleared: string[];
 	/**
 	 * The log this row adds: dated by the Date column, or `date: null` for "the day of the import" when the
 	 * row only has a rating or notes. The rating and notes columns are saved here.
@@ -552,6 +558,8 @@ export interface BuiltRow {
 	};
 	/** Choices that aren't in a pick-one field yet, per field key */
 	newChoices: Record<string, string[]>;
+	/** The same for pick-one log fields */
+	newLogChoices: Record<string, string[]>;
 	/** What each cell becomes, shown in the preview ('' when the column is skipped) */
 	shown: string[];
 	issues: { col: number; message: string }[];
@@ -562,14 +570,23 @@ interface Converted {
 	shown: string;
 	issue?: string;
 	choices?: string[];
+	/** A yes/no cell that says No */
+	no?: boolean;
 }
 
-function matchChoice(def: FieldDef, v: string) {
-	const found = def.options.find((o) => o.toLowerCase() === v.toLowerCase());
-	return { value: found ?? v, isNew: !found };
+/** New choices seen so far in one field: lowercase -> the spelling the sheet used first */
+type Spellings = Map<string, string>;
+
+function matchChoice(def: FieldDef, v: string, spellings: Spellings) {
+	const lower = v.toLowerCase();
+	const found = def.options.find((o) => o.toLowerCase() === lower);
+	if (found) return { value: found, isNew: false };
+	const value = spellings.get(lower) ?? v;
+	spellings.set(lower, value);
+	return { value, isNew: true };
 }
 
-function convertField(def: FieldDef, raw: string): Converted {
+function convertField(def: FieldDef, raw: string, spellings: Spellings): Converted {
 	const v = raw.trim();
 	if (!v) return { shown: '' };
 	const bad = (what: string): Converted => ({
@@ -588,12 +605,12 @@ function convertField(def: FieldDef, raw: string): Converted {
 		case 'boolean': {
 			const b = parseBooleanCell(v);
 			if (b === undefined) return bad('yes or no');
-			return b ? { value: true, shown: 'Yes' } : { shown: 'No' };
+			return b ? { value: true, shown: 'Yes' } : { shown: 'No', no: true };
 		}
 		case 'url':
 			return isUrl(v) ? { value: v, shown: v } : bad('a link');
 		case 'select': {
-			const { value, isNew } = matchChoice(def, v.slice(0, 200));
+			const { value, isNew } = matchChoice(def, v.slice(0, 200), spellings);
 			return { value, shown: value, choices: isNew ? [value] : undefined };
 		}
 		case 'multiselect': {
@@ -605,11 +622,13 @@ function convertField(def: FieldDef, raw: string): Converted {
 						.filter(Boolean)
 				)
 			].slice(0, 50);
-			const matched = parts.map((p) => matchChoice(def, p.slice(0, 200)));
+			const matched = parts.map((p) => matchChoice(def, p.slice(0, 200), spellings));
+			// Two capitalisations in one cell are one choice
+			const value = [...new Set(matched.map((m) => m.value))];
 			return {
-				value: matched.map((m) => m.value),
-				shown: matched.map((m) => m.value).join(', '),
-				choices: matched.filter((m) => m.isNew).map((m) => m.value)
+				value,
+				shown: value.join(', '),
+				choices: [...new Set(matched.filter((m) => m.isNew).map((m) => m.value))]
 			};
 		}
 		case 'longtext':
@@ -647,6 +666,15 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 	const ratingCol = cols.findIndex((c) => c.kind === 'basic' && c.arg === 'rating');
 	const defaultMax = mapping.ratingMax ?? (ratingCol === -1 ? 5 : guessRatingMax(column(table, ratingCol)));
 	const seenNames = new Set<string>();
+	const spellings = new Map<FieldDef, Spellings>();
+	const spellingsOf = (def: FieldDef) => {
+		let s = spellings.get(def);
+		if (!s) spellings.set(def, (s = new Map()));
+		return s;
+	};
+	const addChoices = (to: Record<string, string[]>, key: string, choices?: string[]) => {
+		if (choices?.length) to[key] = [...(to[key] ?? []), ...choices];
+	};
 
 	return table.rows.map((row, index) => {
 		const out: BuiltRow = {
@@ -657,7 +685,9 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 			tags: [],
 			statusFromBlank: false,
 			custom: {},
+			cleared: [],
 			newChoices: {},
+			newLogChoices: {},
 			shown: row.map(() => ''),
 			issues: []
 		};
@@ -729,17 +759,19 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 			} else if (c.kind === 'field') {
 				const def = itemDefs.get(c.arg);
 				if (!def) return;
-				const r = convertField(def, cell);
+				const r = convertField(def, cell, spellingsOf(def));
 				if (r.issue) note(r.issue);
 				if (r.value !== undefined) out.custom[def.key] = r.value;
-				if (r.choices?.length) out.newChoices[def.key] = [...(out.newChoices[def.key] ?? []), ...r.choices];
+				if (r.no) out.cleared.push(def.key);
+				addChoices(out.newChoices, def.key, r.choices);
 				out.shown[j] = r.shown;
 			} else if (c.kind === 'logfield') {
 				const def = logDefs.get(c.arg);
 				if (!def) return;
-				const r = convertField(def, cell);
+				const r = convertField(def, cell, spellingsOf(def));
 				if (r.issue) note(r.issue);
 				if (r.value !== undefined) logCustom[def.key] = r.value;
+				addChoices(out.newLogChoices, def.key, r.choices);
 				out.shown[j] = r.shown;
 			} else if (c.kind === 'log') {
 				if (c.arg === 'date') {
@@ -778,6 +810,9 @@ export function buildRows(table: Table, mapping: ImportMapping, ctx: ListContext
 				custom: logDate ? logCustom : {}
 			};
 		}
+
+		// Without a date no log keeps these values, so their choices aren't wanted
+		if (!logDate) out.newLogChoices = {};
 
 		const norm = normTitle(out.name);
 		if (!norm) out.result = 'blank';

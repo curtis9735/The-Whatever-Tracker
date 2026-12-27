@@ -291,9 +291,12 @@ export async function tmdbMovieRelease(id: string, signal?: AbortSignal): Promis
 }
 
 /** A movie's full answer (with credits), shared by the details and the runtime look-up */
-function movieDetails(id: string, signal?: AbortSignal) {
-	return cached(`tmdb:movie:${id}`, 7 * DAY, () =>
-		tmdbGet(`/movie/${id}`, { append_to_response: 'credits' }, signal)
+function movieDetails(id: string, signal?: AbortSignal, opts: { force?: boolean } = {}) {
+	return cached(
+		`tmdb:movie:${id}`,
+		7 * DAY,
+		() => tmdbGet(`/movie/${id}`, { append_to_response: 'credits' }, signal),
+		opts
 	);
 }
 
@@ -348,16 +351,7 @@ export async function tmdbSearchTitle(
 	year: number | null,
 	signal?: AbortSignal
 ): Promise<number | null> {
-	const q = title.trim();
-	if (!q) return null;
-	const params: Record<string, string> = { query: q, include_adult: 'false', page: '1' };
-	if (kind === 'movie' && year) params.year = String(year);
-	const json = (await cached(
-		`tmdb:title:${kind}:${q.toLowerCase()}:${kind === 'movie' ? (year ?? '') : ''}`,
-		DAY,
-		() => tmdbGet(`/search/${kind}`, params, signal)
-	)) as { results?: { id: number }[] };
-	return json.results?.[0]?.id ?? null;
+	return (await tmdbSearchCandidates(kind, title, year, signal))[0]?.id ?? null;
 }
 
 /** A TMDB search hit, trimmed to what matching a title needs */
@@ -425,14 +419,17 @@ export const tmdb: Provider = {
 		);
 		return normalizeTmdbSearch(json, kinds).slice(0, 16);
 	},
-	async details(kind, id, signal) {
+	async details(kind, id, signal, opts) {
 		if (!/^\d+$/.test(id)) throw new Error('Bad TMDB id');
 		if (kind === 'movie') {
-			return normalizeTmdbMovie(await movieDetails(id, signal));
+			return normalizeTmdbMovie(await movieDetails(id, signal, opts));
 		}
 		if (kind === 'tv') {
-			const json = await cached(`tmdb:tv:${id}`, 7 * DAY, () =>
-				tmdbGet(`/tv/${id}`, { append_to_response: 'credits' }, signal)
+			const json = await cached(
+				`tmdb:tv:${id}`,
+				7 * DAY,
+				() => tmdbGet(`/tv/${id}`, { append_to_response: 'credits' }, signal),
+				opts
 			);
 			return normalizeTmdbTv(json);
 		}

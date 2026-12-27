@@ -5,6 +5,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { cardBadge, importLine, isStuck, stillImporting } from '$lib/listenbrainz-card';
 	import { ago } from '$lib/time-ago';
+	import { sharingWarning } from './sharing-warning';
 
 	type Status = {
 		username: string;
@@ -114,16 +115,10 @@
 	let mode = $state<'after' | 'all'>('after');
 	let savePick = $derived(String(account?.categoryId ?? ''));
 
-	function warning(id: string) {
-		const l = lists.find((x) => String(x.id) === id);
-		if (!l || !l.otherPeople.length) return null;
-		const names = l.otherPeople.join(' and ');
-		return l.own
-			? `${names} can see this list, so your albums will appear for them too.`
-			: `This adds your albums to ${l.ownerName}'s list. ${names} and anyone else it's shared with will see them, without your plays.`;
-	}
-	const connectWarning = $derived(warning(pick));
-	const saveWarning = $derived(a && savePick !== String(a.categoryId ?? '') ? warning(savePick) : null);
+	const connectWarning = $derived(sharingWarning(lists, pick));
+	const saveWarning = $derived(
+		a && savePick !== String(a.categoryId ?? '') ? sharingWarning(lists, savePick) : null
+	);
 
 	let busy = $state('');
 </script>

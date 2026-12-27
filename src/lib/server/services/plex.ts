@@ -759,6 +759,15 @@ async function act(
 				if (d.viewOffset !== null || d.duration !== null) retimeWatching(userId, matching.id, length, now);
 				return result;
 			}
+			// Pausing or seeking in the credits after the scrobble isn't a second viewing (a rewatch starts early)
+			if (
+				itemId !== null &&
+				d.viewOffset !== null &&
+				d.duration !== null &&
+				d.viewOffset >= 0.85 * d.duration &&
+				recentlyWatched(userId, itemId, pick, now)
+			)
+				return 'Already marked watched';
 			const started = await checkIn(userId, ref, itemId, pick, wholeShow, live, length, now, plain);
 			return started.id
 				? started.added

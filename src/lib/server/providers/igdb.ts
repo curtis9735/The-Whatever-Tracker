@@ -182,14 +182,18 @@ export const igdb: Provider = {
 		);
 		return normalizeIgdbSearch(games);
 	},
-	async details(kind, id, signal) {
+	async details(kind, id, signal, opts) {
 		if (kind !== 'game' || !/^\d+$/.test(id)) throw new Error('Bad IGDB id');
-		const games = await cached(`igdb:game:${id}`, 7 * DAY, () =>
-			igdbQuery<IgdbGame[]>(
-				'games',
-				`fields name,summary,storyline,first_release_date,cover.image_id,genres.name,themes.name,platforms.name,platforms.abbreviation,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,game_modes.name,total_rating,url; where id = ${id};`,
-				signal
-			)
+		const games = await cached(
+			`igdb:game:${id}`,
+			7 * DAY,
+			() =>
+				igdbQuery<IgdbGame[]>(
+					'games',
+					`fields name,summary,storyline,first_release_date,cover.image_id,genres.name,themes.name,platforms.name,platforms.abbreviation,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,game_modes.name,total_rating,url; where id = ${id};`,
+					signal
+				),
+			opts
 		);
 		if (!games.length) throw new ProviderError('IGDB: not found', 404);
 		return normalizeIgdbGame(games[0]);

@@ -21,6 +21,7 @@ import {
 	trackedShow
 } from '$lib/server/services/episodes';
 import { ImageError } from '$lib/server/images/store';
+import { mergeSetlist } from '$lib/server/log-external';
 import { afterAddPath, canFindSetlists } from '$lib/server/services/concerts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -90,6 +91,7 @@ export const actions: Actions = {
 				withLog = (id) => setLogEpisode(userId, item.id, id, ep);
 			}
 		}
+		parsed.data.external = mergeSetlist(log.external, parsed.data.external);
 		updateLog(userId, log.id, parsed.data, { withLog });
 		for (const src of imageSourcesFromForm(form, 'logimg_')) {
 			try {

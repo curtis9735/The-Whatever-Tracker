@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Cover from './Cover.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import { imageSrc } from '$lib/images';
 	import {
@@ -71,11 +72,11 @@
 
 {#snippet poster(cls: string, iconSize: number)}
 	<span class="flex shrink-0 items-center justify-center overflow-hidden bg-accent-fg/15 {cls}">
-		{#if cover}
-			<img src={cover} alt="" class="h-full w-full object-cover" />
-		{:else if target}
-			<ListIcon icon={target.categoryIcon} size={iconSize} />
-		{/if}
+		<Cover src={cover} class="h-full w-full object-cover">
+			{#if target}
+				<ListIcon icon={target.categoryIcon} size={iconSize} />
+			{/if}
+		</Cover>
 	</span>
 {/snippet}
 
@@ -97,14 +98,14 @@
 	{/if}
 {/snippet}
 
-{#snippet liveButtons(size: string)}
+{#snippet liveButtons(wrap: string, size: string, iconSize: number)}
 	{#if live}
-		<div class="flex flex-wrap gap-2">
-			{@render pauseForm(`${soft} ${size}`, 16, true)}
+		<div class={wrap}>
+			{@render pauseForm(`${soft} ${size}`, iconSize, true)}
 			<form method="POST" action="/watching?/finish" use:enhance={forms.submit()}>
 				<input type="hidden" name="id" value={live.id} />
 				<button class="{filled} {size}" disabled={ui.busy}>
-					<Icon name="check" size={16} /> Mark watched now
+					<Icon name="check" size={iconSize} /> Mark watched now
 				</button>
 			</form>
 			<form
@@ -114,7 +115,7 @@
 			>
 				<input type="hidden" name="id" value={live.id} />
 				<button class="{quiet} {size}" disabled={ui.busy}>
-					<Icon name="x" size={16} /> Cancel check-in
+					<Icon name="x" size={iconSize} /> Cancel check-in
 				</button>
 			</form>
 		</div>
@@ -184,7 +185,7 @@
 				{#if label}<p class="mt-0.5 text-sm opacity-80">{label}</p>{/if}
 				<p class="mt-2 font-display text-3xl font-extrabold tabular-nums">{leftText}</p>
 				{@render progress('mt-2 h-3')}
-				<div class="mt-3">{@render liveButtons('btn-sm')}</div>
+				<div class="mt-3">{@render liveButtons('flex flex-wrap gap-2', 'btn-sm', 16)}</div>
 			{:else if finished}
 				<div class="flex items-start gap-2 text-sm">
 					<Icon name="check" size={16} class="mt-0.5 shrink-0" />
@@ -227,31 +228,7 @@
 						{`Checked in ${clockTime(live.checkedInAt)}`}{paused ? '' : ` · ends ${clockTime(live.endsAt)}`}
 					{/if}
 				</p>
-				<div class="mt-8 flex w-full flex-col gap-2">
-					<form method="POST" action="/watching?/{paused ? 'resume' : 'pause'}" use:enhance={forms.submit()}>
-						<input type="hidden" name="id" value={live.id} />
-						<button class="{soft} min-h-12 w-full text-base" disabled={ui.busy}>
-							<Icon name={paused ? 'play' : 'pause'} size={20} />
-							{paused ? 'Resume' : 'Pause'}
-						</button>
-					</form>
-					<form method="POST" action="/watching?/finish" use:enhance={forms.submit()}>
-						<input type="hidden" name="id" value={live.id} />
-						<button class="{filled} min-h-12 w-full text-base" disabled={ui.busy}>
-							<Icon name="check" size={20} /> Mark watched now
-						</button>
-					</form>
-					<form
-						method="POST"
-						action="/watching?/cancel"
-						use:enhance={forms.submit({ confirm: 'Cancel this check-in? Nothing is marked watched.' })}
-					>
-						<input type="hidden" name="id" value={live.id} />
-						<button class="{quiet} min-h-12 w-full text-base" disabled={ui.busy}>
-							<Icon name="x" size={20} /> Cancel check-in
-						</button>
-					</form>
-				</div>
+				{@render liveButtons('mt-8 flex w-full flex-col gap-2', 'min-h-12 w-full text-base', 20)}
 			{:else if finished}
 				<p class="mt-6 flex items-center gap-2">
 					<Icon name="check" size={18} />
