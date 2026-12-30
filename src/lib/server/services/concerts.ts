@@ -80,12 +80,18 @@ export async function addLogWithShow(
 	const item = getItem(userId, itemId);
 	let show: ShowLookup = 'off';
 	let entry = input;
-	if (canFindSetlists(item, category) && !input.external) {
+	// A show already picked is kept; the id a log is sent again under (offlineId) is not a show
+	const picked = Object.keys(input.external ?? {}).some((k) => k !== 'offlineId');
+	if (canFindSetlists(item, category) && !picked) {
 		try {
 			const { events } = await searchSetlists({ artist: setlistArtist(item), date: input.date });
 			if (events.length === 1) {
 				const e = events[0];
-				entry = { ...input, location: input.location || showPlace(e), external: { setlist: e } };
+				entry = {
+					...input,
+					location: input.location || showPlace(e),
+					external: { ...input.external, setlist: e }
+				};
 				show = 'attached';
 			} else {
 				show = events.length ? 'several' : 'none';

@@ -1,23 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
-	import {
-		backupKind,
-		categoryVars,
-		KIND_BY_KEY,
-		KINDS,
-		lookupKinds,
-		PROVIDER_LABELS,
-		SETLIST_SOURCE
-	} from '$lib/kinds';
+	import { backupKind, categoryVars, KIND_BY_KEY, KINDS, lookupKinds, PROVIDER_LABELS } from '$lib/kinds';
 	import { newItemFromScan } from '$lib/scan';
-	import { isFinished } from '$lib/status';
-	import type { ListAccess, LocalSearchHit, NormalizedMetadata, SearchResult, StatusDef } from '$lib/types';
+	import type { ListAccess, LocalSearchHit, SearchResult, StatusDef } from '$lib/types';
+	import AddPanel, { type Target } from './AddPanel.svelte';
 	import BarcodeScanner from './BarcodeScanner.svelte';
 	import Icon from './Icon.svelte';
 	import ListIcon from './ListIcon.svelte';
 	import ScoreBlock from './ScoreBlock.svelte';
-	import RatingInput from './RatingInput.svelte';
 
 	interface Cat {
 		id: number;
@@ -159,7 +150,7 @@
 	function close() {
 		open = false;
 		mode = 'search';
-		preview = null;
+		picked = null;
 		scanned = [];
 	}
 
@@ -175,96 +166,20 @@
 		await goto(href);
 	}
 
-	// --- Preview / add ---------------------------------------------------------------
-	let preview = $state<SearchResult | null>(null);
-	let details = $state<NormalizedMetadata | null>(null);
-	let detailsError = $state('');
-	let addCategoryId = $state<number | null>(null);
-	let addStatus = $state<string>('');
-	let logDate = $state(today());
-	let adding = $state(false);
-	let addError = $state('');
-	let ratingForm: HTMLFormElement | undefined = $state();
-
-	const addCategory = $derived(addable.find((c) => c.id === addCategoryId) ?? null);
-	const sortedCats = $derived(
-		preview
-			? [...addable].sort(
-					(a, b) =>
-						Number(lookupKinds(b.providerKinds).includes(preview!.kindKey)) -
-						Number(lookupKinds(a.providerKinds).includes(preview!.kindKey))
-				)
-			: addable
-	);
-
-	function today() {
-		const d = new Date();
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-	}
+	// --- The panel for one title -----------------------------------------------------
+	let picked = $state<Target | null>(null);
 
 	function libraryId(r: SearchResult) {
 		return inLibrary[`${r.provider}:${r.kind}:${r.id}`];
 	}
 
-	async function openPreview(r: SearchResult) {
-		preview = r;
-		details = null;
-		detailsError = '';
-		addError = '';
-		logDate = today();
+	function openPanel(target: Target) {
+		picked = target;
 		mode = 'preview';
-		const cat = addable.find((c) => lookupKinds(c.providerKinds).includes(r.kindKey)) ?? addable[0];
-		addCategoryId = cat?.id ?? null;
-		addStatus = cat?.statuses[0]?.key ?? '';
-		try {
-			const res = await fetch(`/api/details/${r.provider}/${r.kind}/${encodeURIComponent(r.id)}`);
-			const d = await res.json();
-			if (!res.ok) throw new Error(d.message || 'Could not load details');
-			if (preview === r) details = d.details;
-		} catch (e) {
-			if (preview === r) detailsError = (e as Error).message;
-		}
 	}
 
-	function onCategoryChange() {
-		addStatus = addCategory?.statuses[0]?.key ?? '';
-	}
-
-	// Lists with setlist.fm turned on get the show from that day attached to the first log
-	const showFlow = $derived(setlistReady && !!addCategory?.providerKinds.includes(SETLIST_SOURCE));
-	// A finished status (Completed, Seen…) records when as the first log; others add no log
-	const finishedAdd = $derived(!!addCategory && isFinished(addCategory.statuses, addStatus));
-
-	async function add() {
-		if (!preview || !addCategoryId) return;
-		adding = true;
-		addError = '';
-		const fd = ratingForm ? new FormData(ratingForm) : null;
-		const rating = fd?.get('rating');
-		const when = finishedAdd && logDate ? logDate : null;
-		try {
-			const res = await fetch('/api/items/from-provider', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					provider: preview.provider,
-					kind: preview.kind,
-					id: preview.id,
-					categoryId: addCategoryId,
-					status: addStatus || null,
-					rating: rating === '' || rating === null || rating === undefined ? null : Number(rating),
-					logDate: when
-				})
-			});
-			const d = await res.json();
-			if (!res.ok) throw new Error(d.message || 'Could not add it');
-			inLibrary = { ...inLibrary, [`${preview.provider}:${preview.kind}:${preview.id}`]: d.id };
-			await go(d.next ?? `/items/${d.id}`);
-		} catch (e) {
-			addError = (e as Error).message;
-		} finally {
-			adding = false;
-		}
+	function onAdded(r: SearchResult, id: number) {
+		inLibrary = { ...inLibrary, [`${r.provider}:${r.kind}:${r.id}`]: id };
 	}
 
 	// --- Barcode ---------------------------------------------------------------------
@@ -309,7 +224,9 @@
 	function onListKey(e: KeyboardEvent) {
 		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
 		const all = [...dialog.querySelectorAll<HTMLElement>('[data-result]')];
-		const i = all.indexOf(document.activeElement as HTMLElement);
+		// From a row's "+" button, the arrows move on from that row
+		const active = document.activeElement as HTMLElement;
+		const i = all.indexOf(active.closest('li')?.querySelector<HTMLElement>('[data-result]') ?? active);
 		if (i < 0) return;
 		e.preventDefault();
 		if (e.key === 'ArrowUp' && i === 0) input?.focus();
@@ -381,8 +298,10 @@
 				{:else}
 					<BarcodeScanner onresult={onBarcode} oncancel={() => (mode = 'search')} />
 				{/if}
-			{:else if mode === 'preview' && preview}
-				{@render previewPanel(preview)}
+			{:else if mode === 'preview' && picked}
+				{#key picked}
+					<AddPanel target={picked} categories={addable} {setlistReady} onadded={onAdded} onclose={close} />
+				{/key}
 			{:else}
 				{#if barcodeMessage}<p class="error-box mb-3" role="alert">{barcodeMessage}</p>{/if}
 				{#if term.length < 2 && !scanned.length}
@@ -412,7 +331,7 @@
 						{:else}
 							<ul class="space-y-1">
 								{#each hits as h (h.id)}
-									<li>
+									<li class="flex items-center gap-1">
 										<a
 											href="/items/{h.id}"
 											data-result
@@ -420,7 +339,7 @@
 												e.preventDefault();
 												go(`/items/${h.id}`);
 											}}
-											class="flex items-center gap-3 rounded-[14px] p-2 hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-accent focus:outline-none focus:ring-inset"
+											class="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] p-2 hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-accent focus:outline-none focus:ring-inset"
 											style={categoryVars(colorOf(h) ?? '')}
 										>
 											{@render thumb(h.imageUrl, h.categoryIcon, colorOf(h))}
@@ -435,6 +354,7 @@
 											</div>
 											<ScoreBlock value={h.rating} size="sm" />
 										</a>
+										{@render quickAdd(h.id, h.title)}
 									</li>
 								{/each}
 							</ul>
@@ -457,15 +377,15 @@
 								{:else}
 									<ul class="space-y-1">
 										{#each g.items as r (r.kindKey + r.id)}
-											<li>
+											<li class="flex items-center gap-1">
 												<button
 													data-result
 													onclick={() => {
 														const id = libraryId(r);
 														if (id) go(`/items/${id}`);
-														else openPreview(r);
+														else openPanel({ result: r });
 													}}
-													class="flex w-full items-center gap-3 rounded-[14px] p-2 text-left hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-accent focus:outline-none focus:ring-inset"
+													class="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] p-2 text-left hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-accent focus:outline-none focus:ring-inset"
 												>
 													{@render thumb(
 														r.imageUrl ?? null,
@@ -482,6 +402,7 @@
 														<Icon name="plus" size={18} class="text-muted" />
 													{/if}
 												</button>
+												{#if libraryId(r)}{@render quickAdd(libraryId(r), r.title)}{/if}
 											</li>
 										{/each}
 									</ul>
@@ -556,96 +477,15 @@
 	</div>
 {/snippet}
 
-{#snippet previewPanel(r: SearchResult)}
-	{@const d = details}
-	<div class="space-y-4">
-		<div class="flex gap-4">
-			<div class="h-36 w-24 shrink-0 overflow-hidden rounded-2xl bg-surface-2">
-				{#if d?.imageUrl ?? r.imageUrl}
-					<img src={d?.imageUrl ?? r.imageUrl} alt="" class="h-full w-full object-cover" />
-				{/if}
-			</div>
-			<div class="min-w-0">
-				<p class="text-xs text-muted">{PROVIDER_LABELS[r.provider]}</p>
-				<h2 class="font-display text-xl leading-tight font-bold">{d?.title ?? r.title}</h2>
-				{#if d?.subtitle ?? r.subtitle}<p class="mt-1 text-sm text-muted">{d?.subtitle ?? r.subtitle}</p>{/if}
-				{#if d?.genres?.length}
-					<div class="mt-2 flex flex-wrap gap-1">
-						{#each d.genres.slice(0, 4) as g (g)}<span class="badge">{g}</span>{/each}
-					</div>
-				{/if}
-			</div>
-		</div>
-		{#if detailsError}
-			<p class="error-box" role="alert">{detailsError}</p>
-		{:else if !d}
-			<p class="text-sm text-muted">Loading details…</p>
-		{:else}
-			{#if d.description}<p class="line-clamp-5 text-sm whitespace-pre-line">{d.description}</p>{/if}
-			{#if d.facts.length}
-				<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-					{#each d.facts.slice(0, 5) as f (f.label)}
-						<dt class="text-muted">{f.label}</dt>
-						<dd class="truncate">{f.value}</dd>
-					{/each}
-				</dl>
-			{/if}
-		{/if}
-
-		<div class="card space-y-3 p-4">
-			{#if !addable.length}
-				<p class="text-sm">Create a category first, then you can add this.</p>
-			{:else}
-				<div>
-					<label class="label" for="add-cat">Add to</label>
-					<select class="input" id="add-cat" bind:value={addCategoryId} onchange={onCategoryChange}>
-						{#each sortedCats as c (c.id)}
-							<option value={c.id}>{c.icon} {listName(c)}</option>
-						{/each}
-					</select>
-				</div>
-				{#if addCategory}
-					<div>
-						<label class="label" for="add-status">Status</label>
-						<select class="input" id="add-status" bind:value={addStatus}>
-							{#each addCategory.statuses as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
-						</select>
-					</div>
-					{#if finishedAdd}
-						<!-- Finished status: it already happened, so record when as the first log -->
-						<div>
-							<label class="label" for="add-when">When</label>
-							<input class="input" id="add-when" type="date" bind:value={logDate} />
-							<p class="hint">
-								{showFlow
-									? "The show's venue and setlist are pulled from setlist.fm for that day."
-									: 'Saved as the first entry in its history. Clear the date to skip.'}
-							</p>
-						</div>
-					{/if}
-					<form bind:this={ratingForm} onsubmit={(e) => e.preventDefault()}>
-						{#key addCategory.id}
-							<RatingInput name="rating" id="add-rating" />
-						{/key}
-						<p class="hint">Saved on a first log: dated above, or today. Your status stays as chosen.</p>
-					</form>
-				{/if}
-				{#if addError}<p class="error-box" role="alert">{addError}</p>{/if}
-				<button class="btn btn-primary w-full" onclick={add} disabled={adding || !addCategoryId}>
-					{adding ? 'Adding…' : `Add to ${addCategory?.name ?? 'library'}`}
-				</button>
-			{/if}
-		</div>
-		{#if r.url}
-			<a
-				href={r.url}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="flex min-h-10 items-center gap-1 text-sm font-medium underline"
-			>
-				View on {PROVIDER_LABELS[r.provider]}
-				<Icon name="external" size={14} />
-			</a>
-		{/if}
-	</div>
+<!-- Beside a row that opens a page: check in or log without going there -->
+{#snippet quickAdd(id: number, title: string)}
+	<button
+		type="button"
+		class="btn btn-ghost btn-icon min-h-11 w-11 shrink-0"
+		aria-label="Check in or log {title}"
+		title="Check in or log"
+		onclick={() => openPanel({ itemId: id, title })}
+	>
+		<Icon name="plus" size={18} />
+	</button>
 {/snippet}

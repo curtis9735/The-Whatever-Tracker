@@ -92,7 +92,7 @@ export const offlineLogSchema = z
 export type OfflineLog = z.infer<typeof offlineLogSchema>;
 
 /** The log this person already has from a phone entry with this id, if any */
-function logFromPhone(userId: number, offlineId: string) {
+export function logFromPhone(userId: number, offlineId: string) {
 	return rawDb()
 		.prepare(
 			`SELECT id, item_id AS itemId FROM item_logs

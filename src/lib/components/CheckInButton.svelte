@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { formatLength } from '$lib/watching';
 	import { watchForms } from '$lib/watching-ui.svelte';
+	import CheckinConflict from './CheckinConflict.svelte';
 	import Icon from './Icon.svelte';
 
 	// "Check in": starts a live check-in (Watching now) for a movie, or for an episode of a show.
@@ -59,31 +60,18 @@
 </form>
 
 {#if ui.conflict}
-	{@const c = ui.conflict}
-	<!-- Its own background and text color: this can open on a solid color block -->
-	<div
-		class="order-last basis-full rounded-2xl border border-border bg-bg p-3 text-left text-sm text-fg"
-		role="alert"
-	>
-		<p>
-			{`You're watching ${c.title}${c.label ? ` · ${c.label}` : ''}.`}
-		</p>
-		<div class="mt-2 flex flex-wrap gap-2">
-			<form method="POST" action="/watching?/start" use:enhance={forms.submit()}>
-				{@render fields('finish')}
-				<button class="btn btn-primary btn-sm" disabled={ui.busy || disabled}
-					>Mark it watched and check in</button
-				>
-			</form>
-			<form method="POST" action="/watching?/start" use:enhance={forms.submit()}>
-				{@render fields('cancel')}
-				<button class="btn btn-sm" disabled={ui.busy || disabled}>Cancel it and check in</button>
-			</form>
-			<button type="button" class="btn btn-ghost btn-sm" onclick={() => (ui.conflict = null)}
-				>Never mind</button
+	<CheckinConflict conflict={ui.conflict} onclose={() => (ui.conflict = null)}>
+		<form method="POST" action="/watching?/start" use:enhance={forms.submit()}>
+			{@render fields('finish')}
+			<button class="btn btn-primary btn-sm" disabled={ui.busy || disabled}
+				>Mark it watched and check in</button
 			>
-		</div>
-	</div>
+		</form>
+		<form method="POST" action="/watching?/start" use:enhance={forms.submit()}>
+			{@render fields('cancel')}
+			<button class="btn btn-sm" disabled={ui.busy || disabled}>Cancel it and check in</button>
+		</form>
+	</CheckinConflict>
 {/if}
 {#if ui.problem}
 	<div class="order-last basis-full rounded-2xl bg-bg text-left">

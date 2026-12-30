@@ -74,7 +74,7 @@
 
 <div class="space-y-2">
 	{#if choices.length}
-		<div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+		<div class="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
 			<div>
 				<label class="label" for="{id}-season">Season</label>
 				<select class="input" id="{id}-season" value={season ?? ''} onchange={onSeason}>
