@@ -69,6 +69,21 @@ export async function storeImageFromUrl(userId: number, url: string): Promise<St
 	return storeImageBuffer(userId, buf);
 }
 
+/** A second copy of a stored photo, in `userId`'s folder */
+export async function copyStoredFiles(userId: number, from: string, fromThumb: string | null) {
+	const id = crypto.randomUUID();
+	const copy = { path: `u${userId}/${id}.webp`, thumbPath: `u${userId}/t/${id}.webp` };
+	await fs.mkdir(path.dirname(absoluteUploadPath(copy.thumbPath)), { recursive: true });
+	try {
+		await fs.copyFile(absoluteUploadPath(from), absoluteUploadPath(copy.path));
+		await fs.copyFile(absoluteUploadPath(fromThumb ?? from), absoluteUploadPath(copy.thumbPath));
+	} catch {
+		await deleteStoredFiles(copy);
+		throw new ImageError('That photo could not be copied.');
+	}
+	return copy;
+}
+
 export async function deleteStoredFiles(img: { path: string | null; thumbPath: string | null }) {
 	const root = cfg().uploadsDir;
 	for (const rel of [img.path, img.thumbPath]) {

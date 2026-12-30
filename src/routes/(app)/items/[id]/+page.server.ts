@@ -11,6 +11,7 @@ import {
 	getOwnedLog,
 	imageSourcesFromForm,
 	setCover,
+	setCoverFromLog,
 	showWithoutRating,
 	updateItem,
 	updateLog
@@ -332,6 +333,18 @@ export const actions: Actions = {
 		const item = getItem(userId, itemId(params), 'edit');
 		const imageId = Number((await request.formData()).get('imageId'));
 		setCover(userId, item.id, imageId);
+	},
+
+	/** Uses a photo from someone's log as the cover (the list's owner only) */
+	coverFromLog: async ({ request, locals, params }) => {
+		const imageId = Number((await request.formData()).get('imageId'));
+		try {
+			await setCoverFromLog(locals.user!.id, itemId(params), imageId);
+		} catch (e) {
+			if (e instanceof ImageError) return fail(400, { coverError: e.message, coverImageId: imageId });
+			throw e;
+		}
+		return { coverImageId: imageId };
 	},
 
 	refresh: async ({ locals, params }) => {

@@ -5,6 +5,7 @@ import { logHasSecret, sealedFromMe } from '../sealed';
 import { localDay } from '../../day';
 import { parseObject } from '../../json';
 import type { Item } from '../../db/schema';
+import type { LogPhoto } from '$lib/images';
 import { EPISODE_ORDER, parseLogEpisodes, type LogEpisodes } from '$lib/episodes';
 import { canDeleteItem, getItem } from './crud';
 import { logEpisodesSql } from './logs';
@@ -102,6 +103,8 @@ export interface HouseholdLog {
 	location: string | null;
 	custom: Record<string, unknown>;
 	episodes: LogEpisodes | null;
+	/** Empty while sealed from the viewer */
+	images: LogPhoto[];
 	/** The game night this log is for */
 	playId: number | null;
 	/** An imported last.fm log: how many tracks it covers */
@@ -191,6 +194,9 @@ export function householdProgress(
 			json_extract(l.external, '$.lastfm.plays') AS fmPlays, ${logHasSecret('l')} AS secret
 		 FROM item_logs l WHERE l.item_id = ? AND l.user_id = ? ORDER BY l.date DESC, l.id DESC LIMIT 50`
 	);
+	const photosOf = sqlite.prepare(
+		'SELECT id, kind, path, thumb_path AS thumbPath, source_url AS sourceUrl FROM images WHERE log_id = ? ORDER BY id'
+	);
 	const logCount = sqlite.prepare('SELECT COUNT(*) AS n FROM item_logs WHERE item_id = ? AND user_id = ?');
 	const playsOf = sqlite.prepare(
 		'SELECT COALESCE(SUM(plays), 0) AS n FROM lastfm_albums WHERE item_id = ? AND user_id = ?'
@@ -208,7 +214,10 @@ export function householdProgress(
 	const out: HouseholdProgress[] = [];
 	for (const p of people) {
 		const logs = (
-			logsOf.all(item.id, p.userId) as (Omit<HouseholdLog, 'custom' | 'episodes' | 'external' | 'sealed'> & {
+			logsOf.all(item.id, p.userId) as (Omit<
+				HouseholdLog,
+				'custom' | 'episodes' | 'external' | 'images' | 'sealed'
+			> & {
 				custom: string;
 				ep: string;
 				fmPlays: number | null;
@@ -218,6 +227,7 @@ export function householdProgress(
 			...l,
 			...(p.sealed ? { rating: null, notes: null } : {}),
 			custom: p.sealed ? {} : parseObject(custom),
+			images: p.sealed ? [] : (photosOf.all(l.id) as LogPhoto[]),
 			episodes: parseLogEpisodes(ep),
 			external: fmPlays ? { lastfm: { plays: fmPlays } } : null,
 			sealed: !!(p.sealed && secret)

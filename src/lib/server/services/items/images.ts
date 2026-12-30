@@ -1,13 +1,17 @@
+import fs from 'node:fs/promises';
 import { asc, eq } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
-import { db, schema } from '../../db';
+import { db, rawDb, schema } from '../../db';
 import {
+	absoluteUploadPath,
+	copyStoredFiles,
 	deleteStoredFiles,
 	storeImageFromUrl,
 	storeUploadedFile,
 	type StoredImage
 } from '../../images/store';
 import type { Image } from '../../db/schema';
+import { sealedFromMe } from '../sealed';
 import { getItem } from './crud';
 import { getOwnedLog } from './logs';
 
@@ -138,4 +142,54 @@ export function setCover(userId: number, itemId: number, imageId: number) {
 	const img = getEditableImage(userId, imageId);
 	if (img.itemId !== itemId) error(400, 'That image belongs to another item');
 	db().update(schema.items).set({ coverImageId: imageId }).where(eq(schema.items.id, itemId)).run();
+}
+
+/** Both photos show the same picture: the same link, or stored files with the same bytes */
+async function samePhoto(a: Image, b: Image) {
+	if (!a.path || !b.path) return !a.path && !b.path && a.sourceUrl === b.sourceUrl;
+	if (a.width !== b.width || a.height !== b.height) return false;
+	try {
+		const [x, y] = await Promise.all([a.path, b.path].map((p) => fs.readFile(absoluteUploadPath(p))));
+		return x.equals(y);
+	} catch {
+		return false; // a file is missing
+	}
+}
+
+/**
+ * Makes a photo on anyone's log of the item its cover; only the list's owner may. The item gets its own
+ * copy, so the cover stays when the log goes. A photo the item already has a copy of is used again.
+ */
+export async function setCoverFromLog(userId: number, itemId: number, imageId: number) {
+	const item = getItem(userId, itemId);
+	if (item.userId !== userId) error(403, "Only the list's owner can do that");
+	const found = rawDb()
+		.prepare(
+			`SELECT ${sealedFromMe('l.user_id')} AS sealed
+			 FROM (SELECT @user AS id) me CROSS JOIN images im
+			 JOIN item_logs l ON l.id = im.log_id JOIN items i ON i.id = l.item_id
+			 WHERE im.id = @image AND i.id = @item`
+		)
+		.get({ user: userId, image: imageId, item: itemId }) as { sealed: number } | undefined;
+	if (!found || found.sealed) error(404, 'Image not found');
+	const photo = db().select().from(schema.images).where(eq(schema.images.id, imageId)).get()!;
+
+	const own = db().select().from(schema.images).where(eq(schema.images.itemId, itemId)).all();
+	for (const img of own) if (await samePhoto(img, photo)) return setCover(userId, itemId, img.id);
+
+	const { id: _id, createdAt: _createdAt, ...values } = photo;
+	const files = photo.path ? await copyStoredFiles(userId, photo.path, photo.thumbPath) : null;
+	try {
+		db().transaction(() => {
+			const copy = db()
+				.insert(schema.images)
+				.values({ ...values, ...files, userId, itemId, logId: null })
+				.returning()
+				.get();
+			setCover(userId, itemId, copy.id);
+		});
+	} catch (e) {
+		if (files) await deleteStoredFiles(files);
+		throw e;
+	}
 }

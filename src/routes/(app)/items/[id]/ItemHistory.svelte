@@ -4,7 +4,6 @@
 	import { page } from '$app/state';
 	import { logEpisodeLabel } from '$lib/episodes';
 	import { formatFieldValue } from '$lib/fields';
-	import { imageSrc } from '$lib/images';
 	import { setlistSections } from '$lib/setlists';
 	import type { SetlistEvent } from '$lib/types';
 	import Icon from '$lib/components/Icon.svelte';
@@ -12,6 +11,7 @@
 	import SameNight from '$lib/components/SameNight.svelte';
 	import ScoreBlock from '$lib/components/ScoreBlock.svelte';
 	import Stamp from '$lib/components/Stamp.svelte';
+	import LogPhotos from './LogPhotos.svelte';
 	import PlayCard from './PlayCard.svelte';
 	import {
 		buildEntries,
@@ -35,6 +35,7 @@
 	} = $props();
 
 	const item = $derived(data.item);
+	const canCover = $derived(data.category.access === 'owner');
 
 	/** History filter, kept in the URL: everyone | me | <userId> */
 	const played = $derived(
@@ -101,6 +102,8 @@
 					meId={data.meId}
 					ownLogId={data.logs.find((l) => l.playId === e.play.id)?.id ?? null}
 					logFields={data.logFields}
+					{canCover}
+					{form}
 					{onopenimage}
 				/>
 			{:else if !e.mine}
@@ -148,6 +151,7 @@
 					{#if other.notes}<p class="mt-2 text-sm break-words whitespace-pre-line">
 							{other.notes}
 						</p>{/if}
+					<LogPhotos images={other.images} {canCover} {form} {onopenimage} />
 				</li>
 			{:else}
 				{@const log = e.log}
@@ -250,20 +254,7 @@
 							<SameNight logId={log.id} />
 						</div>
 					{/if}
-					{#if log.images.length}
-						<div class="mt-3 flex flex-wrap gap-2">
-							{#each log.images as img (img.id)}
-								<button
-									type="button"
-									class="h-20 w-20 overflow-hidden rounded-[10px] bg-surface-2"
-									aria-label="View photo"
-									onclick={() => onopenimage(imageSrc(img, 'full'))}
-								>
-									<img src={imageSrc(img)} alt="" loading="lazy" class="h-full w-full object-cover" />
-								</button>
-							{/each}
-						</div>
-					{/if}
+					<LogPhotos images={log.images} {canCover} {form} {onopenimage} />
 				</li>
 			{/if}
 		{/each}

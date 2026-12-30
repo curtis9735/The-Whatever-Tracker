@@ -5,6 +5,11 @@ export interface ImageRef {
 	sourceUrl: string | null;
 }
 
+/** A photo on a log, as the item page shows it */
+export interface LogPhoto extends ImageRef {
+	id: number;
+}
+
 /** Browser URL for an image row. Thumbnails are used in lists and grids. */
 export function imageSrc(img: ImageRef | null | undefined, size: 'thumb' | 'full' = 'thumb'): string | null {
 	if (!img) return null;

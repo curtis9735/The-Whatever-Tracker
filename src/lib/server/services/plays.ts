@@ -17,7 +17,7 @@ import {
 	type PlayPlayer,
 	type PlayResult
 } from '$lib/plays';
-import type { ImageRef } from '$lib/images';
+import type { LogPhoto } from '$lib/images';
 import { listAccess } from './access';
 import { getCategoryById } from './categories';
 import { logHasSecret, sealedFromMe } from './sealed';
@@ -332,7 +332,7 @@ export interface PlayLog {
 	location: string | null;
 	price: number | null;
 	custom: Record<string, unknown>;
-	images: ImageRef[];
+	images: LogPhoto[];
 	/** It has a rating, notes or photos the viewer can't see yet (sealed.ts) */
 	sealed: boolean;
 }
@@ -367,7 +367,7 @@ export function itemPlays(viewerId: number, itemId: number): ItemPlay[] {
 		secret: number;
 	})[];
 	const images = sqlite.prepare(
-		'SELECT kind, path, thumb_path AS thumbPath, source_url AS sourceUrl FROM images WHERE log_id = ? ORDER BY id'
+		'SELECT id, kind, path, thumb_path AS thumbPath, source_url AS sourceUrl FROM images WHERE log_id = ? ORDER BY id'
 	);
 	return rows.map((r) => {
 		const play = toPlay(r);
@@ -384,7 +384,7 @@ export function itemPlays(viewerId: number, itemId: number): ItemPlay[] {
 						price: l.userId === viewerId ? l.price : null,
 						...(sealed ? { rating: null, notes: null } : {}),
 						custom: sealed ? {} : parseObject(custom),
-						images: sealed ? [] : (images.all(l.id) as ImageRef[]),
+						images: sealed ? [] : (images.all(l.id) as LogPhoto[]),
 						sealed: hidden
 					};
 				})

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { formatFieldValue } from '$lib/fields';
-	import { imageSrc } from '$lib/images';
 	import { headline, standings } from '$lib/plays';
 	import Icon from '$lib/components/Icon.svelte';
 	import ScoreBlock from '$lib/components/ScoreBlock.svelte';
 	import Stamp from '$lib/components/Stamp.svelte';
+	import LogPhotos from './LogPhotos.svelte';
 	import { ownPlace, writtenLogs } from './item-page';
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 
 	// One game night, shown once for the household, with what each person added to their log of it
 	let {
@@ -14,12 +14,16 @@
 		meId,
 		ownLogId,
 		logFields,
+		canCover,
+		form,
 		onopenimage
 	}: {
 		play: PageData['plays'][number];
 		meId: number;
 		ownLogId: number | null;
 		logFields: PageData['logFields'];
+		canCover: boolean;
+		form: ActionData;
 		onopenimage: (src: string | null) => void;
 	} = $props();
 
@@ -75,20 +79,7 @@
 			{#if l.price !== null}
 				<p class="mt-1 text-xs text-muted">Price paid: {l.price}</p>
 			{/if}
-			{#if l.images.length}
-				<div class="mt-2 flex flex-wrap gap-2">
-					{#each l.images as img, i (i)}
-						<button
-							type="button"
-							class="h-20 w-20 overflow-hidden rounded-[10px] bg-surface-2"
-							aria-label="View photo"
-							onclick={() => onopenimage(imageSrc(img, 'full'))}
-						>
-							<img src={imageSrc(img)} alt="" loading="lazy" class="h-full w-full object-cover" />
-						</button>
-					{/each}
-				</div>
-			{/if}
+			<LogPhotos images={l.images} {canCover} {form} {onopenimage} />
 		</div>
 	{/each}
 
