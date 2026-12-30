@@ -76,9 +76,6 @@
 				</p>
 			{/each}
 			{#if l.notes}<p class="mt-1 whitespace-pre-line">{l.notes}</p>{/if}
-			{#if l.price !== null}
-				<p class="mt-1 text-xs text-muted">Price paid: {l.price}</p>
-			{/if}
 			<LogPhotos images={l.images} {canCover} {form} {onopenimage} />
 		</div>
 	{/each}

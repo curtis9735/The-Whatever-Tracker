@@ -6,15 +6,22 @@
  * These are SQL building blocks: the query needs `me` (see access.ts) and the items table as `i`.
  */
 
+import { PRIVATE_KEYS_SQL } from './price';
+
 /** Someone's rating of item `i` (the owner's is on the item, everyone else's in item_progress) */
 const ratingOf = (who: string) =>
 	`IIF(${who} = i.user_id, i.rating, (SELECT sp.rating FROM item_progress sp WHERE sp.item_id = i.id AND sp.user_id = ${who}))`;
 
-/** Log `l` has notes, a filled custom field or a photo */
+/** Log `l` has a price on it (price.ts) */
+export const logHasPrice = (l: string) =>
+	`EXISTS (SELECT 1 FROM json_each(IIF(json_valid(${l}.custom), ${l}.custom, '{}')) pj
+		WHERE pj.key IN (${PRIVATE_KEYS_SQL}) AND pj.type != 'null' AND pj.value IS NOT '')`;
+
+/** Log `l` has notes, a filled custom field or a photo. A price alone isn't writing: it is never shown. */
 export const logHasWriting = (l: string) =>
 	`(COALESCE(TRIM(${l}.notes), '') != ''
 		OR EXISTS (SELECT 1 FROM json_each(IIF(json_valid(${l}.custom), ${l}.custom, '{}')) sj
-			WHERE sj.type != 'null' AND sj.value IS NOT '' AND NOT (sj.type = 'array' AND sj.value = '[]'))
+			WHERE sj.key NOT IN (${PRIVATE_KEYS_SQL}) AND sj.type != 'null' AND sj.value IS NOT '' AND NOT (sj.type = 'array' AND sj.value = '[]'))
 		OR EXISTS (SELECT 1 FROM images sm WHERE sm.log_id = ${l}.id))`;
 
 /** Log `l` has something that sealing hides: a rating or writing */

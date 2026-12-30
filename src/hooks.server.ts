@@ -15,6 +15,7 @@ import { recovery } from '$lib/server/recovery';
 import { isCrossSiteWrite } from '$lib/server/csrf';
 import { startBackupScheduler } from '$lib/server/backup';
 import { migrateRatingsToLogs } from '$lib/server/services/ratings-migration';
+import { migratePriceToField } from '$lib/server/services/price-migration';
 import { startReleaseScheduler } from '$lib/server/services/releases';
 import { startLastfmScheduler } from '$lib/server/services/lastfm-sync';
 import { startListenbrainzScheduler } from '$lib/server/services/listenbrainz-sync';
@@ -34,6 +35,12 @@ export const init: ServerInit = async () => {
 			'[migrate] moving ratings and notes onto logs failed; it will try again at the next start',
 			e
 		);
+	}
+	// Once: "Price paid" becomes a log field of each list (after a backup of the database)
+	try {
+		migratePriceToField();
+	} catch (e) {
+		console.error('[migrate] making price paid a list field failed; it will try again at the next start', e);
 	}
 	// Leftover import uploads older than a day
 	for (const f of fs.readdirSync(c.tmpDir)) {

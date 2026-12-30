@@ -200,7 +200,6 @@
 						</p>
 					{/each}
 					{#if log.notes}<p class="mt-2 text-sm break-words whitespace-pre-line">{log.notes}</p>{/if}
-					{#if log.price !== null}<p class="mt-1 text-xs text-muted">Price paid: {log.price}</p>{/if}
 					{#if sl}
 						<!-- The newest show's setlist is open; older ones expand on tap -->
 						<details class="mt-3 rounded-[14px] bg-bg p-3 text-sm break-words" open={li === 0}>

@@ -27,7 +27,9 @@ function fieldSchema(def: Pick<FieldDef, 'type' | 'options' | 'label'>) {
 			return z.preprocess(
 				(v) => {
 					const s = blankToUndefined(v);
-					return s === undefined ? undefined : Number(s);
+					if (s === undefined) return undefined;
+					// "12,50" is how much of the world writes it. Not "1,000", which could be a thousand.
+					return Number(typeof s === 'string' && /^-?\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s);
 				},
 				z.number({ error: `${def.label} must be a number` }).optional()
 			);
@@ -93,6 +95,19 @@ export function parseCustomFields(
 		}
 	}
 	return { values, error: null };
+}
+
+/**
+ * What a form sent, plus the stored values of fields the list no longer has. The form can't send those,
+ * and they must outlast an edit: adding the field again brings them back.
+ */
+export function keepRemovedFields(
+	stored: Record<string, unknown>,
+	defs: Pick<FieldDef, 'key'>[],
+	sent: Record<string, unknown>
+): Record<string, unknown> {
+	const known = new Set(defs.map((d) => d.key));
+	return { ...Object.fromEntries(Object.entries(stored).filter(([k]) => !known.has(k))), ...sent };
 }
 
 export function formatFieldValue(def: Pick<FieldDef, 'type' | 'unit'>, value: unknown): string {

@@ -1,6 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { cfg } from '../config';
+import { backUpBefore } from '../backup';
 import { rawDb } from '../db';
 import { reindexItem } from '../search/local';
 import { localDay, refreshAverageRating, refreshLastLogged } from './items';
@@ -54,25 +52,6 @@ export interface RatingsMigrationResult {
 	backup: string | null;
 }
 
-function stamp(d: Date) {
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
-}
-
-/** Copies the database next to the daily backups, under a name they don't prune. Returns the path. */
-function backUpFirst(now: Date): string | null {
-	const sqlite = rawDb();
-	if (!sqlite.prepare('SELECT 1 FROM items LIMIT 1').get()) return null; // a new install has nothing to protect
-	const { backupsDir } = cfg();
-	fs.mkdirSync(backupsDir, { recursive: true });
-	const file = path.join(backupsDir, `tracker-before-ratings-${stamp(now)}.db`);
-	if (!fs.existsSync(file)) {
-		sqlite.prepare('VACUUM INTO ?').run(file);
-		console.log(`[migrate] wrote ${file}`);
-	}
-	return file;
-}
-
 /** Appends `text` to a log's notes (a blank line between), unless they already say it */
 function withNote(current: string | null, text: string) {
 	if (!current?.trim()) return text;
@@ -95,7 +74,7 @@ export function migrateRatingsToLogs(now = new Date()): RatingsMigrationResult {
 		backup: null
 	};
 	if (done) return result;
-	result.backup = backUpFirst(now);
+	result.backup = backUpBefore('ratings', now);
 
 	const holders = sqlite
 		.prepare(

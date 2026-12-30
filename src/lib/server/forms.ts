@@ -110,9 +110,6 @@ export function parseLogForm(
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'Pick a valid date.' };
 	const custom = parseCustomFields(logFields, form, 'lf_');
 	if (custom.error) return { ok: false, error: custom.error };
-	const priceRaw = str(form, 'log_price', 20);
-	const price = priceRaw === null ? null : Number(priceRaw.replace(',', '.'));
-	if (price !== null && !Number.isFinite(price)) return { ok: false, error: 'Price must be a number.' };
 
 	// `log_external` present but empty clears it; absent leaves it untouched
 	let external: Record<string, unknown> | null | undefined = undefined;
@@ -134,7 +131,6 @@ export function parseLogForm(
 			rating: parseRatingInput(form.get('log_rating')),
 			notes: str(form, 'log_notes', 20000),
 			location: str(form, 'log_location', 300),
-			price,
 			custom: custom.values,
 			external
 		}

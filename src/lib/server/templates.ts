@@ -1,4 +1,5 @@
 import type { FieldScope, FieldType, StatusDef } from '$lib/types';
+import { PRICE_FIELD } from './services/price';
 
 export interface TemplateField {
 	key: string;
@@ -132,7 +133,8 @@ export const TEMPLATES: CategoryTemplate[] = [
 		providerKinds: ['lastfm:artist', 'setlistfm:setlist'],
 		fields: [
 			{ key: 'with', label: 'Went with', type: 'text', scope: 'log' },
-			{ key: 'opener', label: 'Opening act', type: 'text', scope: 'log' }
+			{ key: 'opener', label: 'Opening act', type: 'text', scope: 'log' },
+			PRICE_FIELD
 		]
 	},
 	{
@@ -181,7 +183,8 @@ export const TEMPLATES: CategoryTemplate[] = [
 			{ key: 'price', label: 'Price', type: 'number' },
 			{ key: 'nose', label: 'Nose', type: 'longtext', scope: 'log' },
 			{ key: 'palate', label: 'Palate', type: 'longtext', scope: 'log' },
-			{ key: 'finish', label: 'Finish', type: 'longtext', scope: 'log' }
+			{ key: 'finish', label: 'Finish', type: 'longtext', scope: 'log' },
+			PRICE_FIELD
 		]
 	},
 	{
@@ -203,7 +206,8 @@ export const TEMPLATES: CategoryTemplate[] = [
 				label: 'Color',
 				type: 'select',
 				options: ['Red', 'White', 'Rosé', 'Orange', 'Sparkling', 'Dessert', 'Fortified']
-			}
+			},
+			PRICE_FIELD
 		]
 	},
 	{
@@ -230,7 +234,8 @@ export const TEMPLATES: CategoryTemplate[] = [
 				options: ['Fresh', 'Soft', 'Semi-soft', 'Semi-hard', 'Hard', 'Blue']
 			},
 			{ key: 'producer', label: 'Producer', type: 'text' },
-			{ key: 'pairing', label: 'Paired with', type: 'text', scope: 'log' }
+			{ key: 'pairing', label: 'Paired with', type: 'text', scope: 'log' },
+			PRICE_FIELD
 		]
 	},
 	{
@@ -246,7 +251,8 @@ export const TEMPLATES: CategoryTemplate[] = [
 			{ key: 'peppers', label: 'Peppers', type: 'text' },
 			{ key: 'heat', label: 'Heat (1–10)', type: 'number', showOnCard: true },
 			{ key: 'origin', label: 'Origin', type: 'text' },
-			{ key: 'eaten_with', label: 'Eaten with', type: 'text', scope: 'log' }
+			{ key: 'eaten_with', label: 'Eaten with', type: 'text', scope: 'log' },
+			PRICE_FIELD
 		]
 	},
 	{

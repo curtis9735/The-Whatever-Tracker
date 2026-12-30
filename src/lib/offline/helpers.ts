@@ -19,7 +19,8 @@ export interface QueuedLog {
 	rating: number | null;
 	notes: string | null;
 	location: string | null;
-	price: number | null;
+	/** Only on entries queued by an older version; new ones keep the price with `custom` */
+	price?: number | null;
 	/** The list's own log fields, by form name (lf_…); absent on entries saved before these were kept */
 	custom?: Record<string, string[]>;
 }
@@ -74,15 +75,13 @@ export function newEntryId() {
 export function entryFromForm(
 	form: FormData,
 	today = todayLocal()
-): Pick<QueuedLog, 'date' | 'rating' | 'notes' | 'location' | 'price' | 'custom'> {
+): Pick<QueuedLog, 'date' | 'rating' | 'notes' | 'location' | 'custom'> {
 	const text = (name: string, max: number) => {
 		const v = String(form.get(name) ?? '').trim();
 		return v ? v.slice(0, max) : null;
 	};
 	const date = text('log_date', 10);
 	const rating = Number(String(form.get('log_rating') ?? '').trim() || NaN);
-	const priceText = text('log_price', 20);
-	const price = priceText === null ? null : Number(priceText.replace(',', '.'));
 	// A pick-several field has one entry per value
 	const custom: Record<string, string[]> = {};
 	for (const [name, value] of form) {
@@ -94,8 +93,7 @@ export function entryFromForm(
 		date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today,
 		rating: Number.isFinite(rating) ? Math.min(Math.max(Math.round(rating), 1), 10) : null,
 		notes: text('log_notes', 20000),
-		location: text('log_location', 300),
-		price: price !== null && Number.isFinite(price) ? price : null
+		location: text('log_location', 300)
 	};
 }
 

@@ -312,7 +312,6 @@ export interface SharedLog {
 	rating: number | null;
 	notes: string | null;
 	location: string | null;
-	price: number | null;
 	/** "S2 E5 · Name" for a show's episodes */
 	episodes: string | null;
 	fields: { label: string; value: string }[];
@@ -391,7 +390,7 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 	const logWhere = "l.item_id = ? AND l.user_id = ? AND l.source IS NOT 'lastfm'";
 	const logRows = sqlite
 		.prepare(
-			`SELECT l.id, l.date, l.rating, l.notes, l.location, l.price, l.custom, l.external,
+			`SELECT l.id, l.date, l.rating, l.notes, l.location, l.custom, l.external,
 				${logEpisodesSql('l')} AS ep
 			 FROM item_logs l WHERE ${logWhere} ORDER BY l.date DESC, l.id DESC LIMIT ?`
 		)
@@ -401,7 +400,6 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 		rating: number | null;
 		notes: string | null;
 		location: string | null;
-		price: number | null;
 		custom: string;
 		external: string | null;
 		ep: string | null;
@@ -429,7 +427,6 @@ export function viewSharedItem(token: string, itemId: number, now = Date.now()):
 			rating: l.rating,
 			notes: l.notes,
 			location: l.location,
-			price: l.price,
 			episodes: logEpisodeLabel(parseLogEpisodes(l.ep)),
 			fields: s.logFields
 				.filter((f) => filled(f, lc))

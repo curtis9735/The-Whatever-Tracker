@@ -100,8 +100,7 @@ addLog(
 		rating: 80,
 		notes: 'Smoke and seaweed',
 		location: 'The Snug',
-		price: 12.5,
-		custom: { nose: 'Peat', palate: 'Brine', finish: 'Long' }
+		custom: { nose: 'Peat', palate: 'Brine', finish: 'Long', price_paid: 12.5 }
 	},
 	whiskeyCat.statuses
 );
@@ -118,7 +117,13 @@ rawDb()
 addLog(
 	partner.id,
 	lagavulin.id,
-	{ date: '2026-10-13', rating: 30, notes: 'PARTNER-LOG-NOTE', location: 'PARTNER-PLACE', price: 777 },
+	{
+		date: '2026-10-13',
+		rating: 30,
+		notes: 'PARTNER-LOG-NOTE',
+		location: 'PARTNER-PLACE',
+		custom: { price_paid: 777 }
+	},
 	whiskeyCat.statuses
 );
 const partnerLog = rawDb()
@@ -285,11 +290,12 @@ describe('what a visitor sees', () => {
 			rating: 80,
 			notes: 'Smoke and seaweed',
 			location: 'The Snug',
-			price: 12.5,
 			fields: [
 				{ label: 'Nose', value: 'Peat' },
 				{ label: 'Palate', value: 'Brine' },
-				{ label: 'Finish', value: 'Long' }
+				{ label: 'Finish', value: 'Long' },
+				// The owner's own price, as a field like the rest
+				{ label: 'Price paid', value: '12.5' }
 			]
 		});
 		const text = JSON.stringify(item);

@@ -6,7 +6,7 @@ A self-hosted tracker for anything: movies, TV, video games, board games, books,
 
 - **Lists for anything.** Movies, TV, games, board games, books, music, concerts, whiskey, or your own, with templates, custom fields and custom statuses.
 - **One search bar.** Matches from your own lists and every connected source (TMDB, IGDB, BoardGameGeek, Open Library, last.fm, MusicBrainz, setlist.fm) at once, plus barcode scanning.
-- **Items with history.** Dated logs with their own rating, notes, place, price and photos. An item's rating is the average of the ratings on your logs, and its description is text everyone on the list shares.
+- **Items with history.** Dated logs with their own rating, notes, place, photos and whatever fields the list gives a log. An item's rating is the average of the ratings on your logs, and its description is text everyone on the list shares.
 - **TV episode tracking**, **Watching now** check-ins, and **Plex auto check-in**.
 - **Calendar** of upcoming episodes, movies and games, with a downloadable `.ics` file.
 - **Journal** of everything you've logged, and a **Year in review**.
@@ -160,7 +160,7 @@ On Android, open **Me** and tap **Install app**. On iPhone, open the site in Saf
 - **Default view:** under **Default view** in List settings, pick **Grid**, **List**, or **Shows** (concert lists only). It's per person, and you can still switch at the top of the list.
 - **Ratings:** you rate a log, with a whole number from 1 to 10 (tap a number to rate, **Clear** to remove it). An item's rating is the average of the ratings on _your own_ logs of it, episode logs included, so two logs rated 1 and 10 make it 5.5/10. It shows one decimal only when it isn't a whole number (8/10, 5.5/10). There is nothing to rate on an item directly: its page shows the average, read-only ("5.5/10 · avg of 2"), and the edit form and Bulk edit have no rating. Each person's average is their own, so on a shared list you each get yours, and Compare uses them.
 - **Description:** the text box on an item is its **Description**, shared with everyone who can see the item and editable by anyone who can edit it. Sources (TMDB, Open Library…) fill it when it is empty, and a refresh never replaces one you wrote yourself. There are no personal notes on an item: write them on a log.
-- **Logs:** add one from the item's page, or with **Log it** in search (date, rating and notes). Each log has a date, a rating for that time, a place, a price, notes, photos and the list's log fields. Logging something that was in a "planned" status (wishlist, to watch) moves it to the first "done" status automatically.
+- **Logs:** add one from the item's page, or with **Log it** in search (date, rating and notes). Each log has a date, a rating for that time, a place, notes, photos and the list's log fields. Logging something that was in a "planned" status (wishlist, to watch) moves it to the first "done" status automatically. **Price paid** is one of those fields: new Whiskey, Wine, Cheese, Hot Sauces and Concerts lists start with it, and any list can add, rename or remove it in its settings. What you paid is shown only to you (and on your own list's share link).
 - **Photos:** take a picture with your phone's camera, upload one, or paste a link. Photos are resized and stripped of location data on the server. Links are copied to the NAS by default so they never break.
 
 ### Adding things
@@ -236,7 +236,7 @@ On a board game's page, anyone who can see the list can press **Play**. One pers
 - Players are the people the list is shared with, plus guests by name. The next game starts with the same setup. A first game takes co-op or teams from BoardGameGeek, when it says so (items added before this may need their details refreshed).
 - The game in progress is kept on the phone until it is saved, so closing the app or losing the connection doesn't lose it.
 - A saved game appears once in **History**, with a **Household record** above it. Each household member who played gets their own log, to add a rating and notes to. Guests don't.
-- Whoever saved it, anyone who played and the list's owner can change or delete it. A log with its own rating, notes, photos, price or fields is kept.
+- Whoever saved it, anyone who played and the list's owner can change or delete it. A log with its own rating, notes, photos or fields is kept.
 - Share links never show players' names or results.
 
 ### Sharing
@@ -256,9 +256,9 @@ On a board game's page, anyone who can see the list can press **Play**. One pers
 
 **With friends (share links):** **List settings → Share with a link** shows one list to friends who have no account, read-only.
 
-- **What they see:** the list's items with covers, statuses and ratings, plus each item's page (with its description) with its history (dates, ratings, places, prices, notes, log fields and setlists), custom fields and tags. Planned items (Wishlist, Want to see…) sit in their own section below. They see _your_ status, ratings and logs; other household members' progress and logs are never included, and imported listening is shown as a play count, not listed. Only the newest 50 logs of an item are shown.
+- **What they see:** the list's items with covers, statuses and ratings, plus each item's page (with its description) with its history (dates, ratings, places, notes, log fields including your price paid, and setlists), custom fields and tags. Planned items (Wishlist, Want to see…) sit in their own section below. They see _your_ status, ratings and logs; other household members' progress and logs are never included, and imported listening is shown as a play count, not listed. Only the newest 50 logs of an item are shown.
 - **The link:** **Create link**, then **Copy**. It is a long random address (`/s/…`) that only you, the list's owner, can create or change. **Make a new link** replaces it (the old one stops working at once), **Turn off** removes it, and **Expires** can end it in 7 or 30 days or after a date you pick. The settings page shows how many times it was opened and when last.
-- **Good to know:** anyone with the link can see the list, its descriptions, log notes, places and prices, so only send it to people you trust. They can't change anything, the pages ask search engines not to list them, and the address isn't passed on to other sites.
+- **Good to know:** anyone with the link can see the list, its descriptions, log notes, places and what you paid, so only send it to people you trust. They can't change anything, the pages ask search engines not to list them, and the address isn't passed on to other sites.
 
 ### Listening
 
@@ -280,7 +280,7 @@ Bring in what you listen to. Each album becomes an item, and each day you played
 - **Sync now / hourly:** after the import, new plays are read every hour (or once a day if you prefer, under **Sync settings**). **Sync now** does it at once, but not while one is running and at most once a minute. Each sync looks back two days and, once a day, two weeks, so plays your phone submits late still land on the right day without doubling anything.
 - **In the Journal:** by default each listening day is one row, "🎧 Listened to 7 albums · 84 tracks", with up to 4 covers, which opens that day's albums, and it counts as one entry in the stats, streak and heatmap. Pick **Grouped by day**, **Every album** or **Hidden** under **Me → Your listening → Sync settings**, or with the selector on the Journal page (it appears once you have imported listening). Recent activity on the home page leaves listening out.
 - **Most played:** a list of albums can be sorted by **Most played** (your own plays).
-- **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete all imported listening** covers all three sources: it removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't changed, then disconnects last.fm and ListenBrainz. An imported day you've added a rating, note, place, price, custom field, photo or anything else to is kept as an ordinary log, along with its album. Songs you play on Plex keep arriving while **Music plays** is on. Albums you already had stay.
+- **Stop syncing:** forgets your username and keeps everything imported. Connecting again resumes without duplicates. **Delete all imported listening** covers all three sources: it removes the listening logs, gives back the statuses the import changed, and removes albums the import added that you haven't changed, then disconnects last.fm and ListenBrainz. An imported day you've added a rating, note, place, custom field, photo or anything else to is kept as an ordinary log, along with its album. Songs you play on Plex keep arriving while **Music plays** is on. Albums you already had stay.
 - **Albums you delete stay deleted:** a later play doesn't bring them back. **Me → Your listening** shows how many there are, with a **Re-add them** button that restores them, with logs for every day you played them.
 - **Albums from search:** a list with **Music** ticked looks albums up on MusicBrainz (free) and, with a Pro key, last.fm. Adding an album the list already has opens it.
 

@@ -60,24 +60,27 @@ describe('entryFromForm', () => {
 					log_rating: '7',
 					log_notes: ' great ',
 					log_location: 'Home',
-					log_price: '12,5'
+					lf_price_paid: '12,5'
 				})
 			)
-		).toEqual({ date: '2026-10-01', rating: 7, notes: 'great', location: 'Home', price: 12.5 });
+		).toEqual({
+			date: '2026-10-01',
+			rating: 7,
+			notes: 'great',
+			location: 'Home',
+			custom: { lf_price_paid: ['12,5'] }
+		});
 	});
 	it('falls back to today, and leaves empty fields out', () => {
 		expect(entryFromForm(form({ log_date: 'nope', log_rating: '' }), '2026-01-02')).toEqual({
 			date: '2026-01-02',
 			rating: null,
 			notes: null,
-			location: null,
-			price: null
+			location: null
 		});
 	});
-	it('keeps the rating between 1 and 10 and ignores a price that is not a number', () => {
-		const e = entryFromForm(form({ log_rating: '99', log_price: 'free' }));
-		expect(e.rating).toBe(10);
-		expect(e.price).toBeNull();
+	it('keeps the rating between 1 and 10', () => {
+		expect(entryFromForm(form({ log_rating: '99' })).rating).toBe(10);
 	});
 	it("keeps the list's own log fields, with every value of a pick-several one", () => {
 		const f = form({ lf_nose: ' Smoke ', lf_palate: '  ', cf_region: 'Islay' });
@@ -118,8 +121,7 @@ const q = (id: string, createdAt: number): QueuedLog => ({
 	date: '2026-10-01',
 	rating: null,
 	notes: null,
-	location: null,
-	price: null
+	location: null
 });
 
 function run(entries: QueuedLog[], statuses: Record<string, number | 'network'>) {
@@ -230,6 +232,15 @@ describe('sendWaiting', () => {
 		expect(bodies[0].custom).toEqual({ lf_serve: ['Neat', 'Water'] });
 		expect(bodies[1]).not.toHaveProperty('custom');
 		expect(stored.size).toBe(0);
+		vi.unstubAllGlobals();
+	});
+
+	it('still sends the price of an entry queued by an older version', async () => {
+		const bodies: Record<string, unknown>[] = [];
+		const runtime = await sender((b) => (bodies.push(b), 200));
+		stored.set('a', { ...q('a', 1), price: 12.5 });
+		await runtime.sendWaiting();
+		expect(bodies[0].price).toBe(12.5);
 		vi.unstubAllGlobals();
 	});
 

@@ -58,12 +58,7 @@ function household(sealed = true) {
 type House = ReturnType<typeof household>;
 
 const log = (h: House, userId: number, rating: number | null, notes: string | null, itemId = h.item.id) =>
-	addLog(
-		userId,
-		itemId,
-		{ date: '2026-10-01', rating, notes, location: 'Islaybar', price: null, custom: {} },
-		h.statuses
-	);
+	addLog(userId, itemId, { date: '2026-10-01', rating, notes, location: 'Islaybar', custom: {} }, h.statuses);
 
 const other = (viewerId: number, personId: number, itemId: number) =>
 	getItemDetail(viewerId, itemId).members.find((m) => m.userId === personId)!;

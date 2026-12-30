@@ -20,7 +20,6 @@
 			rating?: number | null;
 			notes?: string | null;
 			location?: string | null;
-			price?: number | null;
 			custom?: Record<string, unknown>;
 		};
 		dateDefault: string;
@@ -74,11 +73,5 @@
 	<div>
 		<label class="label" for="log_notes">Notes</label>
 		<textarea class="input" id="log_notes" name="log_notes" rows="3">{values.notes ?? ''}</textarea>
-	</div>
-	<div class="sm:w-1/2">
-		<label class="label" for="log_price"
-			>Price paid <span class="font-normal text-muted">(optional)</span></label
-		>
-		<input class="input" id="log_price" name="log_price" inputmode="decimal" value={values.price ?? ''} />
 	</div>
 </div>

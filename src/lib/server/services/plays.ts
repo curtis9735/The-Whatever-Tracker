@@ -20,7 +20,8 @@ import {
 import type { LogPhoto } from '$lib/images';
 import { listAccess } from './access';
 import { getCategoryById } from './categories';
-import { logHasSecret, sealedFromMe } from './sealed';
+import { logHasPrice, logHasSecret, sealedFromMe } from './sealed';
+import { withoutPrivate } from './price';
 import { addLog, getItem, refreshAverageRating, refreshLastLogged } from './items';
 
 /*
@@ -302,7 +303,7 @@ function dropLog(playId: number, userId: number, itemId: number, place: string |
 	sqlite
 		.prepare(
 			`DELETE FROM item_logs WHERE ${where} AND NOT ${logHasSecret('item_logs')} AND price IS NULL
-			 AND (location IS NULL OR location IS ?)`
+			 AND NOT ${logHasPrice('item_logs')} AND (location IS NULL OR location IS ?)`
 		)
 		.run(playId, userId, place);
 	sqlite.prepare(`UPDATE item_logs SET play_id = NULL WHERE ${where}`).run(playId, userId);
@@ -330,7 +331,6 @@ export interface PlayLog {
 	rating: number | null;
 	notes: string | null;
 	location: string | null;
-	price: number | null;
 	custom: Record<string, unknown>;
 	images: LogPhoto[];
 	/** It has a rating, notes or photos the viewer can't see yet (sealed.ts) */
@@ -354,7 +354,7 @@ export function itemPlays(viewerId: number, itemId: number): ItemPlay[] {
 	const logs = sqlite
 		.prepare(
 			`SELECT l.id, l.play_id AS playId, l.user_id AS userId, u.display_name AS name, l.rating, l.notes,
-				l.location, l.price, l.custom, ${sealedFromMe('l.user_id')} AS sealed, ${logHasSecret('l')} AS secret
+				l.location, l.custom, ${sealedFromMe('l.user_id')} AS sealed, ${logHasSecret('l')} AS secret
 			 FROM (SELECT @viewer AS id) me CROSS JOIN item_logs l JOIN items i ON i.id = l.item_id
 			 JOIN users u ON u.id = l.user_id
 			 WHERE l.item_id = @item AND l.play_id IS NOT NULL
@@ -380,10 +380,13 @@ export function itemPlays(viewerId: number, itemId: number): ItemPlay[] {
 					const hidden = !!sealed && !!secret;
 					return {
 						...l,
-						// What someone paid is theirs alone
-						price: l.userId === viewerId ? l.price : null,
 						...(sealed ? { rating: null, notes: null } : {}),
-						custom: sealed ? {} : parseObject(custom),
+						// What someone paid is theirs alone
+						custom: sealed
+							? {}
+							: l.userId === viewerId
+								? parseObject(custom)
+								: withoutPrivate(parseObject(custom)),
 						images: sealed ? [] : (images.all(l.id) as LogPhoto[]),
 						sealed: hidden
 					};

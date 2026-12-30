@@ -17,7 +17,6 @@ export interface LogInput {
 	rating?: number | null;
 	notes?: string | null;
 	location?: string | null;
-	price?: number | null;
 	custom?: Record<string, unknown>;
 	external?: Record<string, unknown> | null;
 }
@@ -65,7 +64,6 @@ export function addLog(
 				rating: input.rating ?? null,
 				notes: input.notes || null,
 				location: input.location || null,
-				price: input.price ?? null,
 				custom: input.custom ?? {},
 				external: input.external ?? null
 			})
@@ -103,7 +101,6 @@ export function updateLog(
 				rating: input.rating ?? null,
 				notes: input.notes || null,
 				location: input.location || null,
-				price: input.price ?? null,
 				custom: input.custom ?? {},
 				...(input.external !== undefined ? { external: input.external } : {})
 			})

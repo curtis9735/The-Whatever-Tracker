@@ -2,6 +2,7 @@ import { rawDb } from '../db';
 import { parseStatuses, safeJson } from '../json';
 import { ME, mine, PROGRESS_JOIN, SEES_LIST, SHARE_JOIN } from '../services/access';
 import { CLOSED_TO_ME, logHasWriting } from '../services/sealed';
+import { withoutPrivate } from '../services/price';
 import type { LocalSearchHit } from '$lib/types';
 import { coverSrc, type ImageColumns } from '$lib/images';
 
@@ -28,6 +29,7 @@ function valuesToText(obj: unknown): string {
 /**
  * The text one item is found by (title, description, tags, custom fields, log notes...). With
  * `onlyWritingOf`, other people's log notes and custom fields are left out (their places stay).
+ * Prices are never in it: the index is shared by everyone who can see the item (price.ts).
  */
 function searchDocument(itemId: number, onlyWritingOf?: number) {
 	const sqlite = rawDb();
@@ -67,7 +69,7 @@ function searchDocument(itemId: number, onlyWritingOf?: number) {
 		valuesToText(safeJson(item.custom, null)),
 		...logs.map((l) =>
 			(onlyWritingOf === undefined || l.userId === onlyWritingOf
-				? [l.notes, l.location, valuesToText(safeJson(l.custom, null))]
+				? [l.notes, l.location, valuesToText(withoutPrivate(safeJson(l.custom, {})))]
 				: [l.location]
 			)
 				.filter(Boolean)

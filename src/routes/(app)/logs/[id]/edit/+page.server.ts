@@ -12,6 +12,7 @@ import {
 } from '$lib/server/services/items';
 import { parseEpisodePick, parseId, parseLogForm, todayIso } from '$lib/server/forms';
 import { isTrackedShow } from '$lib/episodes';
+import { keepRemovedFields } from '$lib/fields';
 import {
 	EpisodeError,
 	episodeForLog,
@@ -91,6 +92,7 @@ export const actions: Actions = {
 				withLog = (id) => setLogEpisode(userId, item.id, id, ep);
 			}
 		}
+		parsed.data.custom = keepRemovedFields(log.custom, logFields, parsed.data.custom ?? {});
 		parsed.data.external = mergeSetlist(log.external, parsed.data.external);
 		updateLog(userId, log.id, parsed.data, { withLog });
 		for (const src of imageSourcesFromForm(form, 'logimg_')) {

@@ -47,7 +47,8 @@
 				{/if}
 			</select>
 		{:else if def.type === 'number'}
-			<input class="input" {id} {name} type="number" step="any" inputmode="decimal" value={value ?? ''} />
+			<!-- Not type="number": browsers drop a decimal comma from those before it can be read -->
+			<input class="input" {id} {name} inputmode="decimal" value={value ?? ''} />
 		{:else if def.type === 'date'}
 			<input class="input" {id} {name} type="date" value={value ?? ''} />
 		{:else if def.type === 'url'}

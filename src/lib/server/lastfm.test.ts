@@ -1517,6 +1517,7 @@ describe('review fixes', () => {
 			Noted: "notes = 'loved it'",
 			Placed: "location = 'Home'",
 			Priced: 'price = 0',
+			'Priced field': `custom = '{"price_paid":0}'`,
 			Field: `custom = '{"format":"Vinyl"}'`,
 			Linked: `external = json_set(external, '$.setlist', 'abc')`,
 			Photo: null,
@@ -1553,7 +1554,7 @@ describe('review fixes', () => {
 			)
 			.all(w.user.id);
 		expect(left).toEqual(
-			['Field', 'Linked', 'Noted', 'Photo', 'Placed', 'Priced', 'Rated'].map((title) => ({
+			['Field', 'Linked', 'Noted', 'Photo', 'Placed', 'Priced', 'Priced field', 'Rated'].map((title) => ({
 				title,
 				source: null,
 				key: null,

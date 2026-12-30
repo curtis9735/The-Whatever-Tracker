@@ -33,6 +33,33 @@ function runBackup(now = new Date()) {
 	for (const b of old) fs.rmSync(path.join(backupsDir, b.name), { force: true });
 }
 
+/**
+ * A copy taken before a one-time change to the data, as tracker-before-<what>-YYYYMMDD.db. That name
+ * isn't one the daily backups use, so they never delete it. Returns the path, or null on a new
+ * install, which has nothing to protect. Throws if the copy can't be written.
+ */
+export function backUpBefore(what: string, now = new Date()): string | null {
+	const sqlite = rawDb();
+	if (!sqlite.prepare('SELECT 1 FROM items LIMIT 1').get()) return null;
+	const { backupsDir } = cfg();
+	fs.mkdirSync(backupsDir, { recursive: true });
+	const file = path.join(backupsDir, `tracker-before-${what}-${stamp(now)}.db`);
+	if (!fs.existsSync(file)) {
+		// Under another name first, so an interrupted write is never taken for the backup
+		const tmp = `${file}.tmp`;
+		fs.rmSync(tmp, { force: true });
+		try {
+			sqlite.prepare('VACUUM INTO ?').run(tmp);
+			fs.renameSync(tmp, file);
+		} catch (e) {
+			fs.rmSync(tmp, { force: true });
+			throw e;
+		}
+		console.log(`[migrate] wrote ${file}`);
+	}
+	return file;
+}
+
 export function listBackups() {
 	const { backupsDir } = cfg();
 	if (!fs.existsSync(backupsDir)) return [];

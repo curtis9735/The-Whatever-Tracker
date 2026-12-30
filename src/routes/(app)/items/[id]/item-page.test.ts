@@ -121,7 +121,6 @@ describe('game card logs', () => {
 			rating: null,
 			notes: null,
 			location: 'Home',
-			price: null,
 			custom: {},
 			images: [],
 			sealed: false,
@@ -129,12 +128,13 @@ describe('game card logs', () => {
 		}) as unknown as Parameters<typeof ownPlace>[0];
 
 	it('shows a log with only a price or a place of its own', () => {
-		const priced = log({ price: 5 });
+		const priced = log({ custom: { price_paid: 0 } });
 		const elsewhere = log({ location: 'The pub' });
 		const plain = log({});
 		const blank = log({ location: null });
 		const play = { place: 'Home', logs: [priced, elsewhere, plain, blank] };
-		expect(writtenLogs(play, [])).toEqual([priced, elsewhere]);
+		const fields = [{ key: 'price_paid' }] as unknown as Parameters<typeof writtenLogs>[1];
+		expect(writtenLogs(play, fields)).toEqual([priced, elsewhere]);
 		expect(ownPlace(elsewhere, play)).toBe('The pub');
 		expect(ownPlace(plain, play)).toBeNull();
 		expect(ownPlace(plain, { place: null })).toBe('Home');

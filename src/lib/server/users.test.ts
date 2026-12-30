@@ -100,7 +100,7 @@ describe('users service', () => {
 			items.addLog(
 				writer.id,
 				item.id,
-				{ date: '2026-10-01', rating: null, notes: text, location: null, price: null, custom: {} },
+				{ date: '2026-10-01', rating: null, notes: text, location: null, custom: {} },
 				list.statuses
 			);
 		};

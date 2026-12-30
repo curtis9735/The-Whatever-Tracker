@@ -7,6 +7,7 @@ import { parseLogForm } from '../forms';
 import { ME, SEES_LIST, SHARE_JOIN } from './access';
 import { getCategoryById, listCategories } from './categories';
 import { addLog, createItem, getItem } from './items';
+import { PRIVATE_LOG_KEYS } from './price';
 
 /*
  * Logging while offline. The phone keeps a short list of item titles (the "catalog") so it can find
@@ -84,6 +85,7 @@ export const offlineLogSchema = z
 		rating: z.number().int().min(1).max(10).nullish(),
 		notes: z.string().max(20000).nullish(),
 		location: z.string().max(300).nullish(),
+		/** Only sent by older versions; the price is now one of `custom` */
 		price: z.number().finite().nullish(),
 		custom: customFields
 	})
@@ -128,9 +130,15 @@ export function saveOfflineLog(userId: number, body: unknown) {
 	if (entry.rating) form.set('log_rating', String(entry.rating));
 	if (entry.notes) form.set('log_notes', entry.notes);
 	if (entry.location) form.set('log_location', entry.location);
-	if (entry.price !== null && entry.price !== undefined) form.set('log_price', String(entry.price));
 	for (const [name, values] of Object.entries(entry.custom ?? {})) {
 		for (const value of values) form.append(name, value);
+	}
+	// Logs queued by an older version carry the price on its own: it goes in the list's price field
+	const priceField = PRIVATE_LOG_KEYS.map((key) =>
+		logFields.find((f) => f.key === key && f.type === 'number')
+	).find((f) => f !== undefined);
+	if (priceField && entry.price !== null && entry.price !== undefined && !form.get(`lf_${priceField.key}`)) {
+		form.set(`lf_${priceField.key}`, String(entry.price));
 	}
 	// A field may have changed since the phone saved this: losing that one beats losing the whole log
 	const fits = logFields.filter((def) => !parseCustomFields([def], form, 'lf_').error);

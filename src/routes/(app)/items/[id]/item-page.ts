@@ -226,7 +226,6 @@ export function writtenLogs(play: Pick<Play, 'logs' | 'place'>, logFields: PageD
 			l.rating !== null ||
 			l.notes ||
 			l.images.length ||
-			l.price !== null ||
 			ownPlace(l, play) ||
 			logFields.some((f) => l.custom[f.key] !== undefined && l.custom[f.key] !== '')
 	);

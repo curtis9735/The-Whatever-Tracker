@@ -193,6 +193,7 @@ export const itemLogs = sqliteTable(
 		rating: integer('rating'),
 		notes: text('notes'),
 		location: text('location'),
+		/** No longer used: prices are the list's "Price paid" log field (price-migration.ts) */
 		price: real('price'),
 		custom: text('custom', { mode: 'json' })
 			.$type<Record<string, unknown>>()

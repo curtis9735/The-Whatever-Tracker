@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db, rawDb, schema } from '../../db';
 import { getCategoryById } from '../categories';
 import { logHasSecret, sealedFromMe } from '../sealed';
+import { withoutPrivate } from '../price';
 import { localDay } from '../../day';
 import { parseObject } from '../../json';
 import type { Item } from '../../db/schema';
@@ -226,7 +227,8 @@ export function householdProgress(
 		).map(({ custom, ep, fmPlays, secret, ...l }) => ({
 			...l,
 			...(p.sealed ? { rating: null, notes: null } : {}),
-			custom: p.sealed ? {} : parseObject(custom),
+			// Everyone here is someone else, and what they paid is theirs alone
+			custom: p.sealed ? {} : withoutPrivate(parseObject(custom)),
 			images: p.sealed ? [] : (photosOf.all(l.id) as LogPhoto[]),
 			episodes: parseLogEpisodes(ep),
 			external: fmPlays ? { lastfm: { plays: fmPlays } } : null,
