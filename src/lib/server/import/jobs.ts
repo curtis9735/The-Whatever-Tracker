@@ -6,8 +6,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cfg } from '../config';
-import { applyPlan, kindsOf, previewPlan, resolveOptions, type Plan } from './plan';
-import type { ImportResult, JobStatus } from '$lib/import/job-types';
+import { applyPlan, kindsOf, previewPlan, resolveOptions, selectFromPlan, type Plan } from './plan';
+import type { ImportResult, ImportSelection, JobStatus } from '$lib/import/job-types';
 import { getSource } from './sources';
 import { readUploads, type UploadedBytes } from './zip';
 import { ImportError } from './yamtrack';
@@ -20,6 +20,8 @@ interface Job {
 	message?: string;
 	/** Lists this upload's import has already made, so running it again goes on in them */
 	lists?: Record<string, number>;
+	/** What a reviewed import was narrowed down to, so running it again writes the same titles */
+	selection?: ImportSelection;
 	at: number;
 }
 
@@ -96,7 +98,12 @@ async function readPlan(userId: number, token: string): Promise<Plan | null> {
 	}
 }
 
-export async function jobStatus(userId: number, token: string): Promise<JobStatus> {
+/** `since` previews a reviewed import as it would be from that day on */
+export async function jobStatus(
+	userId: number,
+	token: string,
+	since: string | null = null
+): Promise<JobStatus> {
 	if (!validToken(token)) return { state: 'expired' };
 	const job = jobs.get(key(userId, token));
 	if (job) {
@@ -106,7 +113,11 @@ export async function jobStatus(userId: number, token: string): Promise<JobStatu
 		return { state: 'error', message: job.message ?? 'The import failed.' };
 	}
 	const plan = await readPlan(userId, token);
-	if (plan) return { state: 'ready', source: plan.source, preview: previewPlan(userId, plan) };
+	if (plan) {
+		const shown = plan.review && since ? selectFromPlan(plan, { since, exclude: [] }) : plan;
+		// The list pickers stay for every kind in the file, even with all of a kind's titles filtered out
+		return { state: 'ready', source: plan.source, preview: previewPlan(userId, shown, kindsOf(plan)) };
+	}
 	// Interrupted by a restart: pick the lookups up again from the saved upload
 	const exists = await fs.stat(files(userId, token).input).then(
 		() => true,
@@ -124,17 +135,33 @@ export async function startApply(
 	userId: number,
 	token: string,
 	asked: Record<string, unknown>,
-	includeUnmatched: boolean
+	includeUnmatched: boolean,
+	selection: ImportSelection = { since: null, exclude: [] }
 ): Promise<void> {
 	if (!validToken(token)) throw new ImportError('The upload expired. Choose the file again.');
 	const running = jobs.get(key(userId, token));
 	if (running && (running.phase === 'importing' || running.phase === 'matching')) return;
 	const plan = await readPlan(userId, token);
 	if (!plan) throw new ImportError('The upload expired. Choose the file again.');
-	const options = resolveOptions(userId, kindsOf(plan), { ...asked, ...running?.lists }, includeUnmatched);
-	const job: Job = { phase: 'importing', done: 0, total: 0, at: Date.now(), lists: running?.lists };
+	// An import that stopped part way goes on with what was chosen then, whatever a reloaded page says
+	const chosen = running?.selection ?? selection;
+	const narrowed = plan.review ? selectFromPlan(plan, chosen) : plan;
+	const options = resolveOptions(
+		userId,
+		kindsOf(narrowed),
+		{ ...asked, ...running?.lists },
+		includeUnmatched
+	);
+	const job: Job = {
+		phase: 'importing',
+		done: 0,
+		total: 0,
+		at: Date.now(),
+		lists: running?.lists,
+		selection: chosen
+	};
 	jobs.set(key(userId, token), job);
-	void applyPlan(userId, plan, options, {
+	void applyPlan(userId, narrowed, options, {
 		onProgress: (done, total) => {
 			job.done = done;
 			job.total = total;

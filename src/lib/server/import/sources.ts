@@ -5,6 +5,7 @@
 
 import { parseGoodreads, resolveGoodreads } from './goodreads';
 import { parseLetterboxd, resolveLetterboxd } from './letterboxd';
+import { parseNetflix, resolveNetflix } from './netflix';
 import { parseTrakt, resolveTrakt } from './trakt';
 import type { Progress } from './matching';
 import type { Plan } from './plan';
@@ -54,8 +55,20 @@ const goodreads: ImportSource<ReturnType<typeof parseGoodreads>> = {
 	resolve: resolveGoodreads
 };
 
+const netflix: ImportSource<ReturnType<typeof parseNetflix>> = {
+	id: 'netflix',
+	label: 'Netflix',
+	instructions:
+		'On netflix.com: Account → Profiles → your profile → Viewing activity → Download all, then upload the CSV here.',
+	accept: '.csv,.zip,text/csv,application/zip',
+	brings:
+		"Movies and episodes you watched, with the day. Netflix doesn't say how much of a title was watched, so the preview lets you leave titles out.",
+	parse: parseNetflix,
+	resolve: resolveNetflix
+};
+
 /** Yamtrack has its own page flow (it needs no lookups) and is listed beside these */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const SOURCES: Record<string, ImportSource<any>> = { letterboxd, trakt, goodreads };
+export const SOURCES: Record<string, ImportSource<any>> = { letterboxd, trakt, goodreads, netflix };
 
 export const getSource = (id: string) => (Object.hasOwn(SOURCES, id) ? SOURCES[id] : null);

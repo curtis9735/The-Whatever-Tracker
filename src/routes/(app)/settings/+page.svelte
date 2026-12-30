@@ -468,7 +468,9 @@
 						><Icon name="download" size={16} /> Export as JSON</a
 					>
 				</div>
-				<p class="mt-2 text-xs text-muted">Imports work with Yamtrack, Letterboxd, Trakt and Goodreads.</p>
+				<p class="mt-2 text-xs text-muted">
+					Imports work with Yamtrack, Letterboxd, Trakt, Goodreads and Netflix.
+				</p>
 				{#if ownLists.length}
 					<div class="mt-4">
 						<p class="mb-2 text-sm text-muted">

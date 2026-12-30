@@ -1,4 +1,4 @@
-// The shared part of the Letterboxd, Trakt and Goodreads imports. A source turns its export
+// The shared part of the Letterboxd, Trakt, Goodreads and Netflix imports. A source turns its export
 // into a Plan (the items, logs, ratings and statuses to write, with each title already matched to its
 // metadata source); this file previews and applies any Plan. Preview and apply share one code path
 // (processItem), so the preview's numbers are exactly what the import then does.
@@ -14,7 +14,14 @@ import { TEMPLATE_BY_KEY } from '../templates';
 import { normTitle } from '$lib/import/sheet';
 import { isTrackedShow } from '$lib/episodes';
 import type { StatusDef } from '$lib/types';
-import type { ImportResult, KindLists, KindTotals, PlanPreview } from '$lib/import/job-types';
+import type {
+	ImportResult,
+	ImportSelection,
+	KindLists,
+	KindTotals,
+	PlanPreview,
+	ReviewTitle
+} from '$lib/import/job-types';
 
 export type { ImportResult, KindLists, KindTotals, PlanPreview };
 
@@ -85,6 +92,8 @@ export interface PlanItem {
 	subtitle?: string | null;
 	/** Values for the list's own fields, used only for fields the target list has (new items only) */
 	custom?: Record<string, string>;
+	/** Days watched that have no log or episode to carry them (a show that wasn't found), for `since` */
+	dates?: string[];
 }
 
 export interface Plan {
@@ -92,6 +101,15 @@ export interface Plan {
 	items: PlanItem[];
 	/** Things worth telling the person (a lookup that was skipped, titles that couldn't be looked up) */
 	warnings: string[];
+	/** The person goes through the titles, and can narrow the import down, before it is saved */
+	review?: boolean;
+	/** Watched episodes of a found show that match none of its episodes (nothing is written for them) */
+	unmatchedEpisodes?: { title: string; date: string | null }[];
+	/**
+	 * A movie watched within this many days of a log the person already had (not from this source) is
+	 * the same viewing, and isn't logged again
+	 */
+	nearDays?: number;
 }
 
 interface ImportOptions {
@@ -99,6 +117,36 @@ interface ImportOptions {
 	lists: Record<string, number | 'new'>;
 	/** Also add titles that weren't found, as plain items without details */
 	includeUnmatched: boolean;
+}
+
+// --- Narrowing down -------------------------------------------------------------------------
+
+/** A real YYYY-MM-DD day, or null */
+export function realDay(value: unknown): string | null {
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+	const t = Date.parse(value);
+	return !Number.isNaN(t) && new Date(t).toISOString().startsWith(value) ? value : null;
+}
+
+/**
+ * The plan without the titles the person left out, and without anything watched before `since` (that
+ * day stays). The plan itself isn't changed.
+ */
+export function selectFromPlan(plan: Plan, selection: ImportSelection): Plan {
+	const excluded = new Set(selection.exclude);
+	const since = selection.since;
+	const kept = (date: string | null) => !since || (date !== null && date >= since);
+	const items = plan.items.flatMap((p) => {
+		if (excluded.has(p.key)) return [];
+		if (!since) return [p];
+		const logs = p.logs.filter((l) => kept(l.date));
+		const episodes = p.episodes.filter((e) => kept(e.date));
+		const dates = p.dates?.filter(kept);
+		if (!logs.length && !episodes.length && !dates?.length) return [];
+		return [{ ...p, logs, episodes, ...(dates ? { dates } : {}) }];
+	});
+	const unmatchedEpisodes = plan.unmatchedEpisodes?.filter((e) => kept(e.date));
+	return { ...plan, items, ...(unmatchedEpisodes ? { unmatchedEpisodes } : {}) };
 }
 
 // --- Target lists ---------------------------------------------------------------------------
@@ -246,7 +294,8 @@ function processItem(
 	ctx: KindCtx,
 	p: PlanItem,
 	dry: boolean,
-	provenance: string
+	provenance: string,
+	nearDays?: number
 ): { delta: Delta; itemId: number | null } {
 	const d = emptyDelta();
 	const existingId = p.ref
@@ -294,14 +343,24 @@ function processItem(
 	// Logs: one per day for the importer. A day that already has a log keeps it, and only its empty
 	// rating or notes are filled in; a rating or note with no date at all is written once.
 	type Have = { id: number | null; date: string; rating: number | null; notes: string | null };
-	const existing: (Have & { undated: number })[] = itemId
+	type Stored = Have & { undated: number; imported: string | null };
+	const existing: Stored[] = itemId
 		? (rawDb()
 				.prepare(
-					`SELECT id, date, rating, notes, json_extract(external, '$.undated') IS NOT NULL AS undated
+					`SELECT id, date, rating, notes, json_extract(external, '$.undated') IS NOT NULL AS undated,
+						json_extract(external, '$.imported') AS imported
 					 FROM item_logs WHERE item_id = ? AND user_id = ? ORDER BY id`
 				)
-				.all(itemId, userId) as (Have & { undated: number })[])
+				.all(itemId, userId) as Stored[])
 		: [];
+	// Only logs that aren't this source's own count, so two days running in the file both stay
+	const loggedNear = (date: string) =>
+		!!nearDays &&
+		p.kind === 'movie' &&
+		existing.some(
+			(l) =>
+				l.imported !== provenance && Math.abs(Date.parse(l.date) - Date.parse(date)) <= nearDays * 86_400_000
+		);
 	const byDate = new Map<string, Have>();
 	for (const l of existing) if (!byDate.has(l.date)) byDate.set(l.date, l);
 	const hadUndated = existing.some((l) => l.undated);
@@ -313,6 +372,10 @@ function processItem(
 			continue;
 		}
 		const have = byDate.get(l.date);
+		if (!have && loggedNear(l.date)) {
+			d.logsSkipped++;
+			continue;
+		}
 		if (!have) {
 			byDate.set(l.date, { id: null, date: l.date, rating: l.rating, notes: l.notes });
 			newLogs.push(l);
@@ -532,13 +595,13 @@ function kindContext(userId: number, kind: string, choice: number | 'new'): Kind
 }
 
 /** The numbers for the preview page, for the lists it would pick: nothing is written */
-export function previewPlan(userId: number, plan: Plan): PlanPreview {
-	const kinds = kindsOf(plan);
+export function previewPlan(userId: number, plan: Plan, kinds = kindsOf(plan)): PlanPreview {
 	const options = resolveOptions(userId, kinds, {}, false);
 	const totals = new Map(kinds.map((k) => [k, emptyTotals(k)]));
 	const ctxs = new Map(kinds.map((k) => [k, kindContext(userId, k, options.lists[k])]));
 	const notFound: PlanPreview['notFound'] = [];
 	const seen = new Map<string, Outcome>();
+	const titles: ReviewTitle[] = [];
 	for (const p of plan.items) {
 		const t = totals.get(p.kind)!;
 		if (!p.ref) {
@@ -547,13 +610,36 @@ export function previewPlan(userId: number, plan: Plan): PlanPreview {
 			continue;
 		}
 		const ctx = ctxs.get(p.kind)!;
-		addTo(t, seen, ctx, p, processItem(userId, ctx, p, true, '').delta);
+		const { delta } = processItem(userId, ctx, p, true, plan.source, plan.nearDays);
+		addTo(t, seen, ctx, p, delta);
+		if (plan.review) titles.push(reviewTitle(p, delta));
 	}
+	titles.sort((a, b) => (b.lastDate ?? '').localeCompare(a.lastDate ?? ''));
 	return {
+		...(plan.review ? { titles, unmatchedEpisodes: plan.unmatchedEpisodes ?? [] } : {}),
 		kinds: [...totals.values()],
 		lists: listChoices(userId, kinds),
 		notFound,
 		warnings: plan.warnings
+	};
+}
+
+function reviewTitle(p: PlanItem, d: Delta): ReviewTitle {
+	const dates = [...p.logs, ...p.episodes].flatMap((x) => (x.date ? [x.date] : [])).sort();
+	return {
+		key: p.key,
+		kind: p.kind,
+		title: p.title,
+		year: p.year,
+		imageUrl: p.imageUrl,
+		sourceTitle: p.sourceTitle,
+		firstDate: dates[0] ?? null,
+		lastDate: dates.at(-1) ?? null,
+		outcome: d.created ? 'new' : d.updated ? 'updated' : 'unchanged',
+		logsAdded: d.logsAdded,
+		logsSkipped: d.logsSkipped,
+		episodesAdded: d.episodesAdded,
+		episodesSkipped: d.episodesSkipped
 	};
 }
 
@@ -583,7 +669,9 @@ export async function applyPlan(
 	// New lists are made in the same transaction as the first chunk of items (or alone if there are none),
 	// so a failure there leaves no empty lists behind
 	const makeLists = () => {
-		for (const kind of kinds) {
+		// A reviewed import can be narrowed to nothing for a kind: no empty list is made for it
+		const wanted = plan.review ? kinds.filter((k) => todo.some((p) => p.kind === k)) : kinds;
+		for (const kind of wanted) {
 			let choice = options.lists[kind] ?? 'new';
 			if (choice === 'new') {
 				const cat = createCategoryFromTemplate(userId, KIND_TARGETS[kind].template);
@@ -612,7 +700,8 @@ export async function applyPlan(
 		db().transaction(() => {
 			if (i === 0) makeLists();
 			for (const p of todo.slice(i, i + CHUNK)) {
-				const { delta, itemId } = processItem(userId, ctxs.get(p.kind)!, p, false, plan.source);
+				const ctx = ctxs.get(p.kind)!;
+				const { delta, itemId } = processItem(userId, ctx, p, false, plan.source, plan.nearDays);
 				addTo(totals.get(p.kind)!, seen, ctxs.get(p.kind)!, p, delta);
 				if (itemId) written.add(itemId);
 			}

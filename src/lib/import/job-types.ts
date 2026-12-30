@@ -36,7 +36,40 @@ export interface KindLists {
 	newName: string;
 }
 
+/** One title of an import the person can go through before it is saved (Netflix) */
+export interface ReviewTitle {
+	/** The plan item's key, sent back to leave the title out */
+	key: string;
+	kind: string;
+	title: string;
+	year: number | null;
+	imageUrl: string | null;
+	/** What the export called it */
+	sourceTitle: string;
+	/** The first and last day watched in the export (YYYY-MM-DD) */
+	firstDate: string | null;
+	lastDate: string | null;
+	outcome: 'new' | 'updated' | 'unchanged';
+	/** What importing it adds and skips: the kind's totals are the sums of these */
+	logsAdded: number;
+	logsSkipped: number;
+	episodesAdded: number;
+	episodesSkipped: number;
+}
+
+/** What the person narrowed a reviewed import down to */
+export interface ImportSelection {
+	/** Only what was watched on or after this day (YYYY-MM-DD) */
+	since: string | null;
+	/** Keys of the titles to leave out */
+	exclude: string[];
+}
+
 export interface PlanPreview {
+	/** Only for imports that are gone through title by title: the matched titles, newest watched first */
+	titles?: ReviewTitle[];
+	/** Episodes whose show was found but whose name clearly matched none of its episodes */
+	unmatchedEpisodes?: { title: string; date: string | null }[];
 	kinds: KindTotals[];
 	lists: KindLists[];
 	/** Titles that weren't found, per kind (what the export called them) */
